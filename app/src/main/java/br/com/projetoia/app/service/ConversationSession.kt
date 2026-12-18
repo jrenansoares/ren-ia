@@ -213,6 +213,10 @@ class ConversationSession(
     // 从队列取出到写入会话历史之间，附件仍需作为有效引用保留。
     @Volatile
     var submittingMessage: QueuedMessage? = null
+
+    /** True while the turn being run answers a voice-mode message (approvals stay manual). */
+    @Volatile
+    var voiceTurn: Boolean = false
         internal set
 
     // 原子引用计数

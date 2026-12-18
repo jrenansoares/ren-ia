@@ -49,6 +49,13 @@ internal val Conversation.programmingClaudeCodeEnabled: Boolean
 internal val Conversation.programmingOpenCodeEnabled: Boolean
     get() = config?.let { it.programmingMode && it.workspaceId != null && it.programmingOpenCode } == true
 
+/**
+ * Voice mode: regular chats, and programming only with OpenCode, whose edits and commands always wait for a tap
+ * on the approval card when the message came from voice (see ChatRequestFactory.createContext).
+ */
+internal val Conversation.voiceModeAllowed: Boolean
+    get() = config?.programmingMode != true || programmingOpenCodeEnabled
+
 /** Programming engine of one conversation. Exactly one is active; NATIVE is the app's own agent. */
 internal enum class ProgrammingEngine { NATIVE, CLAUDE_CODE, OPENCODE }
 

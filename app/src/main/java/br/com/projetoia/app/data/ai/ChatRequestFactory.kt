@@ -106,13 +106,21 @@ class ChatRequestFactory(
     )
 
     /** 解析本轮的助手、模型、记忆和工具；MCP 服务名不合法时抛出 InvalidMcpServerNamesException */
-    suspend fun createContext(settings: Settings, conversation: Conversation): ChatTurnContext {
+    /**
+     * [manualApprovalOnly] is set for messages that came from voice mode: a misheard sentence must never run a
+     * command or change a file without a tap on the approval card, even if the conversation auto-approves.
+     */
+    suspend fun createContext(
+        settings: Settings,
+        conversation: Conversation,
+        manualApprovalOnly: Boolean = false,
+    ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val programming = conversation.config?.programmingMode == true
         val claudeCode = conversation.programmingClaudeCodeEnabled
         // OpenCode wins only if Claude Code is off; withProgrammingEngine keeps them exclusive anyway.
         val openCode = !claudeCode && conversation.programmingOpenCodeEnabled
-        val autoApprove = conversation.programmingAutoApprovalEnabled
+        val autoApprove = conversation.programmingAutoApprovalEnabled && !manualApprovalOnly
         val assistant = settings.getAssistantOf(conversation).let { if (programming) it.forProgramming() else it }
         if (programming) {
             val workspace = assistant.workspaceId?.let { workspaceRepository.getById(it.toString()) }

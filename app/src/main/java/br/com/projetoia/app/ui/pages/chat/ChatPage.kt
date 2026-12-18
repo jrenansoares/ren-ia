@@ -80,6 +80,7 @@ import br.com.projetoia.app.R
 import br.com.projetoia.app.Screen
 import br.com.projetoia.app.data.ai.automaticRoutes
 import br.com.projetoia.app.data.ai.programmingRoutes
+import br.com.projetoia.app.data.ai.voiceModeAllowed
 import br.com.projetoia.app.data.ai.providerFallbackPriority
 import br.com.projetoia.app.ui.pages.projeto.ProgrammingModePanel
 import br.com.projetoia.app.data.model.isAwaitingToolApproval
@@ -393,7 +394,7 @@ private fun ChatPageContent(
                         openInitially = programmingSetup,
                     )
                     ChatInput(
-                        onStartVoiceMode = onStartVoiceMode.takeIf { conversation.config?.programmingMode != true },
+                        onStartVoiceMode = onStartVoiceMode.takeIf { conversation.voiceModeAllowed },
                     voiceState = voiceState,
                     onStopVoiceMode = vm.voiceSession::stop,
                     state = inputState,
@@ -656,7 +657,7 @@ private fun ChatFilesPickerSheet(
             onSketch = attachmentPickerActions.onSketch,
             onStartVoiceMode = if (
                 setting.getSelectedASRProvider()?.supportsServerVadVoiceMode == true &&
-                conversation.config?.programmingMode != true &&
+                conversation.voiceModeAllowed &&
                 voiceState.phase == VoicePhase.Off
             ) {
                 {

@@ -8,6 +8,7 @@ import br.com.projetoia.app.data.ai.programmingClaudeCodeEnabled
 import br.com.projetoia.app.data.ai.programmingOpenCodeEnabled
 import br.com.projetoia.app.data.ai.withProgrammingEngine
 import br.com.projetoia.app.data.ai.ProgrammingEngine
+import br.com.projetoia.app.data.ai.voiceModeAllowed
 import kotlin.uuid.Uuid
 
 class ConversationEngineMigrationTest {
@@ -36,5 +37,15 @@ class ConversationEngineMigrationTest {
         assertFalse(claude.programmingOpenCodeEnabled)
         val native = claude.withProgrammingEngine(ProgrammingEngine.NATIVE)
         assertFalse(native.programmingClaudeCodeEnabled || native.programmingOpenCodeEnabled)
+    }
+
+    @Test
+    fun `voice mode is available in normal chats and in programming only with OpenCode`() {
+        val plain = Conversation(assistantId = Uuid.random(), messageNodes = emptyList())
+        assertTrue(plain.voiceModeAllowed)
+        val project = plain.copy(config = ConversationConfig(workspaceId = Uuid.random(), programmingMode = true))
+        assertFalse(project.voiceModeAllowed)
+        assertFalse(project.withProgrammingEngine(ProgrammingEngine.CLAUDE_CODE).voiceModeAllowed)
+        assertTrue(project.withProgrammingEngine(ProgrammingEngine.OPENCODE).voiceModeAllowed)
     }
 }
