@@ -18,6 +18,9 @@ internal object OpenCodeConfig {
     const val UNKNOWN_CONTEXT = 32_768
     private const val MAX_OUTPUT = 8_192
 
+    /** The gateway answers only when the free model finishes (no incremental streaming yet). */
+    const val REQUEST_TIMEOUT_MS = 300_000
+
     fun permissionObject(): JsonObject = buildJsonObject {
         put("read", "allow")
         put("glob", "allow")
@@ -62,6 +65,9 @@ internal object OpenCodeConfig {
                     put("options", buildJsonObject {
                         put("baseURL", gatewayBaseUrl)
                         put("apiKey", "{env:$TOKEN_ENV}")
+                        put("timeout", REQUEST_TIMEOUT_MS)
+                        put("headerTimeout", REQUEST_TIMEOUT_MS)
+                        put("chunkTimeout", REQUEST_TIMEOUT_MS)
                     })
                     put("models", buildJsonObject {
                         models.forEach { model ->

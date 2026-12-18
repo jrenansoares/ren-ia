@@ -30,6 +30,10 @@ class OpenCodeConfigTest {
         assertEquals("http://127.0.0.1:41234/v1", options["baseURL"]!!.jsonPrimitive.content)
         assertEquals("{env:${OpenCodeConfig.TOKEN_ENV}}", options["apiKey"]!!.jsonPrimitive.content)
         assertEquals("ren/m-known", config["model"]!!.jsonPrimitive.content)
+        // The gateway replies only when the model is done: no short header or chunk timeout.
+        listOf("timeout", "headerTimeout", "chunkTimeout").forEach {
+            assertEquals(OpenCodeConfig.REQUEST_TIMEOUT_MS, options[it]!!.jsonPrimitive.int)
+        }
     }
 
     @Test
