@@ -1,24 +1,24 @@
-package br.com.projetoia.app.data.ai.claude
+package br.com.projetoia.app.data.ai.agent
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.uuid.Uuid
 
-class ClaudeApprovalsTest {
+class AgentApprovalsTest {
     @Test fun decisionsBelongToTheirConversationAndCannotBeReplayed() = runBlocking {
-        val approvals = ClaudeApprovals()
+        val approvals = AgentApprovals()
         val a = Uuid.random(); val b = Uuid.random()
         val pending = approvals.register(a, "tool")
         assertFalse(approvals.resolve(b, "tool", true, ""))
         assertFalse(pending.isCompleted)
         assertTrue(approvals.resolve(a, "tool", false, "No"))
-        assertEquals(ClaudeDecision(false, "No"), pending.await())
+        assertEquals(AgentDecision(false, "No"), pending.await())
         assertFalse(approvals.resolve(a, "tool", true, ""))
     }
 
     @Test fun cancellingOneConversationDoesNotCancelAnother() {
-        val approvals = ClaudeApprovals()
+        val approvals = AgentApprovals()
         val a = Uuid.random(); val b = Uuid.random()
         val first = approvals.register(a, "tool"); val second = approvals.register(b, "tool")
         approvals.cancel(a)
@@ -30,13 +30,13 @@ class ClaudeApprovalsTest {
     }
 
     @Test fun aLiveApprovalCanBeClaimedOnlyOnce() = runBlocking {
-        val approvals = ClaudeApprovals(); val conversation = Uuid.random()
+        val approvals = AgentApprovals(); val conversation = Uuid.random()
         approvals.start(conversation)
         val pending = approvals.register(conversation, "tool")
         val claimed = approvals.claim(conversation, "tool")!!
         assertNull(approvals.claim(conversation, "tool"))
         assertTrue(approvals.isRunning(conversation))
-        claimed.complete(ClaudeDecision(true))
+        claimed.complete(AgentDecision(true))
         assertTrue(pending.await().approved)
         approvals.cancel(conversation)
         assertFalse(approvals.isRunning(conversation))

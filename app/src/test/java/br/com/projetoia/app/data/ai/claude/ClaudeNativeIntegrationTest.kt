@@ -1,5 +1,8 @@
 package br.com.projetoia.app.data.ai.claude
 
+import br.com.projetoia.app.data.ai.agent.AgentProcessTransport
+import br.com.projetoia.app.data.ai.agent.AgentDecision
+
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -54,7 +57,7 @@ class ClaudeNativeIntegrationTest {
                     }
                     AnthropicBridgeCodec.response(TextGenerationResult("test", "test-free-model", result, usage = TokenUsage(10, 4, totalTokens = 14)))
                 }
-                var io: ClaudeProcessTransport? = null
+                var io: AgentProcessTransport? = null
                 try {
                     val url = gateway.start()
                     val process = ProcessBuilder("/bin/sh", "-c", ClaudeChatRunner.bootstrapCommand)
@@ -62,7 +65,7 @@ class ClaudeNativeIntegrationTest {
                             environment()["PATH"] = "${binary!!.parent}:${System.getenv("PATH")}".replace("/usr/bin:/usr/bin", "/usr/bin")
                             environment()["HOME"] = home.absolutePath
                         }.start()
-                    io = ClaudeProcessTransport(process)
+                    io = AgentProcessTransport(process)
                     io.write(buildJsonObject { put("url", url); put("token", gateway.token); put("system", "Use the provided tool. Do not repeat it.") })
                     io.write(ClaudeProtocol.initialize())
                     var initialized = false
@@ -88,7 +91,7 @@ class ClaudeNativeIntegrationTest {
                                     return@coroutineScope
                                 }
                                 permissions++
-                                io.write(ClaudeProtocol.decision(requireNotNull(frame.string("request_id")), requireNotNull(request.obj("input")), ClaudeDecision(approve, "Teste de recusa")))
+                                io.write(ClaudeProtocol.decision(requireNotNull(frame.string("request_id")), requireNotNull(request.obj("input")), AgentDecision(approve, "Teste de recusa")))
                             }
                             "result" -> {
                                 assertFalse("Native error: $frame", frame["is_error"]?.jsonPrimitive?.booleanOrNull == true)

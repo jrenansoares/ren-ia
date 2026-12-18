@@ -45,7 +45,7 @@ import br.com.projetoia.app.data.ai.MemoryConsolidationScheduler
 import br.com.projetoia.app.data.ai.TranslationHandler
 import br.com.projetoia.app.data.ai.conversationMountFiles
 import br.com.projetoia.app.data.ai.withProgrammingEngine
-import br.com.projetoia.app.data.ai.claude.ClaudeApprovals
+import br.com.projetoia.app.data.ai.agent.AgentApprovals
 import br.com.projetoia.app.data.ai.claude.ClaudeChatRunner
 import br.com.projetoia.app.data.ai.mcp.McpManager
 import br.com.projetoia.app.data.ai.programmingRoutes
@@ -125,7 +125,7 @@ class ChatService(
     private val workspaceRepository: WorkspaceRepository,
     private val claudeChatRunner: ClaudeChatRunner? = null,
     private val openCodeChatRunner: br.com.projetoia.app.data.ai.opencode.OpenCodeChatRunner? = null,
-    private val claudeApprovals: ClaudeApprovals = ClaudeApprovals(),
+    private val claudeApprovals: AgentApprovals = AgentApprovals(),
 ) {
     /** 一轮生成的结果 */
     private sealed interface TurnResult {
@@ -553,13 +553,13 @@ class ChatService(
                 try {
                     val state = if (approved) ToolApprovalState.Approved else ToolApprovalState.Denied(reason)
                     if (session.tryUpdate { it.withToolApproval(toolCallId, state) } == null) {
-                        nativeDecision.complete(br.com.projetoia.app.data.ai.claude.ClaudeDecision(false, "Conversa encerrada"))
+                        nativeDecision.complete(br.com.projetoia.app.data.ai.agent.AgentDecision(false, "Conversa encerrada"))
                         return@launch
                     }
                     session.flush()
-                    nativeDecision.complete(br.com.projetoia.app.data.ai.claude.ClaudeDecision(approved, reason))
+                    nativeDecision.complete(br.com.projetoia.app.data.ai.agent.AgentDecision(approved, reason))
                 } catch (error: Exception) {
-                    nativeDecision.complete(br.com.projetoia.app.data.ai.claude.ClaudeDecision(false, "Não foi possível salvar a aprovação"))
+                    nativeDecision.complete(br.com.projetoia.app.data.ai.agent.AgentDecision(false, "Não foi possível salvar a aprovação"))
                     reportFailure(session, error, R.string.error_title_tool_approval)
                 }
             }

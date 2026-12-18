@@ -1,4 +1,4 @@
-package br.com.projetoia.app.data.ai.claude
+package br.com.projetoia.app.data.ai.agent
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Bounded JSON-lines transport. Cancelling receive() always reaches close() and kills PRoot. */
-internal class ClaudeProcessTransport(private val process: Process) : Closeable {
+internal class AgentProcessTransport(private val process: Process) : Closeable {
     private val frames = Channel<JsonObject>(8)
     private val writer = process.outputStream.bufferedWriter(Charsets.UTF_8)
     private val errors = StringBuilder()
@@ -25,7 +25,7 @@ internal class ClaudeProcessTransport(private val process: Process) : Closeable 
                     while (true) {
                         val char = reader.read()
                         if (char < 0 || char == 10) break
-                        check(line.length < 4 * 1024 * 1024) { "Claude event exceeds the size limit" }
+                        check(line.length < 4 * 1024 * 1024) { "Agent message exceeds the size limit" }
                         line.append(char.toChar())
                     }
                     if (line.isEmpty()) {
@@ -70,9 +70,9 @@ internal class ClaudeProcessTransport(private val process: Process) : Closeable 
         result.getOrNull()
     }
 
-    suspend fun awaitDecision(decision: CompletableDeferred<ClaudeDecision>): ClaudeDecision = select {
+    suspend fun awaitDecision(decision: CompletableDeferred<AgentDecision>): AgentDecision = select {
         decision.onAwait { it }
-        ended.onAwait { error("Claude Code encerrou enquanto aguardava aprovação. Os arquivos foram preservados.") }
+        ended.onAwait { error("O agente encerrou enquanto aguardava aprovação. Os arquivos foram preservados.") }
     }
 
     fun diagnostic(token: String, url: String): String = synchronized(errors) {

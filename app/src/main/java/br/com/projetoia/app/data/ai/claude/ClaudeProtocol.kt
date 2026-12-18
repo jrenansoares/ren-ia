@@ -1,5 +1,7 @@
 package br.com.projetoia.app.data.ai.claude
 
+import br.com.projetoia.app.data.ai.agent.AgentDecision
+
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -30,7 +32,7 @@ internal object ClaudeProtocol {
     fun user(prompt: String) = buildJsonObject {
         put("type", "user"); put("message", buildJsonObject { put("role", "user"); put("content", prompt) })
     }
-    fun decision(requestId: String, input: JsonObject, decision: ClaudeDecision) = buildJsonObject {
+    fun decision(requestId: String, input: JsonObject, decision: AgentDecision) = buildJsonObject {
         put("type", "control_response")
         put("response", buildJsonObject {
             put("subtype", "success"); put("request_id", requestId)

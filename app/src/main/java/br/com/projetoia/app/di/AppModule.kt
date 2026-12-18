@@ -6,7 +6,7 @@ import br.com.projetoia.app.data.ai.ChatRequestFactory
 import br.com.projetoia.app.data.ai.ProviderCatalogManager
 import br.com.projetoia.app.data.ai.RoutingObserver
 import br.com.projetoia.app.data.ai.ModelCheckManager
-import br.com.projetoia.app.data.ai.claude.ClaudeApprovals
+import br.com.projetoia.app.data.ai.agent.AgentApprovals
 import br.com.projetoia.app.data.ai.claude.ClaudeChatRunner
 import br.com.projetoia.app.data.ai.tools.ChatToolFactory
 import br.com.projetoia.app.data.ai.tools.local.LocalTools
@@ -121,7 +121,7 @@ val appModule = module {
 
     single { RoutingObserver(get()) }
     single { ProviderCatalogManager(get(), get(), get<AppScope>()) }
-    single { ClaudeApprovals() }
+    single { AgentApprovals() }
     single {
         ModelCheckManager(
             store = get(),

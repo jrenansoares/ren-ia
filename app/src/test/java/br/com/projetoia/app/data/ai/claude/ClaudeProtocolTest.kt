@@ -1,5 +1,7 @@
 package br.com.projetoia.app.data.ai.claude
 
+import br.com.projetoia.app.data.ai.agent.AgentProcessTransport
+
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -33,7 +35,7 @@ class ClaudeProtocolTest {
     @Test fun aNativeExitUnblocksPendingPermissionWithoutAUserClick() = runBlocking {
         withTimeout(3000) {
             val process = ProcessBuilder("/bin/sh", "-c", "exit 0").start()
-            val io = ClaudeProcessTransport(process)
+            val io = AgentProcessTransport(process)
             try {
                 var failed = false
                 try { io.awaitDecision(CompletableDeferred()) } catch (_: IllegalStateException) { failed = true }

@@ -7,8 +7,8 @@ import br.com.projetoia.app.data.ai.RoutingObserver
 import br.com.projetoia.app.data.ai.UsageRecorder
 import br.com.projetoia.app.data.ai.UsageSource
 import br.com.projetoia.app.data.ai.UsageTag
-import br.com.projetoia.app.data.ai.claude.ClaudeApprovals
-import br.com.projetoia.app.data.ai.claude.ClaudeProcessTransport
+import br.com.projetoia.app.data.ai.agent.AgentApprovals
+import br.com.projetoia.app.data.ai.agent.AgentProcessTransport
 import br.com.projetoia.app.data.ai.isAutomaticRouteCandidate
 import br.com.projetoia.app.data.ai.programmingRoutes
 import br.com.projetoia.app.data.datastore.SettingsStore
@@ -62,7 +62,7 @@ class OpenCodeChatRunner(
     private val workspaceRepository: WorkspaceRepository,
     private val providerManager: ProviderManager,
     private val usageRecorder: UsageRecorder,
-    private val approvals: ClaudeApprovals,
+    private val approvals: AgentApprovals,
 ) {
     fun run(
         turn: ChatTurnContext,
@@ -165,14 +165,14 @@ class OpenCodeChatRunner(
                     if (seconds >= 15) status.value = "${phase.get()} · ${seconds}s desde a última saída"
                 }
             }
-            var transport: ClaudeProcessTransport? = null
+            var transport: AgentProcessTransport? = null
             var sessionId: String? = null
             var completed = false
             try {
                 approvals.start(turn.conversationId)
                 val url = gateway.start()
                 val process = workspaceRepository.startLocalProcess(workspace, bootstrapCommand, turn.workspaceCwd.orEmpty())
-                val io = ClaudeProcessTransport(process).also { transport = it }
+                val io = AgentProcessTransport(process).also { transport = it }
                 io.write(buildJsonObject {
                     put("url", url)
                     put("token", gateway.token)

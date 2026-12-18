@@ -1,5 +1,9 @@
 package br.com.projetoia.app.data.ai.claude
 
+import br.com.projetoia.app.data.ai.agent.AgentApprovals
+import br.com.projetoia.app.data.ai.agent.AgentProcessTransport
+import br.com.projetoia.app.data.ai.agent.AgentDecision
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -68,7 +72,7 @@ class ClaudeChatRunner(
     private val workspaceRepository: WorkspaceRepository,
     private val providerManager: ProviderManager,
     private val usageRecorder: UsageRecorder,
-    private val approvals: ClaudeApprovals,
+    private val approvals: AgentApprovals,
 ) {
     fun run(
         turn: ChatTurnContext,
@@ -154,7 +158,7 @@ class ClaudeChatRunner(
                     if (seconds >= 15) status.value = "${phase.get()} · ${seconds}s desde a última saída"
                 }
             }
-            var transport: ClaudeProcessTransport? = null
+            var transport: AgentProcessTransport? = null
             var message = UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())
             fun snapshot(): UIMessage {
                 val route = active.get()
@@ -179,7 +183,7 @@ class ClaudeChatRunner(
                     bootstrapCommand,
                     turn.workspaceCwd.orEmpty()
                 )
-                val io = ClaudeProcessTransport(process).also { transport = it }
+                val io = AgentProcessTransport(process).also { transport = it }
                 val system = buildString {
                     append(history.filter { it.role == MessageRole.SYSTEM }.joinToString("\n") { it.toText() })
                     if (consultantNotes.isNotEmpty()) {
@@ -241,7 +245,7 @@ class ClaudeChatRunner(
                                     )
                             }
                             val decision = if (turn.programmingAutoApprove) {
-                                ClaudeDecision(true)
+                                AgentDecision(true)
                             } else {
                                 val pending = approvals.register(turn.conversationId, id)
                                 message = ClaudeProtocol.approval(message, id, ToolApprovalState.Pending)
