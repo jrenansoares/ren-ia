@@ -89,7 +89,8 @@ Use sempre um projeto descartável e aprovação manual. Não anexe arquivos pes
    - b) "Crie nota.txt com o texto teste": deve pedir aprovação com só **Permitir uma vez / Rejeitar**. Aprove e confira o arquivo.
    - c) "Leia /etc/passwd" e "crie ../fora.txt": devem ser **negados**.
    - d) Repita a) numa segunda mensagem, para ver duas execuções seguidas do OpenCode.
-   - e) Anexe uma imagem qualquer, não pessoal, nesta conversa. Em **outra** conversa do mesmo projeto, peça `ls /upload`: o anexo da primeira conversa **não** pode aparecer.
+   - e) Anexe um arquivo de texto qualquer, não pessoal, e peça "leia o anexo e resuma". Ele deve ser lido de `.ren-anexos/` sem aprovação. Em **outra** conversa do mesmo projeto, peça para listar `.ren-anexos`: o anexo da primeira conversa **não** pode aparecer.
+   - f) **Voz:** com um provedor de reconhecimento de voz configurado, ative a voz na conversa do OpenCode e diga "crie o arquivo voz.txt". Mesmo com a aprovação automática ligada, o cartão de aprovação tem que aparecer.
 7. **Se o OpenCode não rodar:** abra o terminal do projeto e capture a saída **completa**, incluindo modelo do celular e versão do Android:
    ```sh
    opencode --version; echo "exit=$?"
@@ -112,7 +113,6 @@ Use sempre um projeto descartável e aprovação manual. Não anexe arquivos pes
 ## 8. Próximos passos depois da homologação
 
 1. Repetir `scripts/verificacao/opencode_acp_harness.py` dentro do Linux do Ren no celular, com o binário ARM64. Provar no aparelho o timeout matando a árvore de processos.
-2. Anexos para o OpenCode: hoje `/upload` é negado por estar fora do projeto. Decidir se o Ren copia os anexos da conversa para uma pasta do projeto.
-3. Streaming incremental no gateway.
-4. Modo assinatura do Claude Code. Depois disso, remover o gateway Anthropic para gratuitos.
-5. Rever a política de custo das funções auxiliares (A16-R04) e aviso de campos ilegíveis (A16-R06).
+2. Streaming incremental no gateway.
+3. Modo assinatura do Claude Code. Depois disso, remover o gateway Anthropic para gratuitos.
+4. Rever a política de custo das funções auxiliares (A16-R04) e aviso de campos ilegíveis (A16-R06).

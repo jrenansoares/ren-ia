@@ -71,7 +71,9 @@ Os cenários marcados como "provado" foram **executados** com o binário oficial
 | Fim do processo | Fechar o stdin encerra o OpenCode em 0,06–0,12 s | **Provado** |
 | Timeout mata a árvore de processos | `ClaudeProcessTransport.close()` usa `destroyForcibly` e o PRoot roda com `--kill-on-exit` | Leitura de código; falta provar no aparelho |
 | Dois turnos seguidos | Cada turno é um processo novo que sobe e responde (cenários em sequência); o contexto vai no histórico da conversa | Provado só que processos seguidos funcionam; a retomada de contexto pelo Kotlin não foi executada |
-| `/upload` por conversa | Restrição no `WorkspaceManager` (testes JVM escritos, não executados). **Limite:** para o OpenCode, `/upload` fica fora do projeto, então `external_directory` nega a leitura até dos anexos da própria conversa | Código; limite deduzido dos testes acima |
+| `/upload` por conversa | Restrição no `WorkspaceManager` (testes JVM escritos, não executados) | Código |
+| Anexos no OpenCode | `/upload` fica fora do projeto e é negado. O runner copia só os anexos da conversa para `<cwd>/.ren-anexos`, e a leitura ali funciona **sem** pedir aprovação | **Provado** no banco ACP (leitura em `.ren-anexos` e negação de `/upload`). Cópia, limpeza e `.git/info/exclude` têm testes JVM não executados |
+| Voz no OpenCode | Liberada só com o motor OpenCode; mensagem de voz nunca aprova automaticamente | Código e teste JVM (não executado) |
 | `stderr` | O OpenCode escreve trechos de código interno ao fechar; o Ren guarda só os últimos 4 KiB e tira token e URL antes de exibir | Leitura de código (`ClaudeProcessTransport.diagnostic`) |
 | PRoot e W^X (targetSdk 37) | O Bun extrai e carrega uma `.so` do `TMPDIR`. O AndCode faz o mesmo com targetSdk 35/36 e loader do PRoot em `nativeLibraryDir`, como o Ren | **Hipótese** (risco menor); provar no aparelho |
 

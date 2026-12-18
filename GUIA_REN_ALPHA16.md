@@ -13,6 +13,8 @@ APK `0.1.0-alpha16-ren`, código 16, ARM64, variante **release**. É uma instala
   - O OpenCode usa um gateway local do app. As chaves continuam no Keystore, e o roteamento e a política de custo continuam no app.
   - Só entram os modelos aprovados que passaram na verificação de chamada de ferramenta. OpenRouter só nas rotas gratuitas confirmadas.
   - Leitura de arquivos do projeto não pede aprovação. Cada edição e cada comando pede, com só "permitir uma vez" ou "rejeitar". Fora do projeto e rede (webfetch/websearch) são negados.
+- **Anexos no OpenCode:** os anexos da conversa são copiados para `.ren-anexos/` dentro do projeto (fora do Git do projeto), porque o OpenCode não lê nada fora dele. O original nunca é alterado. Arquivos acima de 100 MB ficam de fora, com aviso ao modelo.
+- **Voz no modo programação com OpenCode.** Nesse caso, edições e comandos pedidos por voz **sempre** esperam o toque em "Permitir uma vez", mesmo com a aprovação automática ligada. A voz continua desligada no agente nativo e no Claude Code em projetos.
 - **Claude Code** continua como estava nesta etapa. O modo assinatura e a remoção do gateway Anthropic para gratuitos ficam para depois do OpenCode homologado.
 - **Privacidade e robustez:**
   - `/upload` e `/tool_outputs` mostram só os arquivos da conversa em execução;
