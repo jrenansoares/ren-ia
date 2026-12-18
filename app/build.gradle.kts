@@ -24,8 +24,8 @@ android {
         applicationId = "br.com.projetoia.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "0.1.0-alpha15-ren"
+        versionCode = 16
+        versionName = "0.1.0-alpha16-ren"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -36,25 +36,26 @@ android {
 
     signingConfigs {
         create("release") {
-            val localProperties = Properties()
-            val localPropertiesFile = rootProject.file("local.properties")
+            // Release key of Ren from alpha16 on. Only keystore.properties (git-ignored, see
+            // keystore.properties.example) or local.properties may hold its path and passwords.
+            val keystoreProperties = Properties()
+            listOf("keystore.properties", "local.properties")
+                .map { rootProject.file(it) }
+                .firstOrNull { it.isFile && it.readText().contains("storeFile") }
+                ?.let { file -> FileInputStream(file).use { keystoreProperties.load(it) } }
 
-            if (localPropertiesFile.exists()) {
-                localProperties.load(FileInputStream(localPropertiesFile))
+            val storeFilePath = keystoreProperties.getProperty("storeFile")
+            val storePasswordValue = keystoreProperties.getProperty("storePassword")
+            val keyAliasValue = keystoreProperties.getProperty("keyAlias")
+            val keyPasswordValue = keystoreProperties.getProperty("keyPassword")
 
-                val storeFilePath = localProperties.getProperty("storeFile")
-                val storePasswordValue = localProperties.getProperty("storePassword")
-                val keyAliasValue = localProperties.getProperty("keyAlias")
-                val keyPasswordValue = localProperties.getProperty("keyPassword")
-
-                if (storeFilePath != null && storePasswordValue != null &&
-                    keyAliasValue != null && keyPasswordValue != null
-                ) {
-                    storeFile = file(storeFilePath)
-                    storePassword = storePasswordValue
-                    keyAlias = keyAliasValue
-                    keyPassword = keyPasswordValue
-                }
+            if (storeFilePath != null && storePasswordValue != null &&
+                keyAliasValue != null && keyPasswordValue != null
+            ) {
+                storeFile = file(storeFilePath)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
             }
         }
     }

@@ -28,3 +28,8 @@ local.properties
 **/.kotlin/
 *.log
 AUDIT_EVIDENCE/
+
+# Release signing of Ren (alpha16+): real values never enter the repository
+keystore.properties
+*.jks
+*.keystore
