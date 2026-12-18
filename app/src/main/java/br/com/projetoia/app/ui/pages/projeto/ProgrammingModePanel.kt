@@ -194,7 +194,7 @@ fun ProgrammingModePanel(
         FilterChip(
             selected = active,
             onClick = { show = true },
-            label = { Text(if (active && conversation.config?.programmingClaudeCode == true) "Claude Code" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title)) },
+            label = { Text(if (active && conversation.config?.programmingClaudeCode == true) "Claude Code" else if (active && conversation.config?.programmingOpenCode == true) "OpenCode" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title)) },
             leadingIcon = { Icon(HugeIcons.Codesandbox, null, modifier = Modifier.size(18.dp)) },
             elevation = null,
         )
@@ -310,6 +310,13 @@ fun ProgrammingModePanel(
                 }
             }
             CardGroup {
+                switchItem(
+                    checked = active && conversation.config?.programmingOpenCode == true,
+                    onCheckedChange = vm::setOpenCode,
+                    enabled = active && !state.busy && !executing,
+                    headlineContent = { Text(stringResource(R.string.programming_opencode_chat)) },
+                    supportingContent = { Text(stringResource(R.string.programming_opencode_chat_desc)) },
+                )
                 switchItem(
                     checked = active && conversation.config?.programmingClaudeCode == true,
                     onCheckedChange = vm::setClaudeCode,

@@ -2062,4 +2062,6 @@
   <string name="settings_load_error_title">Settings could not be loaded</string>
   <string name="settings_load_error_body">Nothing was changed or deleted. Try again; if it keeps failing, export a backup before reinstalling.</string>
   <string name="settings_load_error_retry">Try again</string>
+  <string name="programming_opencode_chat">Program with OpenCode</string>
+  <string name="programming_opencode_chat_desc">Uses only the free models approved in the tool check. Keys stay in the app. Every edit and command asks for approval. The first use downloads OpenCode 1.19.6 (about 78 MB).</string>
 </resources>

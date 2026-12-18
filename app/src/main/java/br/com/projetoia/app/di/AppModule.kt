@@ -130,6 +130,7 @@ val appModule = module {
         )
     }
     single { ClaudeChatRunner(get(), get(), get(), get(), get()) }
+    single { br.com.projetoia.app.data.ai.opencode.OpenCodeChatRunner(get(), get(), get(), get(), get()) }
     single {
         ChatService(
             context = get(),
@@ -139,6 +140,7 @@ val appModule = module {
             conversationRepo = get(),
             requestFactory = get(),
             claudeChatRunner = get(),
+            openCodeChatRunner = get(),
             claudeApprovals = get(),
             memoryConsolidationScheduler = get(),
             translationHandler = get(),

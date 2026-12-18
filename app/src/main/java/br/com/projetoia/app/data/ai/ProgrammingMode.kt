@@ -33,6 +33,7 @@ internal fun Conversation.withProgrammingProject(settings: Settings, workspaceId
             programmingAutoApprove = workspaceId != null && bound.config.programmingAutoApprove,
             programmingClaudeCode = workspaceId != null && bound.config.programmingClaudeCode,
             programmingConsultants = workspaceId != null && bound.config.workspaceId == workspaceId && bound.config.programmingConsultants,
+            programmingOpenCode = workspaceId != null && bound.config.programmingOpenCode,
             builtInSearch = false,
         ),
         workspaceCwd = if (bound.config?.workspaceId == workspaceId) workspaceCwd else null,
@@ -44,6 +45,24 @@ internal val Conversation.programmingAutoApprovalEnabled: Boolean
 
 internal val Conversation.programmingClaudeCodeEnabled: Boolean
     get() = config?.let { it.programmingMode && it.workspaceId != null && it.programmingClaudeCode } == true
+
+internal val Conversation.programmingOpenCodeEnabled: Boolean
+    get() = config?.let { it.programmingMode && it.workspaceId != null && it.programmingOpenCode } == true
+
+/** Programming engine of one conversation. Exactly one is active; NATIVE is the app's own agent. */
+internal enum class ProgrammingEngine { NATIVE, CLAUDE_CODE, OPENCODE }
+
+internal fun Conversation.withProgrammingEngine(engine: ProgrammingEngine): Conversation {
+    val current = requireNotNull(config)
+    check(current.programmingMode && current.workspaceId != null) { "Activate a programming project first" }
+    return copy(
+        config = current.copy(
+            programmingClaudeCode = engine == ProgrammingEngine.CLAUDE_CODE,
+            programmingOpenCode = engine == ProgrammingEngine.OPENCODE,
+            programmingConsultants = engine == ProgrammingEngine.CLAUDE_CODE && current.programmingConsultants,
+        )
+    )
+}
 
 internal val Conversation.programmingConsultantsEnabled: Boolean
     get() = config?.let { it.programmingMode && it.workspaceId != null && it.programmingClaudeCode && it.programmingConsultants } == true

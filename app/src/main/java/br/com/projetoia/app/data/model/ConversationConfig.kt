@@ -30,6 +30,8 @@ data class ConversationConfig(
     val programmingAutoApprove: Boolean = false,
     val programmingClaudeCode: Boolean = false,
     val programmingConsultants: Boolean = false,
+    /** alpha16: OpenCode as the programming engine. New field with a default, so alpha15 data stays valid. */
+    val programmingOpenCode: Boolean = false,
 )
 
 // 内置搜索是模型的开关，不在助手上，由调用方另行填入
@@ -76,6 +78,8 @@ fun Conversation.withAssistantUpdate(updated: Assistant, settings: Settings): Co
                 config.programmingMode && updated.workspaceId != null && config.programmingClaudeCode,
                 programmingConsultants =
                 config.programmingMode && updated.workspaceId != null && config.programmingClaudeCode && config.programmingConsultants,
+                programmingOpenCode =
+                config.programmingMode && updated.workspaceId != null && config.programmingOpenCode,
                 builtInSearch = if (updated.chatModelId == config.chatModelId) {
                     config.builtInSearch
                 } else {

@@ -329,4 +329,6 @@
   <string name="settings_load_error_title">Não foi possível carregar as configurações</string>
   <string name="settings_load_error_body">Nada foi alterado nem apagado. Tente de novo; se continuar falhando, exporte um backup antes de reinstalar.</string>
   <string name="settings_load_error_retry">Tentar novamente</string>
+  <string name="programming_opencode_chat">Programar com OpenCode</string>
+  <string name="programming_opencode_chat_desc">Usa só os modelos gratuitos aprovados na verificação de ferramentas. As chaves ficam no app. Cada edição e comando pede aprovação. O primeiro uso baixa o OpenCode 1.19.6 (cerca de 78 MB).</string>
 </resources>

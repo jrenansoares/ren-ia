@@ -74,6 +74,7 @@ class ChatTurnContext(
     val programmingMode: Boolean = false,
     val programmingAutoApprove: Boolean = false,
     val claudeCode: Boolean = false,
+    val openCode: Boolean = false,
     val programmingConsultants: Boolean = false,
 )
 
@@ -109,6 +110,8 @@ class ChatRequestFactory(
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val programming = conversation.config?.programmingMode == true
         val claudeCode = conversation.programmingClaudeCodeEnabled
+        // OpenCode wins only if Claude Code is off; withProgrammingEngine keeps them exclusive anyway.
+        val openCode = !claudeCode && conversation.programmingOpenCodeEnabled
         val autoApprove = conversation.programmingAutoApprovalEnabled
         val assistant = settings.getAssistantOf(conversation).let { if (programming) it.forProgramming() else it }
         if (programming) {
@@ -156,7 +159,7 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = if (claudeCode) emptyList() else chatToolFactory.createTools(
+            tools = if (claudeCode || openCode) emptyList() else chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
                 model = model,
@@ -167,6 +170,7 @@ class ChatRequestFactory(
             programmingMode = programming,
             programmingAutoApprove = autoApprove,
             claudeCode = claudeCode,
+            openCode = openCode,
             programmingConsultants = conversation.programmingConsultantsEnabled,
         )
     }

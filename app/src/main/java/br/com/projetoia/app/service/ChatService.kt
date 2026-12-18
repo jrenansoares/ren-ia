@@ -44,6 +44,7 @@ import br.com.projetoia.app.data.ai.ConversationMetaGenerator
 import br.com.projetoia.app.data.ai.MemoryConsolidationScheduler
 import br.com.projetoia.app.data.ai.TranslationHandler
 import br.com.projetoia.app.data.ai.conversationMountFiles
+import br.com.projetoia.app.data.ai.withProgrammingEngine
 import br.com.projetoia.app.data.ai.claude.ClaudeApprovals
 import br.com.projetoia.app.data.ai.claude.ClaudeChatRunner
 import br.com.projetoia.app.data.ai.mcp.McpManager
@@ -123,6 +124,7 @@ class ChatService(
     private val folderRepository: FolderRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val claudeChatRunner: ClaudeChatRunner? = null,
+    private val openCodeChatRunner: br.com.projetoia.app.data.ai.opencode.OpenCodeChatRunner? = null,
     private val claudeApprovals: ClaudeApprovals = ClaudeApprovals(),
 ) {
     /** 一轮生成的结果 */
@@ -666,6 +668,12 @@ class ChatService(
                     requestFactory.prepareClaudeHistory(turn, history, session.processingStatus),
                     session.processingStatus,
                 )
+            } else if (turn.openCode) {
+                checkNotNull(openCodeChatRunner) { "OpenCode integration unavailable" }.run(
+                    turn,
+                    requestFactory.prepareClaudeHistory(turn, history, session.processingStatus),
+                    session.processingStatus,
+                )
             } else {
                 val (request, hooks) = requestFactory.createAgent(turn, history, session.processingStatus)
                 runAgent(request, hooks)
@@ -943,7 +951,32 @@ class ChatService(
                     check(
                         config.programmingMode && config.workspaceId != null
                     ) { context.getString(R.string.programming_activate_first) }
-                    latest.copy(config = config.copy(programmingClaudeCode = enabled))
+                    latest.withProgrammingEngine(
+                        if (enabled) br.com.projetoia.app.data.ai.ProgrammingEngine.CLAUDE_CODE
+                        else br.com.projetoia.app.data.ai.ProgrammingEngine.NATIVE
+                    )
+                },
+                persist = conversationRepo::updateConversationConfig,
+            )
+            session.flush()
+        }
+    }
+
+    suspend fun setProgrammingOpenCode(conversationId: Uuid, enabled: Boolean) {
+        withLoadedSession(conversationId) { session ->
+            session.updateMetadata(
+                transform = { latest ->
+                    check(
+                        !session.isGenerating && !latest.isAwaitingToolApproval
+                    ) { context.getString(R.string.programming_stop_first) }
+                    val config = requireNotNull(latest.config)
+                    check(
+                        config.programmingMode && config.workspaceId != null
+                    ) { context.getString(R.string.programming_activate_first) }
+                    latest.withProgrammingEngine(
+                        if (enabled) br.com.projetoia.app.data.ai.ProgrammingEngine.OPENCODE
+                        else br.com.projetoia.app.data.ai.ProgrammingEngine.NATIVE
+                    )
                 },
                 persist = conversationRepo::updateConversationConfig,
             )
