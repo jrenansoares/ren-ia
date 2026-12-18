@@ -326,4 +326,7 @@
   <string name="ren_model_history">Uso observado · %1$d sucessos · %2$d falhas · resposta média %3$d ms</string>
   <string name="ren_key_models">%1$d prontos de %2$d modelos cadastrados</string>
   <string name="ren_price_authorized">Uso autorizado · preço não confirmado</string>
+  <string name="settings_load_error_title">Não foi possível carregar as configurações</string>
+  <string name="settings_load_error_body">Nada foi alterado nem apagado. Tente de novo; se continuar falhando, exporte um backup antes de reinstalar.</string>
+  <string name="settings_load_error_retry">Tentar novamente</string>
 </resources>

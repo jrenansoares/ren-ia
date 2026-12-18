@@ -92,7 +92,7 @@ private fun createSettingsDataStore(context: Context): DataStore<Preferences> {
  */
 class SettingsStore internal constructor(
     private val dataStore: DataStore<Preferences>,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val protectSecrets: Boolean = false,
 ) {
     constructor(context: Context, scope: AppScope) : this(context.settingsStore, scope, protectSecrets = true)
@@ -220,20 +220,53 @@ class SettingsStore internal constructor(
     private var persisted: Settings? = null
     private val persistMutex = Mutex()
 
+    private val unreadable = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Campos cujo valor no disco não pôde ser lido (ex.: chave do Keystore perdida). O valor bruto é preservado. */
+    val unreadableFields: StateFlow<Set<String>> = unreadable.asStateFlow()
+
+    private val loadFailure = MutableStateFlow<Throwable?>(null)
+
+    /**
+     * Falha da leitura inicial. Enquanto existir, as configurações continuam como [Settings.dummy] e nada é gravado;
+     * a interface mostra o erro e oferece [retryLoad], sem encerrar o processo (A07).
+     */
+    val loadError: StateFlow<Throwable?> = loadFailure.asStateFlow()
+
+    @Volatile
+    private var unreadableBaseline: Settings? = null
+
     init {
         // 整份设置的 JSON 解码很重，不能放在主线程
-        scope.launch(Dispatchers.Default) {
-            state.value = try {
-                preferencesFlow.first().toSettings().normalized()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // 读不出设置就不能带着占位值继续运行：界面上是一份默认设置，而任何修改都落不了盘
-                Log.e(TAG, "Failed to load settings", e)
-                Runtime.getRuntime().halt(1)
-                throw e
+        scope.launch(Dispatchers.Default) { load() }
+    }
+
+    private suspend fun load() {
+        try {
+            val result = preferencesFlow.first().toSettingsTolerant()
+            val loaded = result.settings.normalized()
+            if (result.unreadable.isNotEmpty()) {
+                // Só nomes de campos, nunca valores.
+                runCatching { Log.w(TAG, "Unreadable settings fields preserved: ${result.unreadable.sorted()}") }
             }
+            unreadableBaseline = loaded
+            unreadable.value = result.unreadable
+            loadFailure.value = null
+            state.value = loaded
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Sem configurações reais não há gravação: o estado continua dummy e update() espera.
+            runCatching { Log.e(TAG, "Failed to load settings (${e.javaClass.simpleName})") }
+            loadFailure.value = e
         }
+    }
+
+    /** Tenta ler as configurações de novo depois de uma falha, sem reiniciar o aplicativo. */
+    fun retryLoad() {
+        if (!state.value.init || loadFailure.value == null) return
+        loadFailure.value = null
+        scope.launch(Dispatchers.Default) { load() }
     }
 
     // 启动次数每次启动都会变，不放进 Settings，否则刚进入应用所有读取设置的界面就要重组一遍
@@ -274,8 +307,13 @@ class SettingsStore internal constructor(
                 val latest = state.value
                 val base = persisted
                 if (latest !== base) {
-                    dataStore.edit { preferences -> preferences.putSettings(latest, base, protectSecrets) }
+                    val locked = unreadable.value
+                    var replaced = emptySet<String>()
+                    dataStore.edit { preferences ->
+                        replaced = preferences.putSettings(latest, base, protectSecrets, locked, unreadableBaseline)
+                    }
                     persisted = latest
+                    if (replaced.isNotEmpty()) unreadable.value = unreadable.value - replaced
                 }
             }
         }

@@ -4,6 +4,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import br.com.projetoia.app.data.ai.mcp.McpServerConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -19,10 +21,12 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -210,6 +214,71 @@ class SettingsStoreTest {
         update.join()
 
         assertEquals("kept", reopened().titlePrompt)
+    }
+
+    // A07: um valor cifrado que o Keystore não abre mais (ou um JSON corrompido) não pode encerrar o processo
+    // nem ser trocado silenciosamente pelo padrão no primeiro salvamento.
+    @Test
+    fun `unreadable sealed field loads the other settings and keeps the stored value`() = runBlocking {
+        open().disk.edit {
+            it[SettingsStore.MCP_SERVERS] = SEALED_GARBAGE
+            it[SettingsStore.TITLE_PROMPT] = "kept title"
+        }
+        val opened = open()
+        val store = opened.store
+
+        val loaded = store.awaitLoaded()
+        assertEquals("kept title", loaded.titlePrompt)
+        assertEquals(emptyList<Any>(), loaded.mcpServers)
+        assertEquals(setOf("mcp_servers"), store.unreadableFields.value)
+
+        store.update { it.copy(titlePrompt = "changed") }
+
+        val stored = opened.disk.data.first()
+        assertEquals("changed", stored[SettingsStore.TITLE_PROMPT])
+        assertEquals(SEALED_GARBAGE, stored[SettingsStore.MCP_SERVERS])
+    }
+
+    @Test
+    fun `replacing an unreadable field keeps a backup of the old raw value`() = runBlocking {
+        open().disk.edit { it[SettingsStore.MCP_SERVERS] = "{corrupted json" }
+        val opened = open()
+        val store = opened.store
+        store.awaitLoaded()
+
+        store.update {
+            it.copy(mcpServers = listOf(McpServerConfig.StreamableHTTPServer(id = Uuid.random())))
+        }
+
+        val stored = opened.disk.data.first()
+        assertEquals("{corrupted json", stored[stringPreferencesKey("mcp_servers" + UNREADABLE_BACKUP_SUFFIX)])
+        assertFalse(stored[SettingsStore.MCP_SERVERS] == "{corrupted json")
+        assertEquals(emptySet<String>(), store.unreadableFields.value)
+    }
+
+    @Test
+    fun `a failed load reports an error instead of halting the process`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val broken = object : DataStore<Preferences> {
+                override val data: Flow<Preferences> = flow { throw IllegalStateException("broken file") }
+                override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                    error("not writable")
+            }
+            val store = SettingsStore(broken, scope)
+
+            val failure = withTimeout(10_000) { store.loadError.first { it != null } }
+
+            assertTrue(failure is IllegalStateException)
+            assertTrue(store.settingsFlow.value.init)
+        } finally {
+            scope.coroutineContext.job.cancelAndJoin()
+        }
+    }
+
+    private companion object {
+        // Formato do campo selado, mas com conteúdo que nenhuma chave decifra.
+        const val SEALED_GARBAGE = "projetoia:sealed:v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     }
 }
 

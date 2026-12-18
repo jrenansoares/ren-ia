@@ -2059,4 +2059,7 @@
   <string name="ren_model_history">Observed usage · %1$d successes · %2$d failures · average response %3$d ms</string>
   <string name="ren_key_models">%1$d ready out of %2$d configured models</string>
   <string name="ren_price_authorized">Usage authorized · price not confirmed</string>
+  <string name="settings_load_error_title">Settings could not be loaded</string>
+  <string name="settings_load_error_body">Nothing was changed or deleted. Try again; if it keeps failing, export a backup before reinstalling.</string>
+  <string name="settings_load_error_retry">Try again</string>
 </resources>

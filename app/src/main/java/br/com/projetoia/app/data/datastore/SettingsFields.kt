@@ -2,6 +2,7 @@ package br.com.projetoia.app.data.datastore
 
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import me.rerere.ai.core.ReasoningLevel
 import br.com.projetoia.app.utils.JsonInstant
 import br.com.projetoia.app.utils.SecretCipher
@@ -214,6 +215,30 @@ private val MISSING_KEY_DEFAULTS = Settings(
 internal fun Preferences.toSettings(): Settings =
     SETTINGS_FIELDS.fold(MISSING_KEY_DEFAULTS) { settings, field -> field.read(this, settings) }
 
+/** Sufixo da cópia de segurança do valor bruto de um campo que não pôde ser lido. */
+internal const val UNREADABLE_BACKUP_SUFFIX = "__unreadable_backup"
+
+internal class SettingsReadResult(val settings: Settings, val unreadable: Set<String>)
+
+/**
+ * Lê campo por campo. Um campo que não decifra (chave do Keystore perdida) ou não decodifica fica com o valor
+ * padrão em memória e é marcado como ilegível; o valor bruto no disco é preservado por [putSettings].
+ */
+internal fun Preferences.toSettingsTolerant(): SettingsReadResult {
+    val unreadable = mutableSetOf<String>()
+    val settings = SETTINGS_FIELDS.fold(MISSING_KEY_DEFAULTS) { settings, field ->
+        try {
+            field.read(this, settings)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            unreadable += field.key.name
+            settings
+        }
+    }
+    return SettingsReadResult(settings, unreadable)
+}
+
 /**
  * 把 [settings] 写进 Preferences。
  *
@@ -222,11 +247,24 @@ internal fun Preferences.toSettings(): Settings =
 internal fun MutablePreferences.putSettings(
     settings: Settings,
     persisted: Settings? = null,
-    protectSecrets: Boolean = false
-) {
+    protectSecrets: Boolean = false,
+    unreadable: Set<String> = emptySet(),
+    unreadableBaseline: Settings? = null,
+): Set<String> {
+    val replaced = mutableSetOf<String>()
     SETTINGS_FIELDS.forEach { field ->
-        if (persisted == null || field.changed(persisted, settings)) {
+        val name = field.key.name
+        if (name in unreadable) {
+            // Só o usuário substitui um campo ilegível; antes disso o valor bruto vai para uma cópia de segurança.
+            if (unreadableBaseline == null || !field.changed(unreadableBaseline, settings)) return@forEach
+            (this[field.key] as? String)?.let { raw ->
+                this[stringPreferencesKey(name + UNREADABLE_BACKUP_SUFFIX)] = raw
+            }
+            field.write(this, settings, protectSecrets)
+            replaced += name
+        } else if (persisted == null || field.changed(persisted, settings)) {
             field.write(this, settings, protectSecrets)
         }
     }
+    return replaced
 }

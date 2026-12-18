@@ -71,6 +71,7 @@ import br.com.projetoia.app.data.event.AppEventBus
 import br.com.projetoia.app.data.repository.MediaCreationRepository
 import br.com.projetoia.app.service.MediaCreationForegroundService
 import br.com.projetoia.app.ui.activity.SafeModeActivity
+import br.com.projetoia.app.ui.components.ui.SettingsLoadErrorScreen
 import br.com.projetoia.app.ui.components.ui.TTSController
 import br.com.projetoia.app.ui.context.LocalASRState
 import br.com.projetoia.app.ui.context.LocalNavController
@@ -276,6 +277,11 @@ class RouteActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
     fun AppRoutes() {
+        val settingsLoadError by settingsStore.loadError.collectAsStateWithLifecycle()
+        if (settingsLoadError != null) {
+            SettingsLoadErrorScreen(onRetry = settingsStore::retryLoad)
+            return
+        }
         val toastState = rememberToasterState()
         val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
         val tts = rememberCustomTtsState()
