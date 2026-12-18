@@ -99,16 +99,25 @@ class ChatToolFactory(
         // 文件放在本机, 只有本地 Rootfs 挂载了 /tool_outputs, 远程工作区同样读不到
         val canReadToolOutputs = workspaceTools.isNotEmpty() &&
             assistant.workspaceId?.let { workspaceRepository.getById(it.toString()) }?.capabilities()?.rootfs == true
-        return if (canReadToolOutputs) tools.map(::withOutputTruncation) else tools
+        val workspaceId = assistant.workspaceId?.toString()
+        return if (canReadToolOutputs && workspaceId != null) tools.map { withOutputTruncation(it, workspaceId) } else tools
     }
 
-    private fun withOutputTruncation(tool: Tool): Tool {
+    private fun withOutputTruncation(tool: Tool, workspaceId: String): Tool {
         if (tool.name in TOOLS_WITHOUT_OUTPUT_TRUNCATION) return tool
         val execute = tool.execute
-        return tool.copy(execute = { truncateOutput(execute(it)) })
+        return tool.copy(execute = {
+            truncateOutput(execute(it)) { saved ->
+                // /tool_outputs only shows this conversation's files; publish the new one to the project view.
+                workspaceRepository.addConversationToolOutput(workspaceId, saved)
+            }
+        })
     }
 
-    private fun truncateOutput(output: List<UIMessagePart>): List<UIMessagePart> {
+    private suspend fun truncateOutput(
+        output: List<UIMessagePart>,
+        onSaved: suspend (File) -> Unit,
+    ): List<UIMessagePart> {
         val textParts = output.filterIsInstance<UIMessagePart.Text>()
         val totalChars = textParts.sumOf { it.text.length }
         if (totalChars <= MAX_TOOL_OUTPUT_CHARS) return output
@@ -117,7 +126,8 @@ class ChatToolFactory(
         Log.i(TAG, "truncateOutput: saving $totalChars chars to $fileName")
         val fullText = textParts.joinToString("\n") { it.text }
         val outputDir = File(context.filesDir, FileFolders.TOOL_OUTPUTS).apply { mkdirs() }
-        File(outputDir, fileName).writeText(fullText)
+        val saved = File(outputDir, fileName).apply { writeText(fullText) }
+        onSaved(saved)
 
         return listOf(
             UIMessagePart.Text(

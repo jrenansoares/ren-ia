@@ -100,7 +100,85 @@ class WorkspaceManager(
                 WorkspaceBindMount(File(tempDir(root), "linux-tmp"), "/tmp", writable = true),
                 WorkspaceBindMount(File(tempDir(root), "linux-var-tmp"), "/var/tmp"),
             ) + bindMounts.filterNot { it.target.trimEnd('/') in setOf(ROOTFS_HOME_DIR, "/tmp", "/var/tmp") }
+        }.map { mount ->
+            if (mount.conversationScoped) mount.copy(source = conversationViewDir(root, mount.target)) else mount
         }
+
+    /** Per-project directory mounted in place of a conversation-scoped folder. */
+    fun conversationViewDir(root: String, target: String): File =
+        File(tempDir(root), "conversation-view/" + target.trim('/').replace('/', '_'))
+
+    /** Replaces the view of [target] with exactly [files], which must be direct children of the mount source. */
+    @Synchronized
+    fun stageConversationFiles(root: String, target: String, files: Collection<File>) {
+        val mount = scopedMount(target)
+        val view = conversationViewDir(root, target)
+        val sources = files.map { requireScopedSource(mount, it) }
+        clearViewWithoutFollowingLinks(view)
+        Files.createDirectories(view.toPath())
+        sources.forEach { linkIntoView(view, it) }
+    }
+
+    /** Adds one file created during the current turn (ex.: a saved tool output) to the view of [target]. */
+    @Synchronized
+    fun addConversationFile(root: String, target: String, file: File) {
+        val source = requireScopedSource(scopedMount(target), file)
+        val view = conversationViewDir(root, target)
+        Files.createDirectories(view.toPath())
+        linkIntoView(view, source)
+    }
+
+    private fun scopedMount(target: String): WorkspaceBindMount =
+        bindMounts.singleOrNull { it.conversationScoped && it.target.trimEnd('/') == target.trimEnd('/') }
+            ?: throw IllegalArgumentException("No conversation-scoped mount at $target")
+
+    private fun requireScopedSource(mount: WorkspaceBindMount, file: File): File {
+        val source = file.canonicalFile
+        require(source.parentFile == mount.source.canonicalFile && source.isFile) {
+            "File is not a direct child of the scoped mount source"
+        }
+        return source
+    }
+
+    private fun linkIntoView(view: File, source: File) {
+        val link = File(view, source.name).toPath()
+        if (Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
+        try {
+            // Hard link: no extra space, and the view never points back into app storage by path.
+            Files.createLink(link, source.toPath())
+        } catch (e: Exception) {
+            if (e is InterruptedException) throw e
+            Files.copy(source.toPath(), link)
+        }
+    }
+
+    /** Linux processes can write into the view, so symlinks there must be removed, never followed. */
+    private fun clearViewWithoutFollowingLinks(view: File) {
+        val path = view.toPath()
+        if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
+        if (Files.isSymbolicLink(path) || !Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            Files.delete(path)
+            return
+        }
+        Files.walkFileTree(path, object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+            override fun visitFile(
+                file: java.nio.file.Path,
+                attrs: java.nio.file.attribute.BasicFileAttributes,
+            ): java.nio.file.FileVisitResult {
+                Files.delete(file)
+                return java.nio.file.FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(
+                dir: java.nio.file.Path,
+                exc: java.io.IOException?,
+            ): java.nio.file.FileVisitResult {
+                if (exc != null) throw exc
+                if (dir != path) Files.delete(dir)
+                return java.nio.file.FileVisitResult.CONTINUE
+            }
+        })
+    }
 
     fun tempDir(root: String): File = File(workspaceDir(root), TEMP_DIR)
 

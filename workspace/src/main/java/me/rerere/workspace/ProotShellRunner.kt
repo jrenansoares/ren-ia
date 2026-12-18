@@ -7,6 +7,11 @@ data class WorkspaceBindMount(
     val target: String,
     /** AI 写入该目录时免强制审批 */
     val writable: Boolean = false,
+    /**
+     * Linux processes see a per-project view holding only the files staged for the conversation being run,
+     * never the whole [source] folder shared by every conversation.
+     */
+    val conversationScoped: Boolean = false,
 ) {
     init {
         require(target.startsWith("/")) { "Bind mount target must be absolute: $target" }

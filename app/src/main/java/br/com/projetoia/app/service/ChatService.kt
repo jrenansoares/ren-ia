@@ -43,6 +43,7 @@ import br.com.projetoia.app.data.ai.ChatTurnContext
 import br.com.projetoia.app.data.ai.ConversationMetaGenerator
 import br.com.projetoia.app.data.ai.MemoryConsolidationScheduler
 import br.com.projetoia.app.data.ai.TranslationHandler
+import br.com.projetoia.app.data.ai.conversationMountFiles
 import br.com.projetoia.app.data.ai.claude.ClaudeApprovals
 import br.com.projetoia.app.data.ai.claude.ClaudeChatRunner
 import br.com.projetoia.app.data.ai.mcp.McpManager
@@ -649,6 +650,15 @@ class ChatService(
                 turn.model.displayName
             }
             warnIfToolsUnavailable(turn, conversationId)
+            // Linux processes of the project see only this conversation's attachments and tool outputs.
+            turn.assistant.workspaceId?.let { workspaceId ->
+                val mounted = conversationMountFiles(
+                    history,
+                    java.io.File(context.filesDir, br.com.projetoia.app.data.files.FileFolders.UPLOAD),
+                    java.io.File(context.filesDir, br.com.projetoia.app.data.files.FileFolders.TOOL_OUTPUTS),
+                )
+                workspaceRepository.stageConversationFiles(workspaceId.toString(), mounted.uploads, mounted.toolOutputs)
+            }
 
             val events = if (turn.claudeCode) {
                 checkNotNull(claudeChatRunner) { "Claude Code integration unavailable" }.run(

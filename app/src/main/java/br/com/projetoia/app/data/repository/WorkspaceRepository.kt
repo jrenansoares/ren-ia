@@ -408,6 +408,22 @@ class WorkspaceRepository(
         }
     }
 
+    /** Shows in /upload and /tool_outputs only the files of the conversation about to run (local projects). */
+    suspend fun stageConversationFiles(id: String, uploads: Collection<File>, toolOutputs: Collection<File>) =
+        withContext(Dispatchers.IO) {
+            val workspace = dao.getById(id) ?: return@withContext
+            if (workspace.isSsh()) return@withContext
+            manager.stageConversationFiles(workspace.root, "/upload", uploads)
+            manager.stageConversationFiles(workspace.root, "/tool_outputs", toolOutputs)
+        }
+
+    /** Adds a tool output saved during the current turn to the conversation view of the project. */
+    suspend fun addConversationToolOutput(id: String, file: File) = withContext(Dispatchers.IO) {
+        val workspace = dao.getById(id) ?: return@withContext
+        if (workspace.isSsh()) return@withContext
+        manager.addConversationFile(workspace.root, "/tool_outputs", file)
+    }
+
     /** Scans every local project for Git checkouts, including repositories cloned from a project chat. */
     suspend fun discoverGitRepositories(): List<InstalledRepositoryInfo> = withContext(Dispatchers.IO) {
         val results = mutableListOf<InstalledRepositoryInfo>()
