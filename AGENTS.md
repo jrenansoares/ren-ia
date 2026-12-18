@@ -11,6 +11,8 @@ Aplicativo Android nativo feito com Kotlin, Jetpack Compose e Material 3. O cód
 - Telas Compose: `app/src/main/java/br/com/projetoia/app/ui/pages/`.
 - Componentes reutilizáveis: `app/src/main/java/br/com/projetoia/app/ui/components/`.
 - Runtime de projetos e terminal: módulos `workspace` e `terminal`.
+- OpenCode (motor de programação dos modelos gratuitos): `app/src/main/java/br/com/projetoia/app/data/ai/opencode/`; instalador fixado em `workspace/src/main/resources/projetoia-managed-environment/install-opencode.sh` e `ManagedEnvironment.OPENCODE_VERSION`. Versão e integridade só mudam juntas, em commit próprio.
+- Ponte do Claude Code: `app/src/main/java/br/com/projetoia/app/data/ai/claude/`.
 - Recursos localizados: `app/src/main/res/values*/strings.xml`.
 - Front-end web incorporado: `web-ui/`, servido pelo módulo `web`.
 
@@ -26,6 +28,9 @@ Use os caminhos reais do pacote `br.com.projetoia.app`. Não copie caminhos de d
 - Mostre custos desconhecidos como desconhecidos; não trate uma API key como prova de gratuidade.
 - Operações sobre arquivos e shell devem respeitar as aprovações configuradas para a conversa.
 - Mantenha avisos de licença e atribuição exigidos pelos componentes incorporados.
+- Nenhuma chave de provedor entra no ambiente Linux; agentes usam o gateway local do app com token por turno.
+- Arquivos montados para processos Linux que pertencem a conversas (`/upload`, `/tool_outputs`) são restritos à conversa em execução.
+- Assinatura de release: só `keystore.properties` ou `local.properties` (ignorados pelo Git). Nunca commitar chave ou senha.
 
 ## Compilação
 

@@ -1,0 +1,74 @@
+# Auditoria do Ren — alpha16
+
+Data: 18/12/2026. Branch: `alpha16-opencode-auditoria`, a partir de `30457b5` (alpha15).
+
+## Como ler este documento
+
+Cada achado tem um destes marcadores:
+
+- **Fato**: confirmado lendo o código ou executando algo nesta sessão.
+- **Hipótese**: plausível, mas ainda não confirmado.
+- **Bloqueio**: não foi possível verificar nesta sessão.
+
+**A base NÃO foi verificada.** A sessão em nuvem não alcança `services.gradle.org`, `plugins.gradle.org`, `repo.maven.apache.org`, `maven.google.com`, `dl.google.com` nem `jitpack.io`, e o PC do usuário não estava conectado. Por isso nenhum `./gradlew`, nenhum teste JVM e nenhum lint foi executado. Todos os testes novos estão escritos, mas **não foram executados**. A primeira ação no PC é compilar e rodar a suíte (veja `PASSAGEM_ALPHA16.md`).
+
+O que foi executado de verdade nesta sessão:
+
+- o script `install-opencode.sh`;
+- o `bootstrap.py` do OpenCode, com um executável falso;
+- a inspeção do binário oficial do OpenCode 1.19.6 (ELF, glibc, rotas e variáveis).
+
+## Corrigidos nesta branch
+
+| ID | Prioridade | Achado (antes) | Onde | Correção | Evidência |
+|---|---|---|---|---|---|
+| A16-01 | P0 | `filesDir/upload` era montado inteiro em todo processo Linux: um agente lia anexos de **outras conversas** | `RepositoryModule.kt` (bind `/upload`), `WorkspaceManager.runtimeBindMounts` | Visão por projeto com só os anexos citados no histórico da conversa em execução (`stageConversationFiles`, `WorkspaceManager.kt:113`). A limpeza da visão nunca segue symlinks | Fato (código). `ConversationScopedMountTest` e `ConversationMountFilesTest` não executados |
+| A16-02 | P1 | `filesDir/tool_outputs` também era global (saídas longas de ferramentas de todas as conversas) | mesmo bind | Mesma visão por conversa; saídas criadas no turno entram na visão do projeto (`ChatToolFactory.withOutputTruncation`) | Fato (código); teste não executado |
+| A16-03 | P1 (A07) | `Runtime.getRuntime().halt(1)` quando as configurações não carregavam: ciclo de fechamento ao perder a chave do Keystore | `PreferencesStore.kt` (init) | Leitura campo a campo. Campo ilegível fica com o padrão, o valor bruto é preservado e copiado para `<campo>__unreadable_backup` antes de ser substituído. Falha total mostra tela de erro com "Tentar novamente", sem gravar nada | Fato (código); 3 testes em `SettingsStoreTest`, não executados |
+| A16-04 | P1 | Texto reconhecido por OCR registrado no logcat | `OcrTransformer.kt` | Removido | Fato; `LogPrivacySourceTest` |
+| A16-05 | P1 | Corpo de erro do servidor WebDAV e URLs no logcat | `WebDavClient.kt` | Só método e status | Fato; `LogPrivacySourceTest` |
+| A16-06 | P1 | `printStackTrace` da listagem de modelos do provedor (a exceção pode trazer o corpo da resposta) | `SettingProviderDetailPage.kt` | Removido | Fato; `LogPrivacySourceTest` |
+| A16-07 | P2 | Mensagens de servidores MCP e OAuth no log | `McpOAuthCoordinator.kt`, `McpSessionRegistry.kt` | Só a classe da exceção | Fato |
+| A16-08 | P2 (desempenho) | Os adaptadores serializavam o corpo inteiro da requisição só para um log desligado; havia `printStackTrace` em falha de imagem | `InteractionsAPI.kt`, `ClaudeProvider.kt`, `ResponseAPI.kt`, `OpenAIProvider.kt`, `GoogleProvider.kt`, `ChatCompletionsAPI.kt` | Removidos | Fato |
+| A16-09 | P1 (A11) | API web local com CORS `anyHost()`: com JWT desligado, qualquer página aberta no navegador do celular lia as conversas | `web/.../Entry.kt` | CORS removido (a interface é servida pelo mesmo servidor) | Fato; sem teste automatizado |
+| A16-10 | P2 | `WebServerService` assumia rede (LAN) quando o extra não vinha | `WebServerService.kt` | Padrão só-localhost | Fato |
+| A16-11 | P1 (A17) | APK distribuído depurável (variante debug) | `app/build.gradle.kts` | alpha16 sai pela variante **release**, com chave própria e arquivo local ignorado pelo Git | Fato (config). **Risco R8 não medido** (veja A16-R03) |
+
+## Abertos
+
+| ID | Prioridade | Achado | Onde | Situação |
+|---|---|---|---|---|
+| A16-R01 | P0 | OpenCode (binário Bun 1.4.4) pode não rodar no PRoot do celular. Há relatos de crash do Bun 1.4 em Android e de travamento na 2ª execução em proot ARM64 (OpenCode 1.1.x) | aparelho | **Hipótese.** Primeiro teste da homologação |
+| A16-R02 | P1 | PRoot roda com o UID do app e não isola. Um comando aprovado pode ler o ambiente do processo (token do gateway do turno) e qualquer arquivo do projeto | `ProotShellRunner.kt:136`, `bootstrap.py:25` (OpenCode), `projetoia-claude/bootstrap.py:24` | **Fato, risco residual aceito.** O token vale só no turno e só para rotas gratuitas aprovadas. Cada edição e comando pede aprovação. Nenhuma chave de provedor entra no Linux |
+| A16-R03 | P1 | A variante release liga o R8 e o módulo `app` não tem `proguard-rules.pro`. Reflexão ou serialização podem quebrar só na release | `app/build.gradle.kts:66` | **Hipótese.** Compilar debug e release e comparar no aparelho. Se quebrar, reportar com evidência; **não** voltar para debug em silêncio |
+| A16-R04 | P1 (A01) | Funções auxiliares (consolidação de memória, títulos, consultores) podem não aplicar a mesma política de custo do roteador | `MemoryConsolidationScheduler.kt`, `ClaudeChatRunner.kt:318` | **Não verificado nesta rodada.** Rever no PC |
+| A16-R05 | P2 | O terminal do projeto vê os anexos da última conversa preparada; duas conversas no mesmo projeto ao mesmo tempo trocam a visão uma da outra | `WorkspaceManager.stageConversationFiles` | Fato; limite conhecido |
+| A16-R06 | P2 | Campos ilegíveis (A07) não ganham aviso na tela; o usuário só percebe pela falta das chaves | `PreferencesStore.kt:226` (`unreadableFields`) | Fato; ligar a um aviso depois |
+| A16-R07 | P2 (A10) | `usesCleartextTraffic="true"` global | `AndroidManifest.xml:61` | Fato. Reclassificado como P2: provedores embutidos usam HTTPS e fechar quebraria servidores HTTP da LAN configurados pelo usuário |
+| A16-R08 | P2 | `printStackTrace` em telas (Markdown, LaTeX, Mermaid, backup) pode levar trechos de conteúdo ao logcat | `ui/components/richtext/*`, `backup/tabs/*` | Fato; baixo impacto (logcat de app só é lido via adb) |
+| A16-R09 | P2 | O gateway do OpenCode não faz streaming incremental: a resposta chega inteira no fim | `OpenAiBridgeCodec.kt:207` | Fato; melhoria posterior. Tempos-limite do OpenCode fixados em 300 s |
+| A16-R10 | P1 (A21) | Gate de Android Lint reprovado na alpha04 | — | **Bloqueio** (sem build) |
+
+## OpenCode na alpha16: o que está provado e o que não está
+
+| Tema | Provado por execução | Leitura de código ou documentação | Falta provar |
+|---|---|---|---|
+| Versão e origem | Pacote `opencode-linux-arm64@1.19.6` do registro npm, SHA-512 `WnlZe6…P+c9Q==` conferido. ELF aarch64, glibc ≥ 2.17, Bun 1.4.4 | — | Execução no aparelho |
+| Instalador | Rejeita arquivo adulterado; rejeita binário que não executa; religa versão já instalada sem baixar. Corrigido falso positivo da checagem de versão (o caminho de erro continha o número) | — | No aparelho |
+| Ambiente e token | `bootstrap.py` executado: ambiente só com a lista explícita; token só em variável, nunca nos argumentos; recusa gateway fora de 127.0.0.1 e token inválido; primeiro frame ACP preservado | — | Token fora do stderr do OpenCode real |
+| ACP | — | Subcomando `acp`, `session/request_permission` e opções `once`/`always`/`reject` presentes no binário 1.19.6 | Fluxo real com modelo |
+| Opção "sempre permitir" | — | O runner só envia `allow_once` ou `reject_once` (`OpenCodeAcpTest`, não executado) | Escopo do `always`: **não testado**. Fica fora da alpha16 |
+| `external_directory` negado | — | Configurado em `OPENCODE_CONFIG_CONTENT` e `OPENCODE_PERMISSION`; configuração do projeto e global ignoradas | **Não provado.** O teste com o binário x64 foi bloqueado pelo modo automático e aguarda autorização |
+| `/upload` por conversa | — | Código e testes JVM escritos | Execução dos testes e no aparelho |
+| Ciclo de vida | — | Processo nasce no turno; ao cancelar, as aprovações pendentes são canceladas, `session/cancel` é enviado e o PRoot é morto com `--kill-on-exit` | Fechar stdin encerra? Timeout mata a árvore? |
+| Dois turnos seguidos | — | Cada turno abre processo e sessão novos; o contexto vai no histórico da conversa; nada de "sempre permitir" persiste | Execução |
+
+## Referências estudadas (MIT, só leitura, nenhum código copiado)
+
+| Referência | Adotado | Rejeitado e por quê |
+|---|---|---|
+| yuga-hashimoto/and-code | `opencode acp` por stdio em vez de `serve` (sem porta, sem senha, processo só no turno); ambiente do processo limpo; configuração por `OPENCODE_CONFIG_CONTENT`; autoatualização, catálogo e LSP desligados | Alcance amplo (todos os arquivos, ADB, controle do aparelho, navegador do agente); chaves de provedor em `auth.json` dentro do Linux; troca para Alpine/musl (o Ren mantém o Ubuntu glibc) |
+| mistqkw/cl0udly-mobile | Ideia de revisão de diff por arquivo, para depois | `opencode serve` com senha |
+| Eslamasabry/opencode-mobile-next | — | Não estudado a fundo (cota) |
+| scarif-labs/horus | Confirma a premissa: PRoot não é sandbox | Não estudado a fundo (cota) |
+| anomalyco/opencode-mobile | — | Não clonado; é controle remoto, e o ACP cobre o protocolo |

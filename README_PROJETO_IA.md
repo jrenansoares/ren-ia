@@ -1,6 +1,6 @@
-# Ren — 0.1.0-alpha13-ren
+# Ren — 0.1.0-alpha16-ren (em desenvolvimento)
 
-Aplicativo Android em Kotlin e Jetpack Compose para conversas com provedores de IA, projetos locais, terminal e ferramentas de programação. O APK alpha13 foi compilado e sua assinatura foi verificada. A validação no aparelho permanece pendente. Consulte GUIA_REN_ALPHA13.md e BUILD_VALIDATION.json para os resultados desta entrega.
+Aplicativo Android em Kotlin e Jetpack Compose para conversas com provedores de IA, projetos locais, terminal e ferramentas de programação. A alpha16 (OpenCode e correções de auditoria) ainda não foi compilada nem homologada; consulte GUIA_REN_ALPHA16.md, AUDITORIA_ALPHA16.md e PASSAGEM_ALPHA16.md. A seção abaixo descreve recursos herdados da alpha13.
 
 ## Recursos incluídos na compilação
 
