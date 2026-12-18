@@ -91,8 +91,8 @@ class WorkspaceManager(
         }
     }
 
-    private fun runtimeBindMounts(root: String): List<WorkspaceBindMount> =
-        if (!usesSharedLinux(root)) {
+    private fun runtimeBindMounts(root: String): List<WorkspaceBindMount> {
+        val mounts = if (!usesSharedLinux(root)) {
             bindMounts
         } else {
             listOf(
@@ -100,9 +100,12 @@ class WorkspaceManager(
                 WorkspaceBindMount(File(tempDir(root), "linux-tmp"), "/tmp", writable = true),
                 WorkspaceBindMount(File(tempDir(root), "linux-var-tmp"), "/var/tmp"),
             ) + bindMounts.filterNot { it.target.trimEnd('/') in setOf(ROOTFS_HOME_DIR, "/tmp", "/var/tmp") }
-        }.map { mount ->
+        }
+        // Applies to private and shared Linux alike: never the global folder of a conversation-scoped mount.
+        return mounts.map { mount ->
             if (mount.conversationScoped) mount.copy(source = conversationViewDir(root, mount.target)) else mount
         }
+    }
 
     /** Per-project directory mounted in place of a conversation-scoped folder. */
     fun conversationViewDir(root: String, target: String): File =
