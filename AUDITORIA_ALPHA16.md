@@ -51,17 +51,29 @@ O que foi executado de verdade nesta sessão:
 
 ## OpenCode na alpha16: o que está provado e o que não está
 
-| Tema | Provado por execução | Leitura de código ou documentação | Falta provar |
-|---|---|---|---|
-| Versão e origem | Pacote `opencode-linux-arm64@1.19.6` do registro npm, SHA-512 `WnlZe6…P+c9Q==` conferido. ELF aarch64, glibc ≥ 2.17, Bun 1.4.4 | — | Execução no aparelho |
-| Instalador | Rejeita arquivo adulterado; rejeita binário que não executa; religa versão já instalada sem baixar. Corrigido falso positivo da checagem de versão (o caminho de erro continha o número) | — | No aparelho |
-| Ambiente e token | `bootstrap.py` executado: ambiente só com a lista explícita; token só em variável, nunca nos argumentos; recusa gateway fora de 127.0.0.1 e token inválido; primeiro frame ACP preservado | — | Token fora do stderr do OpenCode real |
-| ACP | — | Subcomando `acp`, `session/request_permission` e opções `once`/`always`/`reject` presentes no binário 1.19.6 | Fluxo real com modelo |
-| Opção "sempre permitir" | — | O runner só envia `allow_once` ou `reject_once` (`OpenCodeAcpTest`, não executado) | Escopo do `always`: **não testado**. Fica fora da alpha16 |
-| `external_directory` negado | — | Configurado em `OPENCODE_CONFIG_CONTENT` e `OPENCODE_PERMISSION`; configuração do projeto e global ignoradas | **Não provado.** O teste com o binário x64 foi bloqueado pelo modo automático e aguarda autorização |
-| `/upload` por conversa | — | Código e testes JVM escritos | Execução dos testes e no aparelho |
-| Ciclo de vida | — | Processo nasce no turno; ao cancelar, as aprovações pendentes são canceladas, `session/cancel` é enviado e o PRoot é morto com `--kill-on-exit` | Fechar stdin encerra? Timeout mata a árvore? |
-| Dois turnos seguidos | — | Cada turno abre processo e sessão novos; o contexto vai no histórico da conversa; nada de "sempre permitir" persiste | Execução |
+Os cenários marcados como "provado" foram **executados** com o binário oficial `opencode-linux-x64@1.19.6` (SHA-512 `SUQS023u…hzhU1A==`, conferido com o npm; imprime exatamente `1.19.6`). O OpenCode subiu pelo `bootstrap.py` do Ren, em ACP, contra um gateway falso que exige o token do turno. A configuração foi replicada à mão a partir de `OpenCodeConfig` (o código Kotlin não foi executado). Para reproduzir: `scripts/verificacao/opencode_acp_harness.py`. Foi rodado em x86_64 sem PRoot. **No aparelho, nada disso foi provado ainda.**
+
+| Tema | Resultado | Como foi verificado |
+|---|---|---|
+| Versão e origem (ARM64) | `opencode-linux-arm64@1.19.6`, SHA-512 `WnlZe6…P+c9Q==` conferido; ELF aarch64, glibc ≥ 2.17, Bun 1.4.4 | Executado (hash, `readelf`) |
+| Instalador | Rejeita arquivo adulterado e binário que não executa; religa a versão já instalada sem baixar; corrigido o falso positivo da checagem de versão | Executado (`install-opencode.sh`) |
+| Leitura dentro do projeto | Funciona **sem** pedir aprovação | **Provado** |
+| `external_directory`, leitura (`/etc/passwd`) | **Negada** pela regra, sem chegar a pedir aprovação | **Provado** |
+| `external_directory`, escrita (`../fora.txt`) | **Negada**; o arquivo não foi criado | **Provado** |
+| `external_directory`, comando (`cat /etc/hostname > …`) | **Negado** antes de pedir aprovação; nada foi criado | **Provado** |
+| Escrita dentro do projeto | Pede aprovação com `once`, `always` e `reject`; com `once` o arquivo é criado | **Provado** |
+| Comando rejeitado | Não executa (o marcador não existe) | **Provado** |
+| Cancelamento com aprovação pendente | `session/cancel` aborta a ferramenta; o turno termina com `cancelled`; nada executa | **Provado** |
+| Escopo do `always` | Depois do `always`, um **processo novo pede aprovação de novo**; nada é gravado no HOME | **Provado** entre processos. Dentro da mesma sessão não foi medido. O Ren nunca envia `always`, e cada turno abre processo e sessão novos |
+| Ferramentas negadas | `webfetch`, `websearch`, `task`, `skill`, `question` e `lsp` **nem são oferecidas** ao modelo; oferecidas: `bash`, `edit`, `glob`, `grep`, `read`, `todowrite`, `write` | **Provado** (corpo das requisições no gateway) |
+| Token | Fora do stderr em todos os cenários; fora dos argumentos e da lista de processos (só `opencode acp`) | **Provado** |
+| Ambiente | Só a lista explícita de variáveis; atualização automática, catálogo, LSP, plugins padrão e configuração do projeto desligados | **Provado** (bootstrap com executável falso) |
+| Fim do processo | Fechar o stdin encerra o OpenCode em 0,06–0,12 s | **Provado** |
+| Timeout mata a árvore de processos | `ClaudeProcessTransport.close()` usa `destroyForcibly` e o PRoot roda com `--kill-on-exit` | Leitura de código; falta provar no aparelho |
+| Dois turnos seguidos | Cada turno é um processo novo que sobe e responde (cenários em sequência); o contexto vai no histórico da conversa | Provado só que processos seguidos funcionam; a retomada de contexto pelo Kotlin não foi executada |
+| `/upload` por conversa | Restrição no `WorkspaceManager` (testes JVM escritos, não executados). **Limite:** para o OpenCode, `/upload` fica fora do projeto, então `external_directory` nega a leitura até dos anexos da própria conversa | Código; limite deduzido dos testes acima |
+| `stderr` | O OpenCode escreve trechos de código interno ao fechar; o Ren guarda só os últimos 4 KiB e tira token e URL antes de exibir | Leitura de código (`ClaudeProcessTransport.diagnostic`) |
+| PRoot e W^X (targetSdk 37) | O Bun extrai e carrega uma `.so` do `TMPDIR`. O AndCode faz o mesmo com targetSdk 35/36 e loader do PRoot em `nativeLibraryDir`, como o Ren | **Hipótese** (risco menor); provar no aparelho |
 
 ## Referências estudadas (MIT, só leitura, nenhum código copiado)
 

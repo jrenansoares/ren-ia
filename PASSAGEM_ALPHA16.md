@@ -11,7 +11,7 @@ Para continuar no PC (Windows) ou no Antigravity sem depender desta sessão.
   - o instalador do OpenCode (arquivo adulterado, binário que não roda, versão já instalada);
   - o `bootstrap.py` com um executável falso;
   - a inspeção do binário oficial 1.19.6.
-- **Pendente de autorização:** testar o OpenCode 1.19.6 x64 aqui contra um gateway falso, para provar `external_directory` negado, as opções de permissão e o ciclo de vida. O modo automático bloqueou o download e a execução sem aprovação explícita.
+- Executado com o OpenCode 1.19.6 real (x64, sem PRoot): negação fora do projeto (leitura, escrita e comando), aprovação `once`, rejeição, cancelamento, escopo do `always` entre processos, token fora do stderr e fim do processo ao fechar o stdin. Veja a tabela em `AUDITORIA_ALPHA16.md` e o banco `scripts/verificacao/opencode_acp_harness.py`.
 
 Detalhes e classificação em `AUDITORIA_ALPHA16.md`. O que mudou para o usuário está em `GUIA_REN_ALPHA16.md`.
 
@@ -111,7 +111,8 @@ Use sempre um projeto descartável e aprovação manual. Não anexe arquivos pes
 
 ## 8. Próximos passos depois da homologação
 
-1. Provar com o binário real: `external_directory`, escopo do `always` (que fica fora até lá) e ciclo de vida (fechar stdin, timeout, cancelamento com permissão pendente).
-2. Streaming incremental no gateway.
-3. Modo assinatura do Claude Code. Depois disso, remover o gateway Anthropic para gratuitos.
-4. Rever a política de custo das funções auxiliares (A16-R04) e aviso de campos ilegíveis (A16-R06).
+1. Repetir `scripts/verificacao/opencode_acp_harness.py` dentro do Linux do Ren no celular, com o binário ARM64. Provar no aparelho o timeout matando a árvore de processos.
+2. Anexos para o OpenCode: hoje `/upload` é negado por estar fora do projeto. Decidir se o Ren copia os anexos da conversa para uma pasta do projeto.
+3. Streaming incremental no gateway.
+4. Modo assinatura do Claude Code. Depois disso, remover o gateway Anthropic para gratuitos.
+5. Rever a política de custo das funções auxiliares (A16-R04) e aviso de campos ilegíveis (A16-R06).
