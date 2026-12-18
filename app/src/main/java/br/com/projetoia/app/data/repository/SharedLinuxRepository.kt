@@ -18,7 +18,6 @@ import br.com.projetoia.app.AppScope
 import br.com.projetoia.app.R
 import br.com.projetoia.app.data.model.ProgrammingPhase
 import br.com.projetoia.app.data.model.ProgrammingSetupState
-import me.rerere.workspace.ManagedClaudeUnavailable
 import me.rerere.workspace.ManagedCommandFailure
 import me.rerere.workspace.ManagedEnvironmentOperations
 import me.rerere.workspace.ManagedEnvironmentSnapshot
@@ -77,7 +76,6 @@ class SharedLinuxRepository(
                             ManagedEnvironmentStage.LINUX -> ProgrammingPhase.INSTALLING
                             ManagedEnvironmentStage.TOOLS -> ProgrammingPhase.TOOLS
                             ManagedEnvironmentStage.TESTING -> ProgrammingPhase.TESTING
-                            ManagedEnvironmentStage.CLAUDE -> ProgrammingPhase.CLAUDE
                             ManagedEnvironmentStage.CHECKING_UPDATES -> ProgrammingPhase.CHECKING_UPDATES
                             ManagedEnvironmentStage.UPDATING -> ProgrammingPhase.UPDATING
                         }
@@ -99,7 +97,6 @@ class SharedLinuxRepository(
             throw cancelled
         } catch (error: Exception) {
             val message = when {
-                error is ManagedClaudeUnavailable -> context.getString(R.string.linux_claude_execution_failed)
                 error is ManagedCommandFailure && error.result.timedOut -> context.getString(R.string.programming_install_timeout)
                 error is ManagedCommandFailure -> context.getString(R.string.linux_action_exit, error.result.exitCode)
                 else -> context.getString(R.string.linux_action_failed)
@@ -118,10 +115,9 @@ class SharedLinuxRepository(
 
     private fun acceptSnapshot(snapshot: ManagedEnvironmentSnapshot) {
         _state.update {
-            val changed = it.environment?.linuxVersion != snapshot.linuxVersion || it.environment?.claudeVersion != snapshot.claudeVersion
+            val changed = it.environment?.linuxVersion != snapshot.linuxVersion
             it.copy(environment = snapshot,
                 updates = if (snapshot.updatesChecked) snapshot else if (changed) null else it.updates,
-                details = if (snapshot.claudeError != null) (it.details + "\n" + snapshot.claudeError).takeLast(ProgrammingInstallTracker.MAX_LOG_CHARS) else it.details,
             )
         }
     }

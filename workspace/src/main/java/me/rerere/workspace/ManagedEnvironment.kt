@@ -4,11 +4,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 object ManagedEnvironment {
-    const val CLAUDE_KEY_FINGERPRINT = "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
     const val SNAPSHOT_PREFIX = "PROJETO_IA_MANAGED_ENV="
     val toolsCheckCommand =
         ProgrammingEnvironment.checkCommand + "\ncommand -v curl >/dev/null\ncommand -v gpg >/dev/null"
-    val installClaudeCommand: String by lazy { recipe("install-claude.sh") }
 
     /** OpenCode pinned for the programming mode; must match install-opencode.sh. */
     const val OPENCODE_VERSION = "1.19.6"
@@ -33,12 +31,7 @@ object ManagedEnvironment {
             ?: error("Environment inspection did not return a status record")
         val value = Json.decodeFromString<ManagedEnvironmentSnapshot>(record.removePrefix(SNAPSHOT_PREFIX))
         require(value.linuxVersion.isNotBlank())
-        require(!value.claudeUsable || (value.claudeVersion != null && value.claudeError == null))
         require(!value.updatesChecked || (value.linuxPackageUpdates != null && value.linuxPackageUpdates >= 0))
-        require(
-            !value.claudeUpdateAvailable ||
-                (value.updatesChecked && value.claudeCandidate != null && value.claudeVersion != null)
-        )
         return value
     }
 
@@ -50,13 +43,8 @@ object ManagedEnvironment {
 @Serializable
 data class ManagedEnvironmentSnapshot(
     val linuxVersion: String,
-    val claudeVersion: String? = null,
-    val claudeUsable: Boolean = false,
-    val claudeError: String? = null,
     val updatesChecked: Boolean = false,
     val linuxPackageUpdates: Int? = null,
-    val claudeCandidate: String? = null,
-    val claudeUpdateAvailable: Boolean = false,
 ) {
-    val hasUpdates: Boolean get() = (linuxPackageUpdates ?: 0) > 0 || claudeUpdateAvailable
+    val hasUpdates: Boolean get() = (linuxPackageUpdates ?: 0) > 0
 }

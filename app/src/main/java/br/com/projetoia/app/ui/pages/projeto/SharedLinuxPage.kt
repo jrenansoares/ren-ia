@@ -69,12 +69,6 @@ fun SharedLinuxPage() {
                     if (updates == null) Text(stringResource(R.string.linux_updates_not_checked))
                     else {
                         Text(stringResource(R.string.linux_updates_packages, updates.linuxPackageUpdates ?: 0))
-                        val candidate = updates.claudeCandidate
-                        when {
-                            candidate == null -> Text(stringResource(R.string.linux_claude_candidate_unknown))
-                            updates.claudeVersion == null -> Text(stringResource(R.string.linux_claude_not_installed))
-                            else -> Text(stringResource(if (updates.claudeUpdateAvailable) R.string.linux_claude_update_available else R.string.linux_claude_up_to_date, candidate))
-                        }
                     }
                     TextButton(onClick = repository::checkUpdates, enabled = !state.busy && state.ready, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
                         Text(stringResource(R.string.linux_check_updates))
@@ -109,8 +103,7 @@ internal fun SharedLinuxCard(
             headlineContent = {
                 Text(stringResource(when {
                     state.busy -> R.string.linux_page_preparing
-                    state.ready && state.environment?.claudeUsable == true -> R.string.programming_shared_ready
-                    state.ready -> R.string.linux_claude_pending
+                    state.ready -> R.string.programming_shared_ready
                     state.linuxInstalled -> R.string.programming_shared_tools_missing
                     else -> R.string.programming_shared_not_installed
                 }))
@@ -120,27 +113,19 @@ internal fun SharedLinuxCard(
         formItem {
             state.environment?.let { environment ->
                 Text(environment.linuxVersion)
-                val version = environment.claudeVersion
-                if (version != null) {
-                    Text(stringResource(R.string.linux_claude_version, version))
-                    Text(stringResource(if (environment.claudeUsable) R.string.linux_claude_verified else R.string.linux_claude_execution_failed),
-                        color = if (environment.claudeUsable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                } else Text(stringResource(R.string.linux_claude_not_installed))
             }
-            Text(stringResource(R.string.linux_claude_access), style = MaterialTheme.typography.bodySmall)
             ProgrammingPreparationStatus(state)
             if (state.busy) {
                 TextButton(onClick = onCancel, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.programming_cancel)) }
             } else {
                 Button(
-                    onClick = if (state.ready && state.environment?.claudeUsable == true) onCheck else onPrepare,
+                    onClick = if (state.ready) onCheck else onPrepare,
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
                     elevation = null,
                 ) {
                     Text(stringResource(when {
-                        state.ready && state.environment?.claudeUsable == true -> R.string.programming_shared_check
-                        state.ready -> R.string.linux_complete_claude
+                        state.ready -> R.string.programming_shared_check
                         state.linuxInstalled -> R.string.programming_shared_prepare_tools
                         else -> R.string.programming_shared_download
                     }))

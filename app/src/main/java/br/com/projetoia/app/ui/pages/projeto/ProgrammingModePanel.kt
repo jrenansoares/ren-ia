@@ -89,7 +89,6 @@ internal fun ProgrammingPreparationStatus(state: ProgrammingSetupState) {
                 null -> R.string.programming_tools
             }
             ProgrammingPhase.TESTING -> R.string.programming_testing
-            ProgrammingPhase.CLAUDE -> R.string.linux_installing_claude
             ProgrammingPhase.CHECKING_UPDATES -> R.string.linux_checking_updates
             ProgrammingPhase.UPDATING -> R.string.linux_updating
             else -> R.string.programming_checking
@@ -117,7 +116,7 @@ internal fun ProgrammingPreparationStatus(state: ProgrammingSetupState) {
                 }
             }
         }
-        if (state.phase in setOf(ProgrammingPhase.TOOLS, ProgrammingPhase.CLAUDE, ProgrammingPhase.CHECKING_UPDATES, ProgrammingPhase.UPDATING)) {
+        if (state.phase in setOf(ProgrammingPhase.TOOLS, ProgrammingPhase.CHECKING_UPDATES, ProgrammingPhase.UPDATING)) {
             state.installProgress?.let { progress ->
                 progress.fraction?.let { fraction ->
                     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
@@ -194,7 +193,7 @@ fun ProgrammingModePanel(
         FilterChip(
             selected = active,
             onClick = { show = true },
-            label = { Text(if (active && conversation.config?.programmingClaudeCode == true) "Claude Code" else if (active && conversation.config?.programmingOpenCode == true) "OpenCode" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title)) },
+            label = { Text(if (active && conversation.config?.programmingOpenCode == true) "OpenCode" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title)) },
             leadingIcon = { Icon(HugeIcons.Codesandbox, null, modifier = Modifier.size(18.dp)) },
             elevation = null,
         )
@@ -316,20 +315,6 @@ fun ProgrammingModePanel(
                     enabled = active && !state.busy && !executing,
                     headlineContent = { Text(stringResource(R.string.programming_opencode_chat)) },
                     supportingContent = { Text(stringResource(R.string.programming_opencode_chat_desc)) },
-                )
-                switchItem(
-                    checked = active && conversation.config?.programmingClaudeCode == true,
-                    onCheckedChange = vm::setClaudeCode,
-                    enabled = active && !state.busy && !executing && sharedLinux.environment?.claudeUsable == true,
-                    headlineContent = { Text(stringResource(R.string.programming_claude_chat)) },
-                    supportingContent = { Text(stringResource(R.string.programming_claude_chat_desc)) },
-                )
-                if (active && conversation.config?.programmingClaudeCode == true) switchItem(
-                    checked = conversation.config.programmingConsultants,
-                    onCheckedChange = vm::setConsultants,
-                    enabled = active && !state.busy && !executing,
-                    headlineContent = { Text(stringResource(R.string.programming_consultants)) },
-                    supportingContent = { Text(stringResource(R.string.programming_consultants_desc)) },
                 )
                 switchItem(
                     checked = autoApprove,

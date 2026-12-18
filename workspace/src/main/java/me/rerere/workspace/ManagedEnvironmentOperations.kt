@@ -1,10 +1,9 @@
 package me.rerere.workspace
 
-enum class ManagedEnvironmentStage { CHECKING, LINUX, TOOLS, TESTING, CLAUDE, CHECKING_UPDATES, UPDATING }
+enum class ManagedEnvironmentStage { CHECKING, LINUX, TOOLS, TESTING, CHECKING_UPDATES, UPDATING }
 class ManagedCommandFailure(
     val result: WorkspaceCommandResult
 ) : IllegalStateException("Managed command failed: ${result.exitCode}")
-class ManagedClaudeUnavailable : IllegalStateException("Claude Code did not pass its execution test")
 
 /** The app owns the shared lock and cancellation job; recipes never run in user projects. */
 class ManagedEnvironmentOperations(
@@ -46,15 +45,8 @@ class ManagedEnvironmentOperations(
         onStage(ManagedEnvironmentStage.TESTING)
         check(ProgrammingEnvironment.smokeTestPassed(success(ProgrammingEnvironment.smokeTestCommand, 60_000, true)))
         onTestPassed()
-        var snapshot = inspect()
-        if (snapshot.claudeVersion == null) {
-            onStage(ManagedEnvironmentStage.CLAUDE)
-            success(ManagedEnvironment.installClaudeCommand, ProgrammingEnvironment.INSTALL_TIMEOUT_MILLIS, true)
-            snapshot = inspect()
-        }
-        // Execution failure never triggers another binary download or rootfs replacement.
-        if (!snapshot.claudeUsable) throw ManagedClaudeUnavailable()
-        return snapshot
+        // alpha16: Claude Code is no longer installed here; OpenCode installs itself on first use.
+        return inspect()
     }
 
     fun checkUpdates(): ManagedEnvironmentSnapshot {
@@ -73,9 +65,7 @@ class ManagedEnvironmentOperations(
         val ready = toolsReady()
         onLinuxReady(ready)
         check(ready) { "Linux tools did not pass the check after updating" }
-        val snapshot = inspect(updates = true)
-        if (snapshot.claudeVersion != null && !snapshot.claudeUsable) throw ManagedClaudeUnavailable()
-        return snapshot
+        return inspect(updates = true)
     }
 
     private fun toolsReady() = ProgrammingEnvironment.isReady(

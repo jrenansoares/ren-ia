@@ -7,7 +7,6 @@ import br.com.projetoia.app.data.ai.ProviderCatalogManager
 import br.com.projetoia.app.data.ai.RoutingObserver
 import br.com.projetoia.app.data.ai.ModelCheckManager
 import br.com.projetoia.app.data.ai.agent.AgentApprovals
-import br.com.projetoia.app.data.ai.claude.ClaudeChatRunner
 import br.com.projetoia.app.data.ai.tools.ChatToolFactory
 import br.com.projetoia.app.data.ai.tools.local.LocalTools
 import br.com.projetoia.app.data.event.AppEventBus
@@ -129,7 +128,6 @@ val appModule = module {
             scope = get<AppScope>(),
         )
     }
-    single { ClaudeChatRunner(get(), get(), get(), get(), get()) }
     single { br.com.projetoia.app.data.ai.opencode.OpenCodeChatRunner(get(), get(), get(), get(), get()) }
     single {
         ChatService(
@@ -139,9 +137,8 @@ val appModule = module {
             settingsStore = get(),
             conversationRepo = get(),
             requestFactory = get(),
-            claudeChatRunner = get(),
             openCodeChatRunner = get(),
-            claudeApprovals = get(),
+            agentApprovals = get(),
             memoryConsolidationScheduler = get(),
             translationHandler = get(),
             metaGenerator = get(),

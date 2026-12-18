@@ -46,7 +46,6 @@ import br.com.projetoia.app.data.ai.TranslationHandler
 import br.com.projetoia.app.data.ai.conversationMountFiles
 import br.com.projetoia.app.data.ai.withProgrammingEngine
 import br.com.projetoia.app.data.ai.agent.AgentApprovals
-import br.com.projetoia.app.data.ai.claude.ClaudeChatRunner
 import br.com.projetoia.app.data.ai.mcp.McpManager
 import br.com.projetoia.app.data.ai.programmingRoutes
 import br.com.projetoia.app.data.ai.prompts.buildCompressPrompt
@@ -123,9 +122,8 @@ class ChatService(
     private val filesManager: FilesManager,
     private val folderRepository: FolderRepository,
     private val workspaceRepository: WorkspaceRepository,
-    private val claudeChatRunner: ClaudeChatRunner? = null,
     private val openCodeChatRunner: br.com.projetoia.app.data.ai.opencode.OpenCodeChatRunner? = null,
-    private val claudeApprovals: AgentApprovals = AgentApprovals(),
+    private val agentApprovals: AgentApprovals = AgentApprovals(),
 ) {
     /** 一轮生成的结果 */
     private sealed interface TurnResult {
@@ -547,7 +545,7 @@ class ChatService(
         answer: String? = null,
     ) {
         val session = sessionManager.getOrCreate(conversationId)
-        val nativeDecision = claudeApprovals.claim(conversationId, toolCallId)
+        val nativeDecision = agentApprovals.claim(conversationId, toolCallId)
         if (nativeDecision != null) {
             appScope.launch {
                 try {
@@ -565,7 +563,7 @@ class ChatService(
             }
             return
         }
-        if (claudeApprovals.isRunning(conversationId)) return // Ignore repeated/stale clicks; never enqueue a second native turn.
+        if (agentApprovals.isRunning(conversationId)) return // Ignore repeated/stale clicks; never enqueue a second native turn.
         synchronized(session) {
             val previousJob = session.getJob()
 
@@ -666,16 +664,10 @@ class ChatService(
                 ).also { workspaceRepository.stageConversationFiles(workspaceId.toString(), it.uploads, it.toolOutputs) }
             }
 
-            val events = if (turn.claudeCode) {
-                checkNotNull(claudeChatRunner) { "Claude Code integration unavailable" }.run(
-                    turn,
-                    requestFactory.prepareClaudeHistory(turn, history, session.processingStatus),
-                    session.processingStatus,
-                )
-            } else if (turn.openCode) {
+            val events = if (turn.openCode) {
                 checkNotNull(openCodeChatRunner) { "OpenCode integration unavailable" }.run(
                     turn,
-                    requestFactory.prepareClaudeHistory(turn, history, session.processingStatus),
+                    requestFactory.prepareAgentHistory(turn, history, session.processingStatus),
                     session.processingStatus,
                     attachments = mounted?.uploads.orEmpty(),
                 )
@@ -713,11 +705,11 @@ class ChatService(
             } finally {
                 withContext(NonCancellable) {
                     session.processingStatus.value = null
-                    if (turn.claudeCode && finishReason == null) {
+                    if (turn.openCode && finishReason == null) {
                         val interruptedId = session.replyMessageId.value
                         session.update { latest -> latest.copy(messageNodes = latest.messageNodes.map { node ->
                             node.copy(messages = node.messages.map { message ->
-                                if (message.id == interruptedId) br.com.projetoia.app.data.ai.claude.ClaudeProtocol.interrupted(message) else message
+                                if (message.id == interruptedId) br.com.projetoia.app.data.ai.agent.interruptedAgentMessage(message) else message
                             })
                         }) }
                     }
@@ -945,28 +937,6 @@ class ChatService(
 
     // ---- 聊天页配置 ----
 
-    suspend fun setProgrammingClaudeCode(conversationId: Uuid, enabled: Boolean) {
-        withLoadedSession(conversationId) { session ->
-            session.updateMetadata(
-                transform = { latest ->
-                    check(
-                        !session.isGenerating && !latest.isAwaitingToolApproval
-                    ) { context.getString(R.string.programming_stop_first) }
-                    val config = requireNotNull(latest.config)
-                    check(
-                        config.programmingMode && config.workspaceId != null
-                    ) { context.getString(R.string.programming_activate_first) }
-                    latest.withProgrammingEngine(
-                        if (enabled) br.com.projetoia.app.data.ai.ProgrammingEngine.CLAUDE_CODE
-                        else br.com.projetoia.app.data.ai.ProgrammingEngine.NATIVE
-                    )
-                },
-                persist = conversationRepo::updateConversationConfig,
-            )
-            session.flush()
-        }
-    }
-
     suspend fun setProgrammingOpenCode(conversationId: Uuid, enabled: Boolean) {
         withLoadedSession(conversationId) { session ->
             session.updateMetadata(
@@ -982,25 +952,6 @@ class ChatService(
                         if (enabled) br.com.projetoia.app.data.ai.ProgrammingEngine.OPENCODE
                         else br.com.projetoia.app.data.ai.ProgrammingEngine.NATIVE
                     )
-                },
-                persist = conversationRepo::updateConversationConfig,
-            )
-            session.flush()
-        }
-    }
-
-    suspend fun setProgrammingConsultants(conversationId: Uuid, enabled: Boolean) {
-        withLoadedSession(conversationId) { session ->
-            session.updateMetadata(
-                transform = { latest ->
-                    check(!session.isGenerating && !latest.isAwaitingToolApproval) {
-                        context.getString(R.string.programming_stop_first)
-                    }
-                    val config = requireNotNull(latest.config)
-                    check(config.programmingMode && config.workspaceId != null && config.programmingClaudeCode) {
-                        context.getString(R.string.programming_activate_claude_first)
-                    }
-                    latest.copy(config = config.copy(programmingConsultants = enabled))
                 },
                 persist = conversationRepo::updateConversationConfig,
             )

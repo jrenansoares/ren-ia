@@ -257,15 +257,7 @@ class ProgrammingVM(
         chatService.setProgrammingAutoApproval(Uuid.parse(conversationId), enabled)
     }
 
-    fun setClaudeCode(enabled: Boolean) = run(ProgrammingPhase.BINDING) {
-        chatService.setProgrammingClaudeCode(Uuid.parse(conversationId), enabled)
-    }
-
     fun setOpenCode(enabled: Boolean) = run(ProgrammingPhase.BINDING) {
         chatService.setProgrammingOpenCode(Uuid.parse(conversationId), enabled)
-    }
-
-    fun setConsultants(enabled: Boolean) = run(ProgrammingPhase.BINDING) {
-        chatService.setProgrammingConsultants(Uuid.parse(conversationId), enabled)
     }
 }

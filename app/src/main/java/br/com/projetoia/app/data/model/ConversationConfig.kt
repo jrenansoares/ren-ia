@@ -28,7 +28,9 @@ data class ConversationConfig(
     val enabledSkills: Set<String> = emptySet(),
     val programmingMode: Boolean = false,
     val programmingAutoApprove: Boolean = false,
+    /** alpha15 Claude Code engine. Removed in alpha16; kept so stored conversations still decode. Always false. */
     val programmingClaudeCode: Boolean = false,
+    /** alpha15 Claude Code consultants. Removed in alpha16; kept for compatibility. Always false. */
     val programmingConsultants: Boolean = false,
     /** alpha16: OpenCode as the programming engine. New field with a default, so alpha15 data stays valid. */
     val programmingOpenCode: Boolean = false,
@@ -74,10 +76,8 @@ fun Conversation.withAssistantUpdate(updated: Assistant, settings: Settings): Co
                 programmingMode = config.programmingMode && updated.workspaceId != null,
                 programmingAutoApprove =
                 config.programmingMode && updated.workspaceId != null && config.programmingAutoApprove,
-                programmingClaudeCode =
-                config.programmingMode && updated.workspaceId != null && config.programmingClaudeCode,
-                programmingConsultants =
-                config.programmingMode && updated.workspaceId != null && config.programmingClaudeCode && config.programmingConsultants,
+                programmingClaudeCode = false,
+                programmingConsultants = false,
                 programmingOpenCode =
                 config.programmingMode && updated.workspaceId != null && config.programmingOpenCode,
                 builtInSearch = if (updated.chatModelId == config.chatModelId) {

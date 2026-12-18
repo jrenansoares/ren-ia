@@ -73,9 +73,7 @@ class ChatTurnContext(
     val tools: List<Tool>,
     val programmingMode: Boolean = false,
     val programmingAutoApprove: Boolean = false,
-    val claudeCode: Boolean = false,
     val openCode: Boolean = false,
-    val programmingConsultants: Boolean = false,
 )
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -117,9 +115,7 @@ class ChatRequestFactory(
     ): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val programming = conversation.config?.programmingMode == true
-        val claudeCode = conversation.programmingClaudeCodeEnabled
-        // OpenCode wins only if Claude Code is off; withProgrammingEngine keeps them exclusive anyway.
-        val openCode = !claudeCode && conversation.programmingOpenCodeEnabled
+        val openCode = conversation.programmingOpenCodeEnabled
         val autoApprove = conversation.programmingAutoApprovalEnabled && !manualApprovalOnly
         val assistant = settings.getAssistantOf(conversation).let { if (programming) it.forProgramming() else it }
         if (programming) {
@@ -137,7 +133,7 @@ class ChatRequestFactory(
             it.role == me.rerere.ai.core.MessageRole.USER
         }?.toText().orEmpty()
         val selectedModel = settings.getChatModelOf(conversation)
-        val needsVision = !claudeCode && conversation.currentMessages.any { message ->
+        val needsVision = !openCode && conversation.currentMessages.any { message ->
             message.parts.any { it is me.rerere.ai.ui.UIMessagePart.Image }
         }
         val needsTools =
@@ -167,7 +163,7 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = if (claudeCode || openCode) emptyList() else chatToolFactory.createTools(
+            tools = if (openCode) emptyList() else chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
                 model = model,
@@ -177,9 +173,7 @@ class ChatRequestFactory(
             ),
             programmingMode = programming,
             programmingAutoApprove = autoApprove,
-            claudeCode = claudeCode,
             openCode = openCode,
-            programmingConsultants = conversation.programmingConsultantsEnabled,
         )
     }
 
@@ -315,9 +309,8 @@ class ChatRequestFactory(
                 }
                 if (turn.programmingMode) {
                     appendLine()
-                    append(if (turn.claudeCode) programmingSystemPrompt(turn.programmingAutoApprove)
-                        .replace("Use as ferramentas workspace_*", "Use suas ferramentas nativas Read, Write, Edit, Bash, Glob e Grep")
-                        .replace("não instale Claude Code ou agentes por conta própria", "não reinstale Claude Code ou agentes por conta própria")
+                    append(if (turn.openCode) programmingSystemPrompt(turn.programmingAutoApprove)
+                        .replace("Use as ferramentas workspace_*", "Use suas ferramentas nativas read, write, edit, bash, glob e grep")
                         else programmingSystemPrompt(turn.programmingAutoApprove))
                 }
 
@@ -339,7 +332,7 @@ class ChatRequestFactory(
             val attachments = if (turn.programmingMode) {
                 withContext(Dispatchers.IO) {
                     try {
-                        programmingVideoAttachments(limited, File(context.filesDir, FileFolders.UPLOAD), enabled = true, shellToolName = if (turn.claudeCode) "Bash" else "workspace_shell")
+                        programmingVideoAttachments(limited, File(context.filesDir, FileFolders.UPLOAD), enabled = true, shellToolName = if (turn.openCode) "bash" else "workspace_shell")
                     } catch (_: UnavailableProgrammingVideo) {
                         error(context.getString(R.string.chat_input_video_missing))
                     }
@@ -377,7 +370,8 @@ class ChatRequestFactory(
         return StepRequest(requestMessages, params)
     }
 
-    suspend fun prepareClaudeHistory(turn: ChatTurnContext, history: List<UIMessage>, status: MutableStateFlow<String?>): List<UIMessage> {
+    /** History for an external agent (OpenCode): attachments as local paths, workspace tool names as native ones. */
+    suspend fun prepareAgentHistory(turn: ChatTurnContext, history: List<UIMessage>, status: MutableStateFlow<String?>): List<UIMessage> {
         val upload = File(context.filesDir, FileFolders.UPLOAD).canonicalFile
         fun reference(url: String): UIMessagePart.Text {
             val file = runCatching { File(java.net.URI(url)).canonicalFile }.getOrNull()

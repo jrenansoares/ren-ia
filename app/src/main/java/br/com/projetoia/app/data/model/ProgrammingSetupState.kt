@@ -4,7 +4,7 @@ import me.rerere.workspace.ProgrammingInstallProgress
 import me.rerere.workspace.RootfsInstallProgress
 import me.rerere.workspace.ManagedEnvironmentSnapshot
 
-enum class ProgrammingPhase { IDLE, CREATING, CHECKING, INSTALLING, TOOLS, TESTING, BINDING, CLAUDE, CHECKING_UPDATES, UPDATING }
+enum class ProgrammingPhase { IDLE, CREATING, CHECKING, INSTALLING, TOOLS, TESTING, BINDING, CHECKING_UPDATES, UPDATING }
 
 data class ProgrammingSetupState(
     val selectedId: String? = null,
