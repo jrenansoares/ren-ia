@@ -479,13 +479,13 @@ private fun ModelList(
     val providerManager = koinInject<ProviderManager>()
     val modelList by produceState(emptyList(), providerSetting) {
         runCatching {
-            println("loading models...")
             value = providerManager.getProviderByType(providerSetting)
                 .listModels(providerSetting)
                 .sortedBy { it.modelId }
                 .toList()
         }.onFailure {
-            it.printStackTrace()
+            // Provider errors may carry response bodies; keep them out of logcat.
+            if (it is kotlinx.coroutines.CancellationException) throw it
         }
     }
     var expanded by rememberSaveable { mutableStateOf(true) }

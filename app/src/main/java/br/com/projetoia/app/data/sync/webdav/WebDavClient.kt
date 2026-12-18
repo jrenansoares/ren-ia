@@ -55,7 +55,7 @@ class WebDavClient(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "PUT: $url")
+            Log.d(TAG, "PUT")
 
             val response: HttpResponse = httpClient.request(url) {
                 method = HttpMethod.Put
@@ -69,7 +69,7 @@ class WebDavClient(
 
             if (!response.status.isSuccess()) {
                 val errorBody = response.bodyAsText()
-                Log.e(TAG, "put failed: ${response.status} - $errorBody")
+                Log.e(TAG, "put failed: ${response.status.value}")
                 throw WebDavException("Failed to put: ${response.status}", response.status.value, errorBody)
             }
 
@@ -85,7 +85,7 @@ class WebDavClient(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "PUT (stream file): $url")
+            Log.d(TAG, "PUT (stream file)")
 
             val response: HttpResponse = httpClient.request(url) {
                 method = HttpMethod.Put
@@ -100,7 +100,7 @@ class WebDavClient(
 
             if (!response.status.isSuccess()) {
                 val errorBody = response.bodyAsText()
-                Log.e(TAG, "put(file) failed: ${response.status} - $errorBody")
+                Log.e(TAG, "put(file) failed: ${response.status.value}")
                 throw WebDavException("Failed to put file: ${response.status}", response.status.value, errorBody)
             }
 
@@ -112,7 +112,7 @@ class WebDavClient(
     suspend fun get(path: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "GET: $url")
+            Log.d(TAG, "GET")
 
             val response: HttpResponse = httpClient.request(url) {
                 method = HttpMethod.Get
@@ -121,7 +121,7 @@ class WebDavClient(
 
             if (!response.status.isSuccess()) {
                 val errorBody = response.bodyAsText()
-                Log.e(TAG, "get failed: ${response.status} - $errorBody")
+                Log.e(TAG, "get failed: ${response.status.value}")
                 throw WebDavException("Failed to get: ${response.status}", response.status.value, errorBody)
             }
 
@@ -133,7 +133,7 @@ class WebDavClient(
     suspend fun getStream(path: String): Result<InputStream> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "GET (stream): $url")
+            Log.d(TAG, "GET (stream)")
 
             val response: HttpResponse = httpClient.request(url) {
                 method = HttpMethod.Get
@@ -142,7 +142,7 @@ class WebDavClient(
 
             if (!response.status.isSuccess()) {
                 val errorBody = response.bodyAsText()
-                Log.e(TAG, "getStream failed: ${response.status} - $errorBody")
+                Log.e(TAG, "getStream failed: ${response.status.value}")
                 throw WebDavException("Failed to get stream: ${response.status}", response.status.value, errorBody)
             }
 
@@ -153,7 +153,7 @@ class WebDavClient(
     suspend fun downloadToFile(path: String, targetFile: File): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "GET (download to file): $url")
+            Log.d(TAG, "GET (download to file)")
 
             httpClient.prepareRequest(url) {
                 method = HttpMethod.Get
@@ -161,7 +161,7 @@ class WebDavClient(
             }.execute { response ->
                 if (!response.status.isSuccess()) {
                     val errorBody = response.bodyAsText()
-                    Log.e(TAG, "downloadToFile failed: ${response.status} - $errorBody")
+                    Log.e(TAG, "downloadToFile failed: ${response.status.value}")
                     throw WebDavException("Failed to download: ${response.status}", response.status.value, errorBody)
                 }
 
@@ -184,7 +184,7 @@ class WebDavClient(
     suspend fun delete(path: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "DELETE: $url")
+            Log.d(TAG, "DELETE")
 
             val response: HttpResponse = httpClient.request(url) {
                 method = HttpMethod.Delete
@@ -193,7 +193,7 @@ class WebDavClient(
 
             if (!response.status.isSuccess()) {
                 val errorBody = response.bodyAsText()
-                Log.e(TAG, "delete failed: ${response.status} - $errorBody")
+                Log.e(TAG, "delete failed: ${response.status.value}")
                 throw WebDavException("Failed to delete: ${response.status}", response.status.value, errorBody)
             }
 
@@ -205,7 +205,7 @@ class WebDavClient(
     suspend fun head(path: String): Result<WebDavResourceInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "HEAD: $url")
+            Log.d(TAG, "HEAD")
 
             val response: HttpResponse = httpClient.request(url) {
                 method = HttpMethod.Head
@@ -230,7 +230,7 @@ class WebDavClient(
     suspend fun mkcol(path: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "MKCOL: $url")
+            Log.d(TAG, "MKCOL")
 
             val response: HttpResponse = httpClient.request(url) {
                 method = HttpMethod("MKCOL")
@@ -240,7 +240,7 @@ class WebDavClient(
             // 201 Created or 405 Method Not Allowed (already exists) are acceptable
             if (!response.status.isSuccess() && response.status != HttpStatusCode.MethodNotAllowed) {
                 val errorBody = response.bodyAsText()
-                Log.e(TAG, "mkcol failed: ${response.status} - $errorBody")
+                Log.e(TAG, "mkcol failed: ${response.status.value}")
                 throw WebDavException("Failed to create collection: ${response.status}", response.status.value, errorBody)
             }
 
@@ -255,7 +255,7 @@ class WebDavClient(
     ): Result<List<WebDavResourceInfo>> = withContext(Dispatchers.IO) {
         runCatching {
             val url = config.buildUrl(path)
-            Log.d(TAG, "PROPFIND: $url, depth: $depth")
+            Log.d(TAG, "PROPFIND depth: $depth")
 
             val propfindBody = """<?xml version="1.0" encoding="UTF-8"?>
                 |<D:propfind xmlns:D="DAV:">
@@ -281,7 +281,7 @@ class WebDavClient(
 
             if (!response.status.isSuccess() && response.status.value != 207) {
                 val errorBody = response.bodyAsText()
-                Log.e(TAG, "propfind failed: ${response.status} - $errorBody")
+                Log.e(TAG, "propfind failed: ${response.status.value}")
                 throw WebDavException("Failed to propfind: ${response.status}", response.status.value, errorBody)
             }
 
@@ -297,12 +297,12 @@ class WebDavClient(
     suspend fun ensureCollectionExists(path: String = ""): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val targetUrl = config.buildUrl(path)
-            Log.d(TAG, "Ensuring collection exists: $targetUrl")
+            Log.d(TAG, "Ensuring collection exists")
 
             // Try propfind first to check if it exists
             val propfindResult = propfind(path, depth = 0)
             if (propfindResult.isSuccess) {
-                Log.d(TAG, "Collection already exists: $targetUrl")
+                Log.d(TAG, "Collection already exists")
                 return@runCatching
             }
 

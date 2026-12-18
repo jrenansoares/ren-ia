@@ -356,9 +356,6 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             .build()
 
 
-        requestBody["messages"]!!.jsonArray.forEach {
-            Log.i(TAG, "streamText: $it")
-        }
 
         val decoder = ClaudeStreamDecoder()
 

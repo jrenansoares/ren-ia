@@ -580,7 +580,6 @@ class ChatCompletionsAPI(
                                             put("url", encodedImage.base64)
                                         })
                                     }.onFailure {
-                                        it.printStackTrace()
                                         put("type", "text")
                                         put("text", "")
                                     }
@@ -637,7 +636,6 @@ class ChatCompletionsAPI(
                                             put("url", encodedImage.base64)
                                         })
                                     }.onFailure {
-                                        it.printStackTrace()
                                         put("type", "text")
                                         put("text", "")
                                     }
