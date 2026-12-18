@@ -14,8 +14,8 @@ APK `0.1.0-alpha16-ren`, código 16, ARM64, variante **release**. É uma instala
   - Só entram os modelos aprovados que passaram na verificação de chamada de ferramenta. OpenRouter só nas rotas gratuitas confirmadas.
   - Leitura de arquivos do projeto não pede aprovação. Cada edição e cada comando pede, com só "permitir uma vez" ou "rejeitar". Fora do projeto e rede (webfetch/websearch) são negados.
 - **Anexos no OpenCode:** os anexos da conversa são copiados para `.ren-anexos/` dentro do projeto (fora do Git do projeto), porque o OpenCode não lê nada fora dele. O original nunca é alterado. Arquivos acima de 100 MB ficam de fora, com aviso ao modelo.
-- **Voz no modo programação com OpenCode.** Nesse caso, edições e comandos pedidos por voz **sempre** esperam o toque em "Permitir uma vez", mesmo com a aprovação automática ligada. A voz continua desligada no agente nativo e no Claude Code em projetos.
-- **Claude Code** continua como estava nesta etapa. O modo assinatura e a remoção do gateway Anthropic para gratuitos ficam para depois do OpenCode homologado.
+- **Voz no modo programação com OpenCode.** Nesse caso, edições e comandos pedidos por voz **sempre** esperam o toque em "Permitir uma vez", mesmo com a aprovação automática ligada. A voz continua desligada no agente nativo em projetos.
+- **Claude Code removido.** O Ren não instala nem usa mais o Claude Code: o Linux compartilhado só baixa Ubuntu e ferramentas, e o OpenCode é o único motor externo. Conversas antigas que usavam Claude Code abrem normalmente e passam a usar o agente próprio do app. Motivo: o Claude Code só pode ser usado como a própria Anthropic distribui; embutir no app com login de assinatura de cliente não é permitido sem aprovação, e usar o Claude Code com modelos de outros provedores não é suportado.
 - **Privacidade e robustez:**
   - `/upload` e `/tool_outputs` mostram só os arquivos da conversa em execução;
   - configurações ilegíveis não fecham mais o app (A07);

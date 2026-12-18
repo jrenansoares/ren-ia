@@ -39,9 +39,9 @@ O que foi executado de verdade nesta sessão:
 | ID | Prioridade | Achado | Onde | Situação |
 |---|---|---|---|---|
 | A16-R01 | P0 | OpenCode (binário Bun 1.4.4) pode não rodar no PRoot do celular. Há relatos de crash do Bun 1.4 em Android e de travamento na 2ª execução em proot ARM64 (OpenCode 1.1.x) | aparelho | **Hipótese.** Primeiro teste da homologação |
-| A16-R02 | P1 | PRoot roda com o UID do app e não isola. Um comando aprovado pode ler o ambiente do processo (token do gateway do turno) e qualquer arquivo do projeto | `ProotShellRunner.kt:136`, `bootstrap.py:25` (OpenCode), `projetoia-claude/bootstrap.py:24` | **Fato, risco residual aceito.** O token vale só no turno e só para rotas gratuitas aprovadas. Cada edição e comando pede aprovação. Nenhuma chave de provedor entra no Linux |
+| A16-R02 | P1 | PRoot roda com o UID do app e não isola. Um comando aprovado pode ler o ambiente do processo (token do gateway do turno) e qualquer arquivo do projeto | `ProotShellRunner.kt:136`, `projetoia-opencode/bootstrap.py:25` | **Fato, risco residual aceito.** O token vale só no turno e só para rotas gratuitas aprovadas. Cada edição e comando pede aprovação. Nenhuma chave de provedor entra no Linux |
 | A16-R03 | P1 | A variante release liga o R8 e o módulo `app` não tem `proguard-rules.pro`. Reflexão ou serialização podem quebrar só na release | `app/build.gradle.kts:66` | **Hipótese.** Compilar debug e release e comparar no aparelho. Se quebrar, reportar com evidência; **não** voltar para debug em silêncio |
-| A16-R04 | P1 (A01) | Funções auxiliares (consolidação de memória, títulos, consultores) podem não aplicar a mesma política de custo do roteador | `MemoryConsolidationScheduler.kt`, `ClaudeChatRunner.kt:318` | **Não verificado nesta rodada.** Rever no PC |
+| A16-R04 | P1 (A01) | Funções auxiliares (consolidação de memória, títulos) podem não aplicar a mesma política de custo do roteador | `MemoryConsolidationScheduler.kt` | **Não verificado nesta rodada.** Rever no PC |
 | A16-R05 | P2 | O terminal do projeto vê os anexos da última conversa preparada; duas conversas no mesmo projeto ao mesmo tempo trocam a visão uma da outra | `WorkspaceManager.stageConversationFiles` | Fato; limite conhecido |
 | A16-R06 | P2 | Campos ilegíveis (A07) não ganham aviso na tela; o usuário só percebe pela falta das chaves | `PreferencesStore.kt:226` (`unreadableFields`) | Fato; ligar a um aviso depois |
 | A16-R07 | P2 (A10) | `usesCleartextTraffic="true"` global | `AndroidManifest.xml:61` | Fato. Reclassificado como P2: provedores embutidos usam HTTPS e fechar quebraria servidores HTTP da LAN configurados pelo usuário |
@@ -69,13 +69,37 @@ Os cenários marcados como "provado" foram **executados** com o binário oficial
 | Token | Fora do stderr em todos os cenários; fora dos argumentos e da lista de processos (só `opencode acp`) | **Provado** |
 | Ambiente | Só a lista explícita de variáveis; atualização automática, catálogo, LSP, plugins padrão e configuração do projeto desligados | **Provado** (bootstrap com executável falso) |
 | Fim do processo | Fechar o stdin encerra o OpenCode em 0,06–0,12 s | **Provado** |
-| Timeout mata a árvore de processos | `ClaudeProcessTransport.close()` usa `destroyForcibly` e o PRoot roda com `--kill-on-exit` | Leitura de código; falta provar no aparelho |
+| Timeout mata a árvore de processos | `AgentProcessTransport.close()` usa `destroyForcibly` e o PRoot roda com `--kill-on-exit` | Leitura de código; falta provar no aparelho |
 | Dois turnos seguidos | Cada turno é um processo novo que sobe e responde (cenários em sequência); o contexto vai no histórico da conversa | Provado só que processos seguidos funcionam; a retomada de contexto pelo Kotlin não foi executada |
 | `/upload` por conversa | Restrição no `WorkspaceManager` (testes JVM escritos, não executados) | Código |
 | Anexos no OpenCode | `/upload` fica fora do projeto e é negado. O runner copia só os anexos da conversa para `<cwd>/.ren-anexos`, e a leitura ali funciona **sem** pedir aprovação | **Provado** no banco ACP (leitura em `.ren-anexos` e negação de `/upload`). Cópia, limpeza e `.git/info/exclude` têm testes JVM não executados |
 | Voz no OpenCode | Liberada só com o motor OpenCode; mensagem de voz nunca aprova automaticamente | Código e teste JVM (não executado) |
-| `stderr` | O OpenCode escreve trechos de código interno ao fechar; o Ren guarda só os últimos 4 KiB e tira token e URL antes de exibir | Leitura de código (`ClaudeProcessTransport.diagnostic`) |
+| `stderr` | O OpenCode escreve trechos de código interno ao fechar; o Ren guarda só os últimos 4 KiB e tira token e URL antes de exibir | Leitura de código (`AgentProcessTransport.diagnostic`) |
 | PRoot e W^X (targetSdk 37) | O Bun extrai e carrega uma `.so` do `TMPDIR`. O AndCode faz o mesmo com targetSdk 35/36 e loader do PRoot em `nativeLibraryDir`, como o Ren | **Hipótese** (risco menor); provar no aparelho |
+
+## Claude Code removido
+
+Decisão do dono do projeto, depois de pesquisa nas regras da Anthropic:
+
+- Claude Code oficial no computador do próprio usuário: permitido, mas isso é fora do Ren.
+- App de terceiros embutindo o Claude Code com login da assinatura do cliente: zona cinzenta, exige aprovação prévia da Anthropic. Não é seguro distribuir.
+- Usar o token OAuth da assinatura fora do Claude Code: proibido.
+- Claude Code apontado para modelos de outros provedores por gateway: não suportado pela Anthropic.
+
+O que saiu (commit `refactor(programacao): remove o Claude Code…`):
+
+- runner, gateway Anthropic e codec, bootstrap e instalador (`install-claude.sh`), chave "Claude Code" e consultores no painel, e testes ligados a eles;
+- o Linux compartilhado não baixa nem exige mais o Claude Code: a preparação termina no smoke test, e a inspeção só lê a versão do Ubuntu e o número de atualizações.
+
+O que ficou:
+
+- transporte de processo e aprovações, em pacote neutro `data/ai/agent/`, usados pelo OpenCode;
+- marcação de turno interrompido (`interruptedAgentMessage`), agora aplicada ao OpenCode;
+- campos `programmingClaudeCode` e `programmingConsultants` no formato salvo, sempre falsos. Conversas antigas decodificam e caem no agente nativo (teste `ConversationEngineMigrationTest`, escrito, não executado).
+
+Provado: o novo `inspect.py` rodou com `apt-get` simulado (com e sem `--updates`, e com falha do `apt-get`), e emitiu o registro esperado. Não provado: compilação e testes JVM (sem build nesta rodada).
+
+Quem já tinha uma alpha anterior com o Claude Code instalado no Linux mantém o pacote lá até apagar o Linux; o Ren não o usa mais.
 
 ## Referências estudadas (MIT, só leitura, nenhum código copiado)
 

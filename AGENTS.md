@@ -12,7 +12,8 @@ Aplicativo Android nativo feito com Kotlin, Jetpack Compose e Material 3. O cód
 - Componentes reutilizáveis: `app/src/main/java/br/com/projetoia/app/ui/components/`.
 - Runtime de projetos e terminal: módulos `workspace` e `terminal`.
 - OpenCode (motor de programação dos modelos gratuitos): `app/src/main/java/br/com/projetoia/app/data/ai/opencode/`; instalador fixado em `workspace/src/main/resources/projetoia-managed-environment/install-opencode.sh` e `ManagedEnvironment.OPENCODE_VERSION`. Versão e integridade só mudam juntas, em commit próprio.
-- Ponte do Claude Code: `app/src/main/java/br/com/projetoia/app/data/ai/claude/`.
+- Transporte de processo e aprovações de agente externo (usados pelo OpenCode): `app/src/main/java/br/com/projetoia/app/data/ai/agent/`.
+- O Claude Code foi removido na alpha16 e não deve voltar a ser embutido no APK (ver `AUDITORIA_ALPHA16.md`, seção "Claude Code removido"). `programmingClaudeCode` e `programmingConsultants` ficam no formato salvo só por compatibilidade, sempre falsos.
 - Recursos localizados: `app/src/main/res/values*/strings.xml`.
 - Front-end web incorporado: `web-ui/`, servido pelo módulo `web`.
 

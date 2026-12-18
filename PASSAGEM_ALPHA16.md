@@ -83,7 +83,7 @@ Use sempre um projeto descartável e aprovação manual. Não anexe arquivos pes
 2. **Chaves de teste revogáveis:** crie chaves novas, só para isso, nos provedores que for testar (Google AI Studio sem faturamento, Groq, OpenRouter com limite de crédito 0, NVIDIA, DeepSeek). Cadastre em Chaves de IA.
 3. **Catálogo:** "Verificar e selecionar automaticamente". Confira em Modelos → filtro "Ferramentas" que há pelo menos um pronto.
 4. **Chat:** três mensagens na mesma conversa, uma imagem e um cancelamento no meio.
-5. **Linux:** menu Linux → instale e prepare o ambiente. Crie o projeto `ren-teste-descartavel`.
+5. **Linux:** menu Linux → instale e prepare o ambiente. Crie o projeto `ren-teste-descartavel`. A preparação não deve baixar nem citar o Claude Code; o painel de programação mostra só "Programar com OpenCode" e a aprovação automática.
 6. **OpenCode:** na conversa do projeto, ative o modo programação e "Programar com OpenCode", com a aprovação automática **desligada**.
    - a) "Leia o README.md e resuma": deve ler **sem** pedir aprovação.
    - b) "Crie nota.txt com o texto teste": deve pedir aprovação com só **Permitir uma vez / Rejeitar**. Aprove e confira o arquivo.
@@ -107,12 +107,12 @@ Use sempre um projeto descartável e aprovação manual. Não anexe arquivos pes
 
 ## 7. Testes novos (escritos, não executados)
 
-- `app`: `SettingsStoreTest` (3 novos), `ConversationMountFilesTest`, `LogPrivacySourceTest`, `opencode/OpenAiBridgeCodecTest`, `opencode/OpenCodeConfigTest`, `opencode/OpenCodeAcpTest`, `model/ConversationEngineMigrationTest`.
-- `workspace`: `ConversationScopedMountTest`, `OpenCodeRecipeTest`, `OpenCodeVersionCheckTest`.
+- `app`: `SettingsStoreTest` (3 novos), `ConversationMountFilesTest`, `LogPrivacySourceTest`, `opencode/OpenAiBridgeCodecTest`, `opencode/OpenCodeConfigTest`, `opencode/OpenCodeAcpTest`, `model/ConversationEngineMigrationTest`, `agent/AgentInterruptionTest`, `agent/AgentApprovalsTest`.
+- `workspace`: `ConversationScopedMountTest`, `OpenCodeRecipeTest`, `OpenCodeVersionCheckTest`; `ManagedEnvironmentOperationsTest` e `ManagedEnvironmentRecipesTest` reescritos sem o Claude Code.
 
 ## 8. Próximos passos depois da homologação
 
 1. Repetir `scripts/verificacao/opencode_acp_harness.py` dentro do Linux do Ren no celular, com o binário ARM64. Provar no aparelho o timeout matando a árvore de processos.
 2. Streaming incremental no gateway.
-3. Modo assinatura do Claude Code. Depois disso, remover o gateway Anthropic para gratuitos.
+3. (Removido) O Claude Code saiu do Ren; não há modo assinatura planejado. Ver `AUDITORIA_ALPHA16.md`, "Claude Code removido".
 4. Rever a política de custo das funções auxiliares (A16-R04) e aviso de campos ilegíveis (A16-R06).
