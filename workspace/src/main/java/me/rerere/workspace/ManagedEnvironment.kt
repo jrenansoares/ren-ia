@@ -9,6 +9,17 @@ object ManagedEnvironment {
     val toolsCheckCommand =
         ProgrammingEnvironment.checkCommand + "\ncommand -v curl >/dev/null\ncommand -v gpg >/dev/null"
     val installClaudeCommand: String by lazy { recipe("install-claude.sh") }
+
+    /** OpenCode pinned for the programming mode; must match install-opencode.sh. */
+    const val OPENCODE_VERSION = "1.19.6"
+    const val OPENCODE_INTEGRITY =
+        "sha512-WnlZe6BgxKMeauniWrfiKNSq2tkz4FGwAdsBMeN5WPwsxURVu6Qm2eQuv1SvmJYGEmNKxyVfX3m1worvcP+c9Q=="
+    val installOpenCodeCommand: String by lazy { recipe("install-opencode.sh") }
+    const val OPENCODE_VERSION_COMMAND = "opencode --version"
+
+    fun isPinnedOpenCode(result: WorkspaceCommandResult): Boolean =
+        result.exitCode == 0 && !result.timedOut &&
+            result.stdout.trim().removePrefix("v") == OPENCODE_VERSION
     val refreshPackagesCommand: String by lazy { recipe("refresh-packages.sh") }
     val upgradeCommand: String by lazy { recipe("upgrade.sh") }
 
