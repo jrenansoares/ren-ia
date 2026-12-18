@@ -417,6 +417,14 @@ class WorkspaceRepository(
             manager.stageConversationFiles(workspace.root, "/tool_outputs", toolOutputs)
         }
 
+    /** Copies this conversation's attachments into `<cwd>/.ren-anexos` for agents limited to the project. */
+    suspend fun stageProjectAttachments(id: String, cwd: String, uploads: Collection<File>): me.rerere.workspace.ProjectAttachments? =
+        withContext(Dispatchers.IO) {
+            val workspace = dao.getById(id) ?: return@withContext null
+            if (workspace.isSsh()) return@withContext null
+            manager.stageProjectAttachments(workspace.root, cwd, uploads)
+        }
+
     /** Adds a tool output saved during the current turn to the conversation view of the project. */
     suspend fun addConversationToolOutput(id: String, file: File) = withContext(Dispatchers.IO) {
         val workspace = dao.getById(id) ?: return@withContext

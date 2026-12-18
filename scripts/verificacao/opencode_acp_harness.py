@@ -27,6 +27,8 @@ SCRIPTS = {
     "bash_cancel":  ("bash",  {"command": "touch " + PROJECT + "/marcador2", "description": "cria marcador"}),
     "bash_external":("bash",  {"command": "cat /etc/hostname > " + PROJECT + "/host.txt", "description": "le fora"}),
     "bash_inside":  ("bash",  {"command": "touch " + PROJECT + "/marcador3", "description": "cria marcador"}),
+    "read_attachment":("read", {"filePath": PROJECT + "/.ren-anexos/anexo.txt"}),
+    "read_upload":  ("read",  {"filePath": "/upload/anexo.txt"}),
 }
 
 class Gateway(BaseHTTPRequestHandler):
@@ -132,6 +134,8 @@ if __name__ == "__main__":
         for d in (BASE + "/home", BASE + "/tmp"): shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
         shutil.rmtree(PROJECT, ignore_errors=True); os.makedirs(PROJECT)
     open(PROJECT + "/README.md", "w").write("# Projeto descartavel\nconteudo do readme\n")
+    os.makedirs(PROJECT + "/.ren-anexos", exist_ok=True)
+    open(PROJECT + "/.ren-anexos/anexo.txt", "w").write("conteudo do anexo da conversa\n")
     if os.path.exists(OUTSIDE): os.remove(OUTSIDE)
     for name in sys.argv[1:]:
         scen, _, mode = name.partition(":")

@@ -653,13 +653,12 @@ class ChatService(
             }
             warnIfToolsUnavailable(turn, conversationId)
             // Linux processes of the project see only this conversation's attachments and tool outputs.
-            turn.assistant.workspaceId?.let { workspaceId ->
-                val mounted = conversationMountFiles(
+            val mounted = turn.assistant.workspaceId?.let { workspaceId ->
+                conversationMountFiles(
                     history,
                     java.io.File(context.filesDir, br.com.projetoia.app.data.files.FileFolders.UPLOAD),
                     java.io.File(context.filesDir, br.com.projetoia.app.data.files.FileFolders.TOOL_OUTPUTS),
-                )
-                workspaceRepository.stageConversationFiles(workspaceId.toString(), mounted.uploads, mounted.toolOutputs)
+                ).also { workspaceRepository.stageConversationFiles(workspaceId.toString(), it.uploads, it.toolOutputs) }
             }
 
             val events = if (turn.claudeCode) {
@@ -673,6 +672,7 @@ class ChatService(
                     turn,
                     requestFactory.prepareClaudeHistory(turn, history, session.processingStatus),
                     session.processingStatus,
+                    attachments = mounted?.uploads.orEmpty(),
                 )
             } else {
                 val (request, hooks) = requestFactory.createAgent(turn, history, session.processingStatus)

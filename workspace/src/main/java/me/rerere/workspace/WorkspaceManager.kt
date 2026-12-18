@@ -131,6 +131,62 @@ class WorkspaceManager(
         linkIntoView(view, source)
     }
 
+    /**
+     * Copies the attachments of the conversation being run into `<cwd>/.ren-anexos` for agents that may only read
+     * inside the project (OpenCode denies external directories). Copies, never links: an approved edit of the copy
+     * cannot change the user's original. Previous content is removed without following symlinks.
+     */
+    @Synchronized
+    fun stageProjectAttachments(
+        root: String,
+        cwd: String,
+        files: Collection<File>,
+        maxBytes: Long = MAX_PROJECT_ATTACHMENT_BYTES,
+    ): ProjectAttachments {
+        val project = filesDir(root).canonicalFile
+        val base = File(project, cwd.trim('/')).canonicalFile
+        require(base == project || base.path.startsWith(project.path + File.separator)) {
+            "Working directory is outside the project"
+        }
+        val sources = files.map { requireScopedSource(scopedMount("/upload"), it) }.distinct()
+        val dir = File(base, PROJECT_ATTACHMENTS_DIR)
+        clearViewWithoutFollowingLinks(dir)
+        if (Files.isDirectory(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) Files.delete(dir.toPath())
+        val relative = base.relativeTo(project).invariantSeparatorsPath
+        val rootfsDir = ROOTFS_WORKSPACE_DIR + (if (relative.isEmpty()) "" else "/$relative") + "/$PROJECT_ATTACHMENTS_DIR"
+        if (sources.isEmpty()) return ProjectAttachments(rootfsDir, emptyList(), emptyList())
+
+        Files.createDirectories(dir.toPath())
+        val names = mutableListOf<String>()
+        val skipped = mutableListOf<String>()
+        sources.forEach { source ->
+            if (source.length() > maxBytes) {
+                skipped += source.name
+            } else {
+                Files.copy(source.toPath(), File(dir, source.name).toPath())
+                names += source.name
+            }
+        }
+        excludeFromGit(base)
+        return ProjectAttachments(rootfsDir, names, skipped)
+    }
+
+    /** Keeps the copies out of the user's repository without touching tracked files (.git/info/exclude is local). */
+    private fun excludeFromGit(base: File) {
+        val nofollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        val git = File(base, ".git")
+        if (!Files.isDirectory(git.toPath(), nofollow)) return
+        val info = File(git, "info")
+        if (Files.isSymbolicLink(info.toPath())) return
+        Files.createDirectories(info.toPath())
+        val exclude = File(info, "exclude")
+        if (Files.isSymbolicLink(exclude.toPath())) return
+        val entry = "/$PROJECT_ATTACHMENTS_DIR/"
+        val current = if (exclude.isFile) exclude.readText() else ""
+        if (current.lines().any { it.trim() == entry }) return
+        exclude.appendText((if (current.isNotEmpty() && !current.endsWith("\n")) "\n" else "") + entry + "\n")
+    }
+
     private fun scopedMount(target: String): WorkspaceBindMount =
         bindMounts.singleOrNull { it.conversationScoped && it.target.trimEnd('/') == target.trimEnd('/') }
             ?: throw IllegalArgumentException("No conversation-scoped mount at $target")
@@ -456,6 +512,8 @@ class WorkspaceManager(
 
         /** Rootfs 内工作区文件区的挂载点 */
         const val ROOTFS_WORKSPACE_DIR = "/workspace"
+        const val PROJECT_ATTACHMENTS_DIR = ".ren-anexos"
+        const val MAX_PROJECT_ATTACHMENT_BYTES = 100L * 1024 * 1024
 
         /** Rootfs 内执行命令时的 HOME */
         const val ROOTFS_HOME_DIR = "/root"
@@ -487,3 +545,6 @@ data class RootfsLocation(
     val rootDir: File,
     val relativePath: String,
 )
+
+/** Attachments copied into the project for one conversation: where they are in Linux and what was skipped. */
+data class ProjectAttachments(val rootfsDir: String, val names: List<String>, val skipped: List<String>)
