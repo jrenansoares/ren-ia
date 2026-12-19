@@ -259,7 +259,7 @@ class ChatRequestFactory(
             policy = turn.settings.retryPolicy(),
             onRetry = { Log.w(TAG, "Compression request failed, retrying in ${it.delay}", it.cause) },
         ) {
-            (if (turn.programmingMode) {
+            (if (turn.programmingMode || turn.settings.freeRouter.enabled) {
                 FreeRoutingProvider(
                     { setting ->
                         usageRecorder.wrap(
@@ -267,9 +267,13 @@ class ChatRequestFactory(
                             UsageTag(UsageSource.COMPRESSION, turn.assistant.id, turn.conversationId)
                         )
                     },
-                    turn.settings.programmingRoutes(preferredModelId = turn.model.id),
+                    if (turn.programmingMode) {
+                        turn.settings.programmingRoutes(preferredModelId = turn.model.id)
+                    } else {
+                        turn.settings.automaticRoutes(task = "", preferredModelId = turn.model.id)
+                    },
                     MutableStateFlow(null),
-                    allowed = ::isProgrammingRouteAllowed,
+                    allowed = if (turn.programmingMode) ::isProgrammingRouteAllowed else ::isAutomaticRouteCandidate,
                     observe = routingObserver::record,
                 )
             } else {

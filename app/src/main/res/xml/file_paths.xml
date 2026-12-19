@@ -8,5 +8,11 @@
     path="." />
   <files-path
     name="upload"
-    path="." />
+    path="upload/" />
+  <files-path
+    name="images"
+    path="images/" />
+  <files-path
+    name="media_creation"
+    path="media_creation/" />
 </paths>

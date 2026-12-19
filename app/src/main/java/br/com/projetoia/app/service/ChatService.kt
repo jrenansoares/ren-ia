@@ -476,7 +476,6 @@ class ChatService(
                 if (queued.reply == null) _generationDoneFlow.emit(conversationId)
             } catch (e: Exception) {
                 queued.reply?.completeExceptionally(e)
-                e.printStackTrace()
                 reportFailure(session, e, R.string.error_title_send_message)
             }
         }
@@ -751,10 +750,8 @@ class ChatService(
             // 兜底取消 Live Update 通知（生成开始前失败时上面的 finally 不会执行）
             appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
             session.messageQueue.pause()
-            e.printStackTrace()
             addError(e, conversationId, title = context.getString(R.string.error_title_generation))
-            Logging.log(TAG, "runTurn: $e")
-            Logging.log(TAG, e.stackTraceToString())
+            Logging.log(TAG, "runTurn failed: ${e.javaClass.simpleName}")
             return TurnResult.Failed
         }
     }

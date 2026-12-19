@@ -21,10 +21,12 @@ class ConversationMetaGenerator(
 ) {
     /** 快速模型或它的提供商找不到时抛出异常，提示用户检查设置 */
     suspend fun generateTitle(settings: Settings, conversation: Conversation): String {
-        val model = settings.findModelById(settings.fastModelId)
-            ?: throw IllegalStateException(context.getString(R.string.error_fast_model_not_found))
-        val provider = model.findProvider(settings.providers)
-            ?: throw IllegalStateException(context.getString(R.string.error_fast_model_provider_not_found))
+        val enforceFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
+        val (provider, model) = settings.resolveAuxiliaryRoute(settings.fastModelId, enforceFreePolicy = enforceFree)
+            ?: throw IllegalStateException(
+                if (enforceFree) context.getString(R.string.projeto_router_empty)
+                else context.getString(R.string.error_fast_model_not_found)
+            )
         return generate(
             settings,
             model,
@@ -39,8 +41,9 @@ class ConversationMetaGenerator(
 
     /** 没有配置快速模型时返回 null */
     suspend fun generateSuggestions(settings: Settings, conversation: Conversation): List<String>? {
-        val model = settings.findModelById(settings.fastModelId) ?: return null
-        val provider = model.findProvider(settings.providers) ?: return null
+        val enforceFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
+        val (provider, model) = settings.resolveAuxiliaryRoute(settings.fastModelId, enforceFreePolicy = enforceFree)
+            ?: return null
         return generate(
             settings,
             model,

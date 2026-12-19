@@ -297,11 +297,19 @@ private fun Settings.consolidationModel(
     conversation: Conversation?,
     assistant: Assistant,
 ): Pair<Model, ReasoningLevel>? {
-    fun toolModel(id: Uuid?) = id?.let { findModelById(it) }?.takeIf { ModelAbility.TOOL in it.abilities }
+    fun allowed(model: Model): Boolean {
+        if (!freeRouter.enabled) return true
+        val provider = model.findProvider(providers) ?: return false
+        return isCostPolicyAllowed(provider, model)
+    }
+    fun toolModel(id: Uuid?) = id?.let { findModelById(it) }?.takeIf { ModelAbility.TOOL in it.abilities && allowed(it) }
     val (model, reasoningLevel) = toolModel(memoryModelId)?.let { it to memoryModelReasoningLevel }
         ?: toolModel(fastModelId)?.let { it to fastModelReasoningLevel }
         ?: (conversation?.let { getChatModelOf(it) } ?: findModelById(assistant.chatModelId ?: chatModelId))
+            ?.takeIf(::allowed)
             ?.let { it to fastModelReasoningLevel }
+        ?: resolveAuxiliaryRoute(memoryModelId ?: fastModelId, enforceFreePolicy = freeRouter.enabled, requireTools = true)
+            ?.second?.let { it to fastModelReasoningLevel }
         ?: return null
     return model.copy(tools = emptySet()) to reasoningLevel
 }

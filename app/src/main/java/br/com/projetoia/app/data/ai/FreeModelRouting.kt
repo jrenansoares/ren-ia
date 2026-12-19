@@ -22,6 +22,8 @@ import me.rerere.ai.provider.supportsConversation
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import br.com.projetoia.app.data.datastore.Settings
+import br.com.projetoia.app.data.datastore.findModelById
+import br.com.projetoia.app.data.datastore.findProvider
 import kotlin.uuid.Uuid
 
 internal data class FreeRoute(
@@ -37,6 +39,40 @@ internal fun isAutomaticRouteCandidate(provider: ProviderSetting, model: Model):
     val api = provider as? ProviderSetting.ApiKey ?: return provider is ProviderSetting.Account
     val host = runCatching { java.net.URI(api.baseUrl).host?.lowercase(java.util.Locale.ROOT) }.getOrNull()
     return host != "openrouter.ai" || isConfirmedFreeProbe(provider, model)
+}
+
+/** Whether [model] on [provider] satisfies the free-router cost policy (confirmed free or cost-acknowledged). */
+internal fun Settings.isCostPolicyAllowed(provider: ProviderSetting, model: Model): Boolean =
+    isAutomaticRouteCandidate(provider, model) &&
+        (isConfirmedFreeProbe(provider, model) || hasCostAcknowledged(provider, model))
+
+/**
+ * Resolves a model for auxiliary/background tasks (titles, suggestions, memory, OCR, translation),
+ * enforcing the free-router cost policy whenever [enforceFreePolicy] is true (A16-R04).
+ */
+internal fun Settings.resolveAuxiliaryRoute(
+    preferredModelId: Uuid?,
+    enforceFreePolicy: Boolean = freeRouter.enabled,
+    requireTools: Boolean = false,
+    requireVision: Boolean = false,
+): Pair<ProviderSetting, Model>? {
+    val preferredModel = preferredModelId?.let { findModelById(it) }
+    val preferredProvider = preferredModel?.findProvider(providers)
+    if (!enforceFreePolicy) {
+        return if (preferredModel != null && preferredProvider != null) preferredProvider to preferredModel else null
+    }
+    if (preferredModel != null && preferredProvider != null &&
+        isCostPolicyAllowed(preferredProvider, preferredModel) &&
+        (!requireTools || ModelAbility.TOOL in preferredModel.abilities || modelCheck(preferredProvider, preferredModel)?.toolsVerified == true) &&
+        (!requireVision || Modality.IMAGE in preferredModel.inputModalities)
+    ) {
+        return preferredProvider to preferredModel
+    }
+    val fallback = automaticRoutes(task = "", preferredModelId = preferredModelId).firstOrNull { route ->
+        (!requireTools || ModelAbility.TOOL in route.model.abilities || route.toolsVerified) &&
+            (!requireVision || Modality.IMAGE in route.model.inputModalities)
+    } ?: return null
+    return fallback.provider to fallback.model
 }
 
 /** User-requested provider order for failover; a selected model always stays first. */

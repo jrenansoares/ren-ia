@@ -18,9 +18,8 @@ import me.rerere.common.cache.SingleFileCacheStore
 import br.com.projetoia.app.data.ai.UsageRecorder
 import br.com.projetoia.app.data.ai.UsageSource
 import br.com.projetoia.app.data.ai.UsageTag
+import br.com.projetoia.app.data.ai.resolveAuxiliaryRoute
 import br.com.projetoia.app.data.datastore.SettingsStore
-import br.com.projetoia.app.data.datastore.findModelById
-import br.com.projetoia.app.data.datastore.findProvider
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import java.io.File
@@ -90,8 +89,8 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         }
 
         val settings = get<SettingsStore>().settingsFlow.value
-        val model = settings.findModelById(settings.ocrModelId) ?: return "[Image]"
-        val providerSetting = model.findProvider(settings.providers) ?: return "[Image]"
+        val (providerSetting, model) = settings.resolveAuxiliaryRoute(settings.ocrModelId, requireVision = true)
+            ?: return "[Image]"
         val provider = get<UsageRecorder>().wrap(
             get<ProviderManager>().getProviderByType(providerSetting),
             UsageTag(UsageSource.OCR),

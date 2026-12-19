@@ -24,7 +24,7 @@ class LogPrivacySourceTest {
     @Test
     fun `ocr result text is never logged`() = assertAbsent(
         "src/main/java/br/com/projetoia/app/data/ai/transformers/OcrTransformer.kt",
-        Regex("""Log\.[a-z]\([^\n]*\$content"""),
+        Regex("""Log\.[a-z]\([^\n]*\${'$'}content"""),
         Regex("""Log\.[a-z]\([^\n]*part\.url"""),
     )
 
@@ -32,7 +32,7 @@ class LogPrivacySourceTest {
     fun `webdav error bodies and urls are never logged`() = assertAbsent(
         "src/main/java/br/com/projetoia/app/data/sync/webdav/WebDavClient.kt",
         Regex("""Log\.[a-z]\([^\n]*errorBody"""),
-        Regex("""Log\.[a-z]\([^\n]*\$url"""),
+        Regex("""Log\.[a-z]\([^\n]*\${'$'}url"""),
     )
 
     @Test
@@ -61,11 +61,18 @@ class LogPrivacySourceTest {
         assertAbsent(
             "$base/openai/ResponseAPI.kt",
             Regex("""printStackTrace\(\)"""),
-            Regex("""Log\.[a-z]\([^\n]*\$bodyStr"""),
-            Regex("""Log\.[a-z]\([^\n]*\$data"""),
+            Regex("""Log\.[a-z]\([^\n]*\${'$'}bodyStr"""),
+            Regex("""Log\.[a-z]\([^\n]*\${'$'}data"""),
         )
-        assertAbsent("$base/google/InteractionsAPI.kt", Regex("""Log\.[a-z]\([^\n]*encodeToString\(requestBody\)"""), Regex("""\$bodyRaw"""))
-        assertAbsent("$base/claude/ClaudeProvider.kt", Regex("""Log\.i\(TAG, "streamText: \$it"\)"""))
-        assertAbsent("$base/openai/OpenAIProvider.kt", Regex("""Log\.[a-z]\([^\n]*\$requestBody"""))
+        assertAbsent("$base/google/InteractionsAPI.kt", Regex("""Log\.[a-z]\([^\n]*encodeToString\(requestBody\)"""), Regex("""\${'$'}bodyRaw"""))
+        assertAbsent("$base/claude/ClaudeProvider.kt", Regex("""Log\.i\(TAG, "streamText: \${'$'}it"\)"""))
+        assertAbsent("$base/openai/OpenAIProvider.kt", Regex("""Log\.[a-z]\([^\n]*\${'$'}requestBody"""))
     }
+
+    @Test
+    fun `chat service does not dump full provider exceptions or stack traces to logs`() = assertAbsent(
+        "src/main/java/br/com/projetoia/app/service/ChatService.kt",
+        Regex("""Logging\.log\(TAG, "runTurn: \${'$'}e"\)"""),
+        Regex("""Logging\.log\(TAG, e\.stackTraceToString\(\)\)"""),
+    )
 }

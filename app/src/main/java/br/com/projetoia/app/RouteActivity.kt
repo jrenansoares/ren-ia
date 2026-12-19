@@ -160,6 +160,25 @@ fun conversationIntent(context: Context, conversationId: String): Intent =
         putExtra(EXTRA_CONVERSATION_ID, conversationId)
     }
 
+/**
+ * Validates incoming ACTION_SEND stream URIs from an exported Activity (AUD-01):
+ * only content:// URIs are accepted, rejecting file:// paths and internal documents/fileprovider smuggling
+ * (except our own ShortcutHandlerActivity camera capture in /cache/shortcut_camera_image.jpg).
+ */
+internal fun sanitizeSharedStreamUri(raw: String?, packageName: String): String? {
+    if (raw.isNullOrBlank()) return null
+    val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("content", ignoreCase = true)) return null
+    val authority = uri.authority?.lowercase(java.util.Locale.ROOT) ?: return null
+    val pkg = packageName.lowercase(java.util.Locale.ROOT)
+    if (authority == "$pkg.documents") return null
+    if (authority == "$pkg.fileprovider") {
+        val path = uri.path.orEmpty()
+        if (path != "/cache/shortcut_camera_image.jpg") return null
+    }
+    return raw.trim()
+}
+
 class RouteActivity : ComponentActivity() {
     private val okHttpClient by inject<OkHttpClient>()
     private val settingsStore by inject<SettingsStore>()
@@ -247,7 +266,7 @@ class RouteActivity : ComponentActivity() {
             }
             Intent.ACTION_SEND -> Screen.ShareHandler(
                 text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty(),
-                streamUri = intent.getStringExtra(Intent.EXTRA_STREAM),
+                streamUri = sanitizeSharedStreamUri(intent.getStringExtra(Intent.EXTRA_STREAM), packageName),
             )
             Intent.ACTION_PROCESS_TEXT -> Screen.ShareHandler(
                 text = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty(),
