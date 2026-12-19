@@ -669,6 +669,7 @@ class ChatService(
                     requestFactory.prepareAgentHistory(turn, history, session.processingStatus),
                     session.processingStatus,
                     attachments = mounted?.uploads.orEmpty(),
+                    mediaOutputDir = java.io.File(context.filesDir, br.com.projetoia.app.data.files.FileFolders.UPLOAD),
                 )
             } else {
                 val (request, hooks) = requestFactory.createAgent(turn, history, session.processingStatus)

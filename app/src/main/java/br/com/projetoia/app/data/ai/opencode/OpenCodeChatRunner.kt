@@ -69,6 +69,7 @@ class OpenCodeChatRunner(
         history: List<UIMessage>,
         status: MutableStateFlow<String?>,
         attachments: List<java.io.File> = emptyList(),
+        mediaOutputDir: java.io.File? = null,
     ): Flow<AgentEvent> = flow {
         coroutineScope {
             val workspace = requireNotNull(turn.assistant.workspaceId).toString()
@@ -209,6 +210,8 @@ class OpenCodeChatRunner(
                 }.also { sessionId = it }
                 // OpenCode denies paths outside the project, /upload included: copy this conversation's attachments in.
                 val staged = workspaceRepository.stageProjectAttachments(workspace, turn.workspaceCwd.orEmpty(), attachments)
+                val projectDir = mediaOutputDir?.let { workspaceRepository.resolveProjectDirectory(workspace, turn.workspaceCwd.orEmpty()) }
+                val mediaBefore = projectDir?.let { OpenCodeGeneratedMedia.snapshotProjectMedia(it) }.orEmpty()
                 send(OpenCodeAcp.prompt(3, session, prompt(history, staged)))
                 val state = OpenCodeTurn(session, promptRequestId = 3)
                 activity("OpenCode trabalhando no projeto")
@@ -243,7 +246,19 @@ class OpenCodeChatRunner(
                         }
                         is OpenCodeSignal.Failed -> error("OpenCode interrompeu a tarefa. ${signal.message.replace(gateway.token, "[credencial local]")}")
                         is OpenCodeSignal.Finished -> {
-                            message = snapshot(state.message).copy(
+                            val generatedMedia = if (projectDir != null && mediaOutputDir != null) {
+                                withContext(Dispatchers.IO) {
+                                    OpenCodeGeneratedMedia.collectGeneratedMediaParts(projectDir, mediaBefore, mediaOutputDir)
+                                }
+                            } else {
+                                emptyList()
+                            }
+                            val finishedMessage = if (generatedMedia.isNotEmpty()) {
+                                state.message.copy(parts = state.message.parts + generatedMedia)
+                            } else {
+                                state.message
+                            }
+                            message = snapshot(finishedMessage).copy(
                                 finishedAt = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()),
                             )
                             emit(AgentEvent.MessageUpdated(message))

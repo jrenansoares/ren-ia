@@ -425,6 +425,15 @@ class WorkspaceRepository(
             manager.stageProjectAttachments(workspace.root, cwd, uploads)
         }
 
+    /** Resolves the local host directory corresponding to `<workspace>/<cwd>` (null for SSH workspaces). */
+    suspend fun resolveProjectDirectory(id: String, cwd: String): File? = withContext(Dispatchers.IO) {
+        val workspace = dao.getById(id) ?: return@withContext null
+        if (workspace.isSsh()) return@withContext null
+        val root = manager.filesDir(workspace.root).canonicalFile
+        val target = File(root, cwd.trim('/')).canonicalFile
+        if (target == root || target.path.startsWith(root.path + File.separator)) target else null
+    }
+
     /** Adds a tool output saved during the current turn to the conversation view of the project. */
     suspend fun addConversationToolOutput(id: String, file: File) = withContext(Dispatchers.IO) {
         val workspace = dao.getById(id) ?: return@withContext

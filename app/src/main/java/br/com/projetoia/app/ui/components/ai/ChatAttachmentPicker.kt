@@ -116,8 +116,19 @@ internal fun rememberChatAttachmentPickerActions(
                         } else {
                             null
                         }
-                    val video = forceVideo || videoMime != null
+                    val lowerMime = mime.lowercase(java.util.Locale.ROOT)
+                    val isImage = !forceVideo && lowerMime.startsWith("image/")
+                    val isAudio = !forceVideo && lowerMime.startsWith("audio/")
+                    val video = forceVideo || (!isImage && !isAudio && videoMime != null)
                     when {
+                        isImage -> {
+                            inputState.addImages(filesManager.createChatFilesByContents(listOf(uri)))
+                            onAttachmentAdded()
+                        }
+                        isAudio -> {
+                            inputState.addAudios(filesManager.createChatFilesByContents(listOf(uri)))
+                            onAttachmentAdded()
+                        }
                         video && !allowVideoAttachments -> toaster.show(
                             resources.getString(R.string.chat_input_video_requires_programming),
                             type = ToastType.Error

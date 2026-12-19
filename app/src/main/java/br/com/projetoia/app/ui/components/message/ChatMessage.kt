@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -461,9 +462,9 @@ private fun MessagePartsBlock(
                     }
 
                     is UIMessagePart.Audio -> {
-                        ChatMessageMediaTile(
-                            icon = HugeIcons.MusicNote03,
-                            onClick = { context.openLocalFile(part.url) },
+                        ChatMessageAudioPlayer(
+                            url = part.url,
+                            onOpenExternal = { context.openLocalFile(part.url) },
                         )
                     }
 
@@ -484,7 +485,13 @@ private fun MessagePartsBlock(
                                 contentDescription = null,
                                 modifier = Modifier
                                     .clip(MaterialTheme.shapes.large)
-                                    .height(72.dp)
+                                    .then(
+                                        if (role == MessageRole.ASSISTANT) {
+                                            Modifier.heightIn(min = 72.dp, max = 220.dp)
+                                        } else {
+                                            Modifier.height(72.dp)
+                                        }
+                                    )
                             )
                         }
                     }
