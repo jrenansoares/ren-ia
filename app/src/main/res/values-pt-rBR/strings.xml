@@ -28,7 +28,7 @@
   <string name="delete">Excluir</string>
   <string name="edit">Editar</string>
   <string name="add">Adicionar</string>
-  <string name="projeto_brand">PROJETO IA</string>
+  <string name="projeto_brand">Ren</string>
   <string name="projeto_heading">O que vamos\ncriar hoje?</string>
   <string name="projeto_intro">Converse, organize arquivos e trabalhe nos seus projetos.</string>
   <string name="projeto_new_chat">Nova conversa</string>
@@ -75,12 +75,12 @@
   <string name="projeto_connection_test_save">Conectar e carregar modelos</string>
   <string name="projeto_router_select_all">Selecionar todas as opções</string>
   <string name="projeto_router_clear">Limpar seleção</string>
-  <string name="projeto_router_active">Seleção automática</string>
+  <string name="projeto_router_active">Roteador gratuito</string>
   <string name="projeto_chat_welcome">O que você quer criar?</string>
   <string name="projeto_chat_welcome_desc">Faça uma pergunta, anexe um arquivo ou comece um projeto.</string>
   <string name="projeto_chat_suggestion_code">Me ajude a entender um código</string>
   <string name="projeto_chat_suggestion_project">Me ajude a planejar um projeto</string>
-  <string name="chat_input_placeholder">Mensagem…</string>
+  <string name="chat_input_placeholder">Pergunte ao Ren</string>
   <string name="projeto_connection_add_button">Adicionar chave</string>
   <string name="projeto_connection_search">Buscar serviços</string>
   <string name="projeto_connection_catalog_note">Modelos e cotas gratuitas dependem do serviço e da sua conta.</string>
@@ -208,9 +208,9 @@
   <string name="project_archive_saved">Arquivos do projeto exportados. Guarde o ZIP fora do aplicativo antes de limpar os dados.</string>
   <string name="project_archive_restored">Projeto restaurado como novo projeto. Selecione-o em Programação para continuar.</string>
   <string name="projeto_chat_welcome_named">Olá, %1$s</string>
-  <string name="projeto_chat_tab_chat">Chat</string>
+  <string name="projeto_chat_tab_chat">Conversar</string>
   <string name="projeto_chat_tab_projects">Projetos</string>
-  <string name="projeto_chat_tab_code">Código</string>
+  <string name="projeto_chat_tab_code">Programar</string>
   <string name="projeto_chat_tab_files">Arquivos</string>
   <string name="projeto_model_checks_title">Testar modelos de IA</string>
   <string name="projeto_model_checks_intro">Veja quais modelos respondem no chat e quais aceitam ferramentas para programação. Cada verificação envia até dois pedidos sintéticos curtos, sem incluir conversas ou arquivos. A chamada de ferramenta é simulada, nunca executada.</string>
@@ -315,4 +315,6 @@
   <string name="settings_load_error_retry">Tentar novamente</string>
   <string name="programming_opencode_chat">Programar com OpenCode</string>
   <string name="programming_opencode_chat_desc">Usa só os modelos gratuitos aprovados na verificação de ferramentas. As chaves ficam no app. Cada edição e comando pede aprovação. O primeiro uso baixa o OpenCode 1.19.6 (cerca de 78 MB).</string>
+  <string name="chat_message_tool_approve">Permitir uma vez</string>
+  <string name="chat_message_tool_deny">Recusar</string>
 </resources>

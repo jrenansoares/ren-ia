@@ -21,7 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
@@ -180,11 +181,7 @@ fun ChatDrawerContent(
 
     var showProfileSheet by remember { mutableStateOf(false) }
     val scrollableHeader = LocalWindowInfo.current.containerDpSize.height < 640.dp
-    val drawerColor = if (br.com.projetoia.app.ui.theme.LocalDarkMode.current) {
-        androidx.compose.ui.graphics.Color(0xFF202020)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
+    val drawerColor = MaterialTheme.colorScheme.surfaceContainerLow
     val userName = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) }
     val profileDescription = stringResource(R.string.projeto_drawer_profile)
 
@@ -224,7 +221,7 @@ fun ChatDrawerContent(
     ModalDrawerSheet(
         modifier = Modifier.width(minOf(LocalWindowInfo.current.containerDpSize.width * 0.82f, 360.dp)),
         drawerContainerColor = drawerColor,
-        drawerShape = androidx.compose.ui.graphics.RectangleShape,
+        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
     ) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             if (!scrollableHeader) drawerHeader()
@@ -250,21 +247,21 @@ fun ChatDrawerContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                androidx.compose.material3.Button(onClick = { navigateToChatPage(navController) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                androidx.compose.material3.Button(onClick = { navigateToChatPage(navController) }) {
                     Icon(HugeIcons.PencilEdit01, null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.projeto_drawer_new_chat))
                 }
                 UIAvatar(
                     name = userName, value = settings.displaySetting.userAvatar, modifier = Modifier.size(48.dp).semantics { contentDescription = profileDescription },
-                    shape = RectangleShape, onClick = { showProfileSheet = true },
+                    shape = CircleShape, onClick = { showProfileSheet = true },
                 )
             }
         }
     }
 
     if (showProfileSheet) {
-        ModalBottomSheet(onDismissRequest = { showProfileSheet = false }, tonalElevation = 0.dp, shape = androidx.compose.ui.graphics.RectangleShape) {
+        ModalBottomSheet(onDismissRequest = { showProfileSheet = false }, tonalElevation = 0.dp) {
             Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     UIAvatar(
@@ -272,7 +269,7 @@ fun ChatDrawerContent(
                         onUpdate = { avatar -> vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(userAvatar = avatar)) } },
                     )
                     Text(userName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.IconButton(onClick = { nicknameEditState.open(settings.displaySetting.userNickname) }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    androidx.compose.material3.IconButton(onClick = { nicknameEditState.open(settings.displaySetting.userNickname) }) {
                         Icon(HugeIcons.PencilEdit01, stringResource(R.string.chat_page_edit_nickname))
                     }
                 }
@@ -324,7 +321,7 @@ fun ChatDrawerContent(
                     onClick = {
                         nicknameEditState.confirm()
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.chat_page_save))
                 }
@@ -334,7 +331,7 @@ fun ChatDrawerContent(
                     onClick = {
                         nicknameEditState.dismiss()
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
@@ -362,7 +359,6 @@ fun ChatDrawerContent(
             },
             sheetState = folderSheetState,
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier
@@ -463,11 +459,11 @@ fun ChatDrawerContent(
                         showCreateFolderDialog = false
                     },
                     enabled = name.isNotBlank()
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) { Text(stringResource(R.string.chat_page_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateFolderDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { showCreateFolderDialog = false }, elevation = null) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }
@@ -495,11 +491,11 @@ fun ChatDrawerContent(
                         folderToRename = null
                     },
                     enabled = name.isNotBlank()
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) { Text(stringResource(R.string.chat_page_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { folderToRename = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { folderToRename = null }, elevation = null) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }
@@ -522,11 +518,11 @@ fun ChatDrawerContent(
                             toaster.show(resources.getString(R.string.chat_page_delete_folder_generating), type = ToastType.Warning)
                         }
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) { Text(stringResource(R.string.chat_page_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { folderToDelete = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { folderToDelete = null }, elevation = null) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }
@@ -542,7 +538,6 @@ fun ChatDrawerContent(
             },
             sheetState = bottomSheetState,
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier
@@ -641,7 +636,7 @@ private fun DrawerEntry(
                     modifier = Modifier
                         .padding(end = 4.dp)
                         .size(32.dp)
-                        .clip(RectangleShape)
+                        .clip(CircleShape)
                         .clickable(onClick = onTrailingClick),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -696,8 +691,8 @@ private fun DrawerAction(
         onClick = onClick,
         modifier = modifier,
         color = MaterialTheme.colorScheme.primaryContainer,
-        shape = RectangleShape,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = CircleShape,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Tooltip(
             tooltip = {
@@ -753,7 +748,6 @@ private fun FolderBar(
                     onDismissRequest = { menuExpanded = false },
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
-                    shape = androidx.compose.ui.graphics.RectangleShape,
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_page_rename)) },
@@ -795,8 +789,8 @@ private fun ConversationSortButton(
     Box {
         Surface(
             onClick = { menuExpanded = true },
-            shape = RectangleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Tooltip(
                 tooltip = { Text(stringResource(R.string.chat_page_sort_conversations)) }
@@ -815,7 +809,6 @@ private fun ConversationSortButton(
             onDismissRequest = { menuExpanded = false },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             ConversationSortOrder.entries.forEach { option ->
                 DropdownMenuItem(
@@ -853,14 +846,14 @@ private fun FolderChip(
     icon: ImageVector? = null,
 ) {
     Surface(
-        shape = RectangleShape,
+        shape = CircleShape,
         color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
+            MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MaterialTheme.colorScheme.surfaceContainer
         },
         modifier = Modifier
-            .clip(RectangleShape)
+            .clip(CircleShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,

@@ -88,13 +88,13 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                         showRebuildDialog = false
                         vm.rebuildIndex()
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRebuildDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { showRebuildDialog = false }, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -113,7 +113,7 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                     )
                     IconButton(
                         onClick = { showRebuildDialog = true },
-                        enabled = !vm.isRebuilding, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        enabled = !vm.isRebuilding,
                     ) {
                         Icon(
                             HugeIcons.Refresh01,
@@ -258,7 +258,7 @@ private fun SortMenuButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        IconButton(onClick = { expanded = true }) {
             Icon(
                 HugeIcons.Sorting01,
                 contentDescription = stringResource(R.string.search_page_sort)
@@ -269,7 +269,6 @@ private fun SortMenuButton(
             onDismissRequest = { expanded = false },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             MessageSearchSort.entries.forEach { sort ->
                 DropdownMenuItem(

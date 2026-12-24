@@ -82,7 +82,7 @@ fun ConnectionsPage() {
                 Text(stringResource(R.string.projeto_connections_intro), style = MaterialTheme.typography.bodyLarge)
             }
             item {
-                Button(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                Button(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(), elevation = null) {
                     Text(stringResource(R.string.projeto_connection_add_button))
                 }
             }
@@ -154,7 +154,7 @@ fun ConnectionsPage() {
     }
     if (choosing) {
         var search by remember { mutableStateOf("") }
-        ModalBottomSheet(onDismissRequest = { choosing = false }, tonalElevation = 0.dp, shape = androidx.compose.ui.graphics.RectangleShape) {
+        ModalBottomSheet(onDismissRequest = { choosing = false }, tonalElevation = 0.dp) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 640.dp),
                 contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -192,7 +192,7 @@ fun ConnectionsPage() {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(onClick = { context.openUrl(service.keyUrl) }, enabled = !busy, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.projeto_connection_get_key)) }
+                    TextButton(onClick = { context.openUrl(service.keyUrl) }, enabled = !busy, elevation = null) { Text(stringResource(R.string.projeto_connection_get_key)) }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (busy) CircularProgressIndicator()
                 }
@@ -229,11 +229,11 @@ fun ConnectionsPage() {
                             busy = false
                         }
                     }
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                     elevation = null,) { Text(stringResource(R.string.projeto_connection_test_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { selected = null }, enabled = !busy, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { selected = null }, enabled = !busy, elevation = null) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

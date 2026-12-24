@@ -1,6 +1,9 @@
 package br.com.projetoia.app.ui.components.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
@@ -77,8 +79,9 @@ fun <T> ChainOfThought(
     Card(
         modifier = modifier,
         colors = cardColors,
-        shape = RectangleShape,
-        elevation = androidx.compose.material3.CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        elevation = CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -360,7 +363,7 @@ private class ChainOfThoughtScopeImpl(
                             Box(
                                 modifier = Modifier
                                     .size(8.dp)
-                                    .clip(RectangleShape)
+                                    .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.onSurfaceVariant)
                             )
                         }

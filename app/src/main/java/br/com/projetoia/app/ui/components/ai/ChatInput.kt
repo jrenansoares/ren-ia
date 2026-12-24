@@ -35,7 +35,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -91,7 +92,10 @@ import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.ArrowUp02
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.Fullscreen
+import me.rerere.hugeicons.stroke.Voice
 import me.rerere.hugeicons.stroke.Zap
+import br.com.projetoia.app.ui.components.ui.MuseOrb
+import br.com.projetoia.app.ui.theme.LocalDarkMode
 import br.com.projetoia.app.R
 import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.datastore.getQuickMessagesOfAssistant
@@ -147,13 +151,17 @@ fun ChatInput(
     onStopVoiceMode: () -> Unit = {},
 ) {
     val toaster = LocalToaster.current
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val isDark = LocalDarkMode.current
+    val containerColor = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    val themeShape = MaterialTheme.shapes.largeIncreased
-    val containerShape = RectangleShape
+    val containerShape = RoundedCornerShape(28.dp)
     val modelListState = rememberModelListState(
         modelId = chatModel?.id,
         providers = modelPickerProviders ?: settings.providers,
@@ -223,10 +231,29 @@ fun ChatInput(
             modifier = modifier
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 8.dp)
-                .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            AnimatedVisibility(
+                visible = voiceState.phase != VoicePhase.Off,
+                enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                exit = fadeOut() + scaleOut(targetScale = 0.8f),
+            ) {
+                MuseOrb(
+                    size = 56.dp,
+                    active = voiceState.isActive,
+                    contentDescription = stringResource(R.string.chat_page_voice_title),
+                    onClick = {
+                        if (voiceState.phase == VoicePhase.Error) {
+                            onStartVoiceMode?.invoke()
+                        } else {
+                            onStopVoiceMode()
+                        }
+                    },
+                )
+            }
             MessageQueuePanel(
                 state = messageQueue,
                 onRemove = onRemoveQueuedMessage,
@@ -237,7 +264,6 @@ fun ChatInput(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(containerShape)
                     .chatInputHaze(
                         hazeState = hazeState,
                         displaySetting = settings.displaySetting,
@@ -245,13 +271,14 @@ fun ChatInput(
                         shape = containerShape,
                     ),
                 shape = containerShape,
+                shadowElevation = if (settings.displaySetting.enableBlurEffect) 0.dp else 4.dp,
                 tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 color = if (settings.displaySetting.enableBlurEffect) Color.Transparent else containerColor,
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (voiceState.phase != VoicePhase.Off) {
                         VoiceModeRow(
@@ -277,15 +304,26 @@ fun ChatInput(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                            .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        ActionIconButton(
+                            onClick = onMoreClick
+                        ) {
+                            Icon(
+                                imageVector = HugeIcons.Add01,
+                                contentDescription = stringResource(R.string.more_options),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
                         Row(
                             modifier = Modifier
                                 .weight(1f)
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             // Model Picker
                             ModelSelectorButton(
@@ -304,16 +342,6 @@ fun ChatInput(
                                     onlyIcon = true,
                                 )
                             }
-
-                        }
-
-                        ActionIconButton(
-                            onClick = onMoreClick
-                        ) {
-                            Icon(
-                                imageVector = HugeIcons.Add01,
-                                contentDescription = stringResource(R.string.more_options)
-                            )
                         }
 
                         if (!voiceState.isActive && (asrState.isAvailable || asrState.isRecording)) {
@@ -353,7 +381,19 @@ fun ChatInput(
                             SendButton(
                                 loading = loading,
                                 empty = state.isEmpty(),
-                                onClick = { sendMessage() },
+                                voiceActive = voiceState.isActive,
+                                canStartVoice = onStartVoiceMode != null,
+                                onClick = {
+                                    if (!loading && state.isEmpty() && !voiceState.isActive && onStartVoiceMode != null) {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        onStartVoiceMode()
+                                    } else if (voiceState.isActive && state.isEmpty() && !loading) {
+                                        onStopVoiceMode()
+                                    } else {
+                                        sendMessage()
+                                    }
+                                },
                                 onLongClick = { sendMessageWithoutAnswer() },
                             )
                         }
@@ -374,44 +414,59 @@ fun ChatInput(
 private fun SendButton(
     loading: Boolean,
     empty: Boolean,
+    voiceActive: Boolean,
+    canStartVoice: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val showStop = loading && empty
+    val showStop = (loading && empty) || (voiceActive && empty)
+    val showVoiceStart = !loading && empty && !voiceActive && canStartVoice
     val containerColor = when {
-        showStop -> MaterialTheme.colorScheme.errorContainer
+        showStop -> MaterialTheme.colorScheme.inverseSurface
+        showVoiceStart -> MaterialTheme.colorScheme.inverseSurface
         empty -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.inverseSurface
     }
     val contentColor = when {
-        showStop -> MaterialTheme.colorScheme.onErrorContainer
+        showStop -> MaterialTheme.colorScheme.inverseOnSurface
+        showVoiceStart -> MaterialTheme.colorScheme.inverseOnSurface
         empty -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        else -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.inverseOnSurface
+    }
+    val icon = when {
+        showStop -> HugeIcons.Cancel01
+        showVoiceStart -> HugeIcons.Voice
+        else -> HugeIcons.ArrowUp02
+    }
+    val description = when {
+        showStop -> stringResource(R.string.stop)
+        showVoiceStart -> stringResource(R.string.chat_page_voice_title)
+        else -> stringResource(R.string.send)
     }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(30.dp)
+            .size(38.dp)
             .testTag("chat_send_button")
-            .clip(RectangleShape)
+            .clip(CircleShape)
             .combinedClickable(
-                enabled = showStop || !empty,
+                enabled = showStop || showVoiceStart || !empty,
                 onClick = onClick,
-                onLongClick = onLongClick,
+                onLongClick = if (!empty && !loading) onLongClick else null,
             )
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            shape = RectangleShape,
+            shape = CircleShape,
             color = containerColor,
             content = {},
         )
         Icon(
-            imageVector = if (showStop) HugeIcons.Cancel01 else HugeIcons.ArrowUp02,
-            contentDescription = stringResource(if (showStop) R.string.stop else R.string.send),
+            imageVector = icon,
+            contentDescription = description,
             tint = contentColor,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(19.dp)
         )
     }
 }
@@ -423,10 +478,10 @@ private fun ActionIconButton(
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(30.dp),
-        shape = RectangleShape,
+        modifier = Modifier.size(36.dp),
+        shape = CircleShape,
         tonalElevation = 0.dp,
-        color = Color.Transparent,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Box(
             modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center
@@ -457,7 +512,7 @@ private fun TextInputRow(
     ) {
         if (state.isEditing()) {
             Surface(
-                shape = RectangleShape,
+                shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(
@@ -469,7 +524,7 @@ private fun TextInputRow(
                     Text(text = stringResource(R.string.editing))
                     Spacer(Modifier.weight(1f))
                     if (state.editingReasoning != null) {
-                        TextButton(onClick = { isEditingReasoning = true }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                        TextButton(onClick = { isEditingReasoning = true }) {
                             Text(stringResource(R.string.chat_input_edit_reasoning))
                         }
                     }
@@ -609,7 +664,7 @@ private fun TextInputRow(
                         IconButton(
                             onClick = {
                                 isFullScreen = !isFullScreen
-                            }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                            }) {
                             Icon(HugeIcons.Fullscreen, null)
                         }
                     }
@@ -647,8 +702,8 @@ private fun CompletionPopup(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 280.dp),
-        shape = RectangleShape,
-        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(20.dp),
+        tonalElevation = 2.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -728,16 +783,14 @@ private fun QuickMessageButton(
     IconButton(
         onClick = {
             expanded = !expanded
-        }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        }) {
         Icon(HugeIcons.Zap, null)
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier
                 .widthIn(min = 200.dp, max = 360.dp),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
+            shape = RoundedCornerShape(18.dp),
         ) {
             quickMessages.forEach { quickMessage ->
                 Surface(
@@ -795,11 +848,11 @@ private fun FullScreenEditor(
                 modifier = Modifier
                     .widthIn(max = 800.dp)
                     .fillMaxHeight(0.9f),
-                shape = RectangleShape
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(8.dp)
+                        .padding(12.dp)
                         .fillMaxSize(),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -808,8 +861,7 @@ private fun FullScreenEditor(
                         TextButton(
                             onClick = {
                                 onDone()
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                            elevation = null,) {
+                            }) {
                             Text(stringResource(R.string.chat_page_save))
                         }
                     }
@@ -818,7 +870,7 @@ private fun FullScreenEditor(
                         modifier = Modifier
                             .padding(bottom = 2.dp)
                             .fillMaxSize(),
-                        shape = RectangleShape,
+                        shape = RoundedCornerShape(16.dp),
                         placeholder = {
                             Text(placeholder)
                         },

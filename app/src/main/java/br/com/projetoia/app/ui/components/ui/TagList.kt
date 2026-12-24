@@ -194,7 +194,7 @@ fun TagsInput(
                         }
                     }
                 }, enabled = tagName.isNotBlank()
-            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            ,
                 elevation = null,) {
                 Text(stringResource(R.string.confirm))
             }
@@ -204,7 +204,7 @@ fun TagsInput(
                     showAddDialog = false
                     tagName = ""
                     showError = false
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                 elevation = null,) {
                 Text(stringResource(R.string.cancel))
             }

@@ -126,7 +126,7 @@ fun CustomHeaders(headers: List<CustomHeader>, onUpdate: (List<CustomHeader>) ->
                             val updatedHeaders = headers.toMutableList()
                             updatedHeaders.removeAt(index)
                             onUpdate(updatedHeaders)
-                        }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        }) {
                             Icon(
                                 HugeIcons.Delete01,
                                 contentDescription = stringResource(R.string.assistant_page_delete_header)
@@ -228,7 +228,7 @@ fun CustomBodies(customBodies: List<CustomBody>, onUpdate: (List<CustomBody>) ->
                             val updatedBodies = customBodies.toMutableList()
                             updatedBodies.removeAt(index)
                             onUpdate(updatedBodies)
-                        }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        }) {
                             Icon(
                                 HugeIcons.Delete01,
                                 contentDescription = stringResource(R.string.assistant_page_delete_body)

@@ -363,7 +363,7 @@ object TextToSpeechToolUI : ToolUIRenderer {
             )
             FilledTonalIconButton(
                 onClick = { scope.launch { eventBus.emit(AppEvent.Speak(text)) } },
-                modifier = Modifier.size(28.dp), shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                modifier = Modifier.size(28.dp),
             ) {
                 Icon(
                     imageVector = HugeIcons.Refresh01,

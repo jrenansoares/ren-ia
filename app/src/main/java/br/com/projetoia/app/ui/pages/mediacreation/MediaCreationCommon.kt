@@ -324,12 +324,12 @@ internal fun RenameSessionDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(title) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = { onConfirm(title) }, elevation = null) {
                 Text(stringResource(R.string.confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss, elevation = null) {
                 Text(stringResource(R.string.cancel))
             }
         },

@@ -19,7 +19,7 @@ fun BackupDialog() {
                 onClick = {
                     exitProcess(0)
                 }
-            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            ,
                 elevation = null,) {
                 Text(stringResource(R.string.backup_page_restart_app))
             }

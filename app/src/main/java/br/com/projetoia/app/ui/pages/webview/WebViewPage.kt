@@ -96,21 +96,21 @@ fun WebViewPage(url: String, contentId: String) {
                     BackButton()
                 },
                 actions = {
-                    IconButton(onClick = { state.reload() }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = { state.reload() }) {
                         Icon(HugeIcons.Refresh01, contentDescription = "Refresh")
                     }
 
                     IconButton(
                         onClick = { state.goForward() },
                         enabled = state.canGoForward
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.ArrowRight01, contentDescription = "Forward")
                     }
 
                     val urlHandler = LocalUriHandler.current
                     IconButton(
                         onClick = { showDropdown = true }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.MoreVertical, contentDescription = "More options")
 
                         DropdownMenu(
@@ -118,7 +118,6 @@ fun WebViewPage(url: String, contentId: String) {
                             onDismissRequest = { showDropdown = false },
                             tonalElevation = 0.dp,
                             shadowElevation = 0.dp,
-                            shape = androidx.compose.ui.graphics.RectangleShape,
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Open in Browser") },
@@ -159,7 +158,6 @@ fun WebViewPage(url: String, contentId: String) {
             onDismissRequest = { showConsoleSheet = false },
             sheetState = sheetState,
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier

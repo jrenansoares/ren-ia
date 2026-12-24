@@ -256,7 +256,7 @@ internal fun MediaCreationComposer(
                 ),
                 leadingIcon = if (showAddButton) {
                     {
-                        IconButton(onClick = { pickingRole = ImageRole.REFERENCE }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { pickingRole = ImageRole.REFERENCE }) {
                             Icon(
                                 imageVector = HugeIcons.Add01,
                                 contentDescription = stringResource(
@@ -292,7 +292,7 @@ internal fun MediaCreationComposer(
                     }
                 }
                 if (hasContent) {
-                    IconButton(onClick = vm::clearDraft, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = vm::clearDraft) {
                         Icon(
                             imageVector = HugeIcons.Eraser,
                             contentDescription = stringResource(R.string.media_creation_page_clear_input),
@@ -439,7 +439,7 @@ private val MediaGenerationModel.name: String
 private fun ModelButton(model: MediaGenerationModel?, onClick: () -> Unit) {
     val selectModel = stringResource(R.string.media_creation_page_select_model)
     Tooltip(tooltip = { Text(model?.name ?: selectModel) }) {
-        IconButton(onClick = onClick, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        IconButton(onClick = onClick) {
             if (model != null) {
                 AutoAIIcon(
                     name = model.modelId,
@@ -611,7 +611,7 @@ private fun AssetTile(
                 modifier = Modifier.size(12.dp),
             )
         }
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, tonalElevation = 0.dp, shadowElevation = 0.dp, shape = androidx.compose.ui.graphics.RectangleShape) {
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, tonalElevation = 0.dp, shadowElevation = 0.dp) {
             roleOptions.forEach { role ->
                 DropdownMenuItem(
                     text = {
@@ -697,19 +697,19 @@ private fun AssetPickerSheet(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             maxItemsInEachRow = 2,
         ) {
-            OutlinedButton(onClick = onPickImages, modifier = Modifier.weight(1f), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            OutlinedButton(onClick = onPickImages, modifier = Modifier.weight(1f), elevation = null) {
                 Icon(HugeIcons.Image02, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text(stringResource(R.string.media_creation_page_gallery_image))
             }
             if (acceptsVideo) {
-                OutlinedButton(onClick = onPickVideo, modifier = Modifier.weight(1f), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                OutlinedButton(onClick = onPickVideo, modifier = Modifier.weight(1f), elevation = null) {
                     Icon(HugeIcons.Video01, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.media_creation_page_gallery_video))
                 }
             }
-            OutlinedButton(onClick = onSketch, modifier = Modifier.weight(1f), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            OutlinedButton(onClick = onSketch, modifier = Modifier.weight(1f), elevation = null) {
                 Icon(HugeIcons.PaintBoard, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 Text(stringResource(R.string.sketch))
@@ -811,7 +811,7 @@ private fun ModelSheet(
             }
         }
 
-        TextButton(onClick = onManage, modifier = Modifier.align(Alignment.End), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+        TextButton(onClick = onManage, modifier = Modifier.align(Alignment.End), elevation = null) {
             Text(stringResource(R.string.media_creation_page_manage_providers))
         }
     }
@@ -893,7 +893,7 @@ private fun ParamsSheet(
             // 这里不放形状，参数多的时候要把高度留给下面的列表
             TextButton(
                 onClick = { update(MediaCreationParams()) },
-                enabled = changed.isNotEmpty(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                enabled = changed.isNotEmpty(),
                 elevation = null,
             ) {
                 Text(stringResource(R.string.media_creation_page_params_reset))
@@ -1039,7 +1039,7 @@ private fun PresetButton(
         icon = icon,
         colors = ToggleButtonDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ), shapes = androidx.compose.material3.ToggleButtonShapes(androidx.compose.ui.graphics.RectangleShape, androidx.compose.ui.graphics.RectangleShape, androidx.compose.ui.graphics.RectangleShape),
+        ),
         elevation = null,
     ) {
         Text(text)
@@ -1217,7 +1217,6 @@ private fun ComposerSheet(
         sheetState = sheetState,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier

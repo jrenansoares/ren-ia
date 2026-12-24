@@ -127,7 +127,6 @@ internal fun EditedFilesList(
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             ),
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier

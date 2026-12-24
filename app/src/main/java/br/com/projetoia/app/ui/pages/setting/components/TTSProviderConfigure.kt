@@ -1270,7 +1270,7 @@ private fun CardGroupScope.volcengineTTSItems(
             onValueChange = { onValueChange(setting.copy(apiKey = it)) },
             visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { keyVisible = !keyVisible }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = { keyVisible = !keyVisible }) {
                     Icon(
                         imageVector = if (keyVisible) HugeIcons.ViewOff else HugeIcons.View,
                         contentDescription = if (keyVisible) "隐藏 API Key" else "显示 API Key",

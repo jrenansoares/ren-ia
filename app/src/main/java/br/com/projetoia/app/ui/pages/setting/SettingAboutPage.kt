@@ -147,10 +147,10 @@ fun SettingAboutPage() {
             title = { Text(stringResource(R.string.about_page_license_notice_title)) },
             text = { Text(stringResource(R.string.about_page_license_notice_body)) },
             confirmButton = {
-                TextButton(onClick = { showLicenseNotice = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.confirm)) }
+                TextButton(onClick = { showLicenseNotice = false }, elevation = null) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { context.openUrl("https://github.com/rikkahub/rikkahub") }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { context.openUrl("https://github.com/rikkahub/rikkahub") }, elevation = null) {
                     Text(stringResource(R.string.about_page_source_credit))
                 }
             },

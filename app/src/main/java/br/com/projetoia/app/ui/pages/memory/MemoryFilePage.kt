@@ -183,7 +183,7 @@ fun MemoryFilePage(memoryId: String, path: String?) {
                                 } else {
                                     vm.save(draftContent, ::onSaved)
                                 }
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.assistant_page_save))
@@ -197,14 +197,14 @@ fun MemoryFilePage(memoryId: String, path: String?) {
                                 draftAliasInput = ""
                                 draftBody = file.editableBody
                                 editing = true
-                            }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                         ) {
                             Icon(
                                 imageVector = HugeIcons.PencilEdit01,
                                 contentDescription = stringResource(R.string.edit),
                             )
                         }
-                        IconButton(onClick = { showDeleteDialog = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 imageVector = HugeIcons.Delete01,
                                 contentDescription = stringResource(R.string.delete),
@@ -437,7 +437,7 @@ private fun MemoryFileEditor(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { addAlias() }),
                     trailingIcon = {
-                        IconButton(onClick = addAlias, enabled = aliasInput.isNotBlank(), shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = addAlias, enabled = aliasInput.isNotBlank()) {
                             Icon(
                                 imageVector = HugeIcons.Add01,
                                 contentDescription = stringResource(R.string.add),

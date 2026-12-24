@@ -366,7 +366,7 @@ private fun ProviderConfigWarningCard(onClick: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
-                ), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ),
                 elevation = null,
             ) {
                 Text(stringResource(R.string.setting_page_config))

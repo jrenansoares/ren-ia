@@ -174,7 +174,7 @@ fun SkillsPage() {
                         },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                                IconButton(onClick = { searchQuery = "" }) {
                                     Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.skills_page_clear_search))
                                 }
                             }
@@ -453,7 +453,6 @@ private fun SkillImportSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -532,14 +531,14 @@ private fun AddSkillDialog(
         confirmButton = {
             TextButton(
                 onClick = { name?.let { onConfirm(it, content) } },
-                enabled = name != null, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                enabled = name != null,
                 elevation = null,
             ) {
                 Text(stringResource(R.string.skills_page_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, elevation = null) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -593,14 +592,14 @@ private fun ImportSkillDialog(
                     loading = true
                     onConfirm(url)
                 },
-                enabled = url.isNotBlank() && !loading, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                enabled = url.isNotBlank() && !loading,
                 elevation = null,
             ) {
                 Text(stringResource(R.string.skills_page_import_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !loading, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, enabled = !loading, elevation = null) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

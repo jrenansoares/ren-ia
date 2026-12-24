@@ -74,7 +74,7 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
                         onClick = {
                             navController.navigate(Screen.MessageSearch)
                         }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(
                             HugeIcons.GlobalSearch,
                             contentDescription = stringResource(R.string.history_page_search_messages)
@@ -84,7 +84,7 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
                         onClick = {
                             showDeleteAllDialog = true
                         }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.Delete01, contentDescription = stringResource(R.string.history_page_delete_all))
                     }
                 }
@@ -141,7 +141,7 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
                         vm.deleteAllConversations()
                         showDeleteAllDialog = false
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.history_page_delete))
                 }
@@ -149,7 +149,7 @@ fun HistoryPage(vm: HistoryVM = koinViewModel()) {
             dismissButton = {
                 TextButton(
                     onClick = { showDeleteAllDialog = false }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.history_page_cancel))
                 }
@@ -221,7 +221,7 @@ private fun ConversationItem(
             trailingContent = {
                 IconButton(
                     onClick = onTogglePin
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     Icon(
                         if (conversation.isPinned) HugeIcons.PinOff else HugeIcons.Pin,
                         contentDescription = if (conversation.isPinned) stringResource(R.string.history_page_unpin) else stringResource(

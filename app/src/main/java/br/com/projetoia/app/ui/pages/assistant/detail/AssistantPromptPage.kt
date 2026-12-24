@@ -262,7 +262,7 @@ private fun AssistantPromptContent(
                         onClick = {
                             onUpdate(assistant.copy(messageTemplate = "{{ message }}"))
                         },
-                        enabled = assistant.messageTemplate != "{{ message }}", shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        enabled = assistant.messageTemplate != "{{ message }}",
                     ) {
                         Icon(
                             imageVector = HugeIcons.Refresh03,
@@ -418,7 +418,7 @@ private fun AssistantPromptContent(
                                     )
                                 )
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.Cancel01, stringResource(R.string.delete))
                         }
                     }

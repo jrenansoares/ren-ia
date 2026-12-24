@@ -66,7 +66,7 @@ fun FreeRouterPage() {
                 Text(stringResource(R.string.projeto_router_intro), style = MaterialTheme.typography.bodyLarge)
             }
             item {
-                TextButton(onClick = { nav.navigate(Screen.ModelChecks) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { nav.navigate(Screen.ModelChecks) }, elevation = null) {
                     Text(stringResource(R.string.projeto_model_checks_open))
                 }
             }
@@ -121,7 +121,7 @@ fun FreeRouterPage() {
                             excludedModelIds = if (clear) (latest.freeRouter.excludedModelIds + verifiedIds).distinct() else latest.freeRouter.excludedModelIds - verifiedIds.toSet(),
                         ))
                     } }
-                }, enabled = selectable.isNotEmpty(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                }, enabled = selectable.isNotEmpty(),
                     elevation = null,) {
                     Text(stringResource(if (allSelected) R.string.projeto_router_clear else R.string.projeto_router_select_all))
                 }
@@ -186,11 +186,11 @@ fun FreeRouterPage() {
                             } + acknowledgement),
                         ))
                     } }
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                     elevation = null,) { Text(stringResource(R.string.projeto_router_cost_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingCostAuthorization = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { pendingCostAuthorization = null }, elevation = null) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

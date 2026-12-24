@@ -165,7 +165,7 @@ fun MediaCreationPage(id: String) {
                     if (selectedNodes == null && nodes.itemCount > 0) {
                         val label = stringResource(R.string.media_creation_page_select)
                         Tooltip(tooltip = { Text(label) }) {
-                            IconButton(onClick = { vm.startSelection() }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                            IconButton(onClick = { vm.startSelection() }) {
                                 Icon(HugeIcons.CheckList, contentDescription = label)
                             }
                         }
@@ -427,7 +427,7 @@ private fun MediaCreationSelectionBar(
         ) {
             val exitLabel = stringResource(R.string.media_creation_page_exit_selection)
             Tooltip(tooltip = { Text(exitLabel) }) {
-                IconButton(onClick = { vm.endSelection() }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = { vm.endSelection() }) {
                     Icon(HugeIcons.Cancel01, contentDescription = exitLabel)
                 }
             }

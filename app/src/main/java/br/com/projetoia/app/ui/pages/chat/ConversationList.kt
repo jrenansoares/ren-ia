@@ -25,7 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -128,7 +129,7 @@ fun ColumnScope.ConversationList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    shape = RectangleShape,
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Text(
@@ -253,7 +254,7 @@ private fun ConversationItem(
     val interactionSource = remember { MutableInteractionSource() }
     val focusManager = LocalFocusManager.current
     val backgroundColor = if (selected) {
-        MaterialTheme.colorScheme.surfaceColorAtElevation(8.dp)
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     } else {
         Color.Transparent
     }
@@ -262,7 +263,7 @@ private fun ConversationItem(
     }
     Box(
         modifier = modifier
-            .clip(RectangleShape)
+            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -304,9 +305,9 @@ private fun ConversationItem(
             AnimatedVisibility(loading) {
                 Box(
                     modifier = Modifier
-                        .clip(RectangleShape)
-                        .background(MaterialTheme.extendColors.green6)
-                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .size(6.dp)
                         .semantics {
                             contentDescription = "Loading"
                         }
@@ -315,9 +316,7 @@ private fun ConversationItem(
             DropdownMenu(
                 expanded = showDropdownMenu,
                 onDismissRequest = { showDropdownMenu = false },
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 DropdownMenuItem(
                     text = {

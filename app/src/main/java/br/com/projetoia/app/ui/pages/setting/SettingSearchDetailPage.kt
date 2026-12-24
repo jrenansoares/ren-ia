@@ -101,7 +101,7 @@ fun SettingSearchDetailPage(
                                 vm.updateSettings { it.copy(searchServices = newServices) }
                                 nav.popBackStack()
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(
                                 imageVector = HugeIcons.Delete01,
                                 contentDescription = stringResource(R.string.delete)
@@ -288,7 +288,7 @@ private fun SearchTestSection(
                         }
                     },
                     enabled = query.isNotBlank() && !testing
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     if (testing) {
                         CircularProgressIndicator(
                             modifier = Modifier.padding(4.dp),

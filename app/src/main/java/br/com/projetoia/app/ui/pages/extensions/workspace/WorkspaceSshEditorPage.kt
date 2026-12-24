@@ -99,7 +99,7 @@ fun WorkspaceSshEditorPage(id: String?) {
                 title = { Text(if (vm.isNew) stringResource(R.string.workspace_ssh_editor_title_new) else stringResource(R.string.workspace_ssh_editor_title_edit)) },
                 navigationIcon = { BackButton() },
                 actions = {
-                    IconButton(onClick = vm::save, enabled = !state.busy, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = vm::save, enabled = !state.busy) {
                         Icon(HugeIcons.Tick02, contentDescription = stringResource(R.string.workspace_ssh_editor_save))
                     }
                 },
@@ -228,7 +228,7 @@ fun WorkspaceSshEditorPage(id: String?) {
                                 OutlinedButton(
                                     enabled = editable,
                                     onClick = { privateKeyPicker.launch(arrayOf("*/*")) },
-                                    modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                    modifier = Modifier.fillMaxWidth(),
                                     elevation = null,
                                 ) {
                                     Icon(
@@ -331,13 +331,13 @@ fun WorkspaceSshEditorPage(id: String?) {
             },
             confirmButton = {
                 if (state.canSaveAnyway) {
-                    TextButton(onClick = vm::saveAnyway, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.workspace_ssh_editor_save_anyway)) }
+                    TextButton(onClick = vm::saveAnyway, elevation = null) { Text(stringResource(R.string.workspace_ssh_editor_save_anyway)) }
                 } else {
-                    TextButton(onClick = vm::dismissError, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.confirm)) }
+                    TextButton(onClick = vm::dismissError, elevation = null) { Text(stringResource(R.string.confirm)) }
                 }
             },
             dismissButton = if (state.canSaveAnyway) {
-                { TextButton(onClick = vm::dismissError, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) } }
+                { TextButton(onClick = vm::dismissError, elevation = null) { Text(stringResource(R.string.cancel)) } }
             } else {
                 null
             },
@@ -363,7 +363,7 @@ private fun SecretTextField(
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         trailingIcon = {
-            IconButton(onClick = { visible = !visible }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            IconButton(onClick = { visible = !visible }) {
                 Icon(if (visible) HugeIcons.ViewOff else HugeIcons.View, contentDescription = null)
             }
         },
@@ -379,7 +379,7 @@ private fun ProbeSection(
         FilledTonalButton(
             onClick = onTest,
             enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            modifier = Modifier.fillMaxWidth(),
             elevation = null,
         ) {
             if (state.testing) {
@@ -469,15 +469,15 @@ private fun HostKeyDialog(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
-                    ), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    ),
                     elevation = null,
                 ) { Text(stringResource(R.string.workspace_ssh_editor_trust_new_key)) }
             } else {
-                TextButton(onClick = onTrust, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.workspace_ssh_editor_trust_continue)) }
+                TextButton(onClick = onTrust, elevation = null) { Text(stringResource(R.string.workspace_ssh_editor_trust_continue)) }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, elevation = null) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

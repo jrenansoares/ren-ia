@@ -60,7 +60,7 @@ internal fun SectionAddButton(
     onClick: () -> Unit,
     contentDescription: String = stringResource(R.string.add),
 ) {
-    FilledTonalIconButton(onClick = onClick, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    FilledTonalIconButton(onClick = onClick) {
         Icon(
             imageVector = HugeIcons.Add01,
             contentDescription = contentDescription,

@@ -237,14 +237,14 @@ private fun EditQuickMessageDialog(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(quickMessageTitle.trim(), quickMessageContent.trim()) },
-                enabled = quickMessageTitle.isNotBlank() && quickMessageContent.isNotBlank(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                enabled = quickMessageTitle.isNotBlank() && quickMessageContent.isNotBlank(),
                 elevation = null,
             ) {
                 Text(stringResource(R.string.assistant_page_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss, elevation = null) {
                 Text(stringResource(R.string.cancel))
             }
         },

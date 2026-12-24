@@ -1,6 +1,6 @@
 package br.com.projetoia.app.ui.components.message
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -137,7 +137,7 @@ fun ColumnScope.ChatMessageActionButtons(
                             tts.stop()
                         }
                     },
-                    shapes = IconButtonDefaults.toggleableShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape),
+                    shapes = IconButtonDefaults.toggleableShapes(),
                     modifier = Modifier.size(IconButtonDefaults.extraSmallContainerSize()),
                     enabled = isAvailable,
                     colors = IconButtonDefaults.iconToggleButtonColors(
@@ -233,7 +233,7 @@ internal fun ChatMessageActionButton(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         IconButton(
             onClick = onClick,
-            shapes = IconButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
+            shapes = IconButtonDefaults.shapes(),
             modifier = modifier.size(IconButtonDefaults.extraSmallContainerSize()),
             enabled = enabled,
             colors = IconButtonDefaults.iconButtonColors(
@@ -274,7 +274,7 @@ fun ChatMessageActionsSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         // WebView Preview (only show if message has text content)
         val hasTextContent = message.parts.filterIsInstance<UIMessagePart.Text>()
@@ -318,7 +318,7 @@ fun ChatMessageActionsSheet(
                             onDismissRequest()
                             action.onClick()
                         },
-                        shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                        shapes = ListItemDefaults.segmentedShapes(index = index, count = actions.size),
                         colors = if (action.destructive) {
                             ListItemDefaults.segmentedColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,

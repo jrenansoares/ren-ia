@@ -110,7 +110,7 @@ fun QRCodeScannerDialog(
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .padding(8.dp)
-            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            ) {
                 Icon(HugeIcons.Cancel01, stringResource(R.string.cancel), tint = Color.White)
             }
             Text(

@@ -110,7 +110,7 @@ fun AssistantMemoryPage(id: String) {
                 },
                 actions = {
                     if (MemoryTab.entries[pagerState.currentPage] == MemoryTab.FILES) {
-                        IconButton(onClick = { navController.navigate(Screen.MemoryFile(vm.memoryId, null)) }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { navController.navigate(Screen.MemoryFile(vm.memoryId, null)) }) {
                             Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.add))
                         }
                     }
@@ -194,14 +194,14 @@ private fun MemorySettingsTab(
                             onUpdateAssistant(assistant.copy(timeReminderIntervalMinutes = it))
                         }
                         showTimeReminderIntervalDialog = false
-                    }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    },
                     elevation = null,
                 ) {
                     Text(stringResource(R.string.assistant_page_save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTimeReminderIntervalDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { showTimeReminderIntervalDialog = false }, elevation = null) {
                     Text(stringResource(R.string.assistant_page_cancel))
                 }
             },
@@ -451,7 +451,7 @@ private fun MemoryConsolidationSection(
                 if (status.running) {
                     ContainedLoadingIndicator(modifier = Modifier.size(32.dp))
                 } else {
-                    FilledTonalButton(onClick = onOrganize, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                    FilledTonalButton(onClick = onOrganize, elevation = null) {
                         Text(
                             stringResource(
                                 if (lastRun?.error != null) {

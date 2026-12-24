@@ -290,7 +290,7 @@ fun SettingWebPage() {
                                     PasswordVisualTransformation()
                                 },
                                 trailingIcon = {
-                                    IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                         Icon(
                                             imageVector = if (passwordVisible) HugeIcons.ViewOff else HugeIcons.View,
                                             contentDescription = null

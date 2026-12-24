@@ -67,7 +67,7 @@ internal fun MessageQueuePanel(
                             .padding(vertical = 8.dp),
                     )
                     if (state.paused) {
-                        TextButton(onClick = onResume, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.chat_page_queue_resume)) }
+                        TextButton(onClick = onResume, elevation = null) { Text(stringResource(R.string.chat_page_queue_resume)) }
                     }
                 }
                 LazyColumn(modifier = Modifier.heightIn(max = 180.dp)) {
@@ -102,12 +102,12 @@ internal fun MessageQueuePanel(
                             )
                             TextButton(
                                 enabled = !message.isEditing,
-                                onClick = { editing = onBeginEdit(message.id) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                onClick = { editing = onBeginEdit(message.id) },
                                 elevation = null,
                             ) { Text(if (message.isEditing) stringResource(R.string.chat_page_queue_editing) else stringResource(R.string.edit)) }
                             TextButton(
                                 enabled = !message.isEditing,
-                                onClick = { onRemove(message.id) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                onClick = { onRemove(message.id) },
                                 elevation = null,
                             ) { Text(stringResource(R.string.chat_page_queue_remove)) }
                         }
@@ -153,12 +153,12 @@ internal fun MessageQueuePanel(
                     onClick = {
                         onFinishEdit(message.id, input.getContents())
                         editing = null
-                    }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    },
                     elevation = null,
                 ) { Text(stringResource(R.string.chat_page_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { editing = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { editing = null }, elevation = null) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

@@ -44,7 +44,7 @@ fun ItemActionMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        IconButton(onClick = { expanded = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        IconButton(onClick = { expanded = true }) {
             Icon(
                 imageVector = HugeIcons.MoreVertical,
                 contentDescription = stringResource(R.string.more_options),
@@ -55,7 +55,6 @@ fun ItemActionMenu(
             onDismissRequest = { expanded = false },
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             actions.forEach { action ->
                 DropdownMenuItem(

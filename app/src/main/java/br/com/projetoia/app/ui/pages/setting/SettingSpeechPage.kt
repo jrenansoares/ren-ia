@@ -367,7 +367,7 @@ private fun AddTTSProviderButton(onAdd: (TTSProviderSetting) -> Unit) {
 
     IconButton(
         onClick = { newProvider = TTSProviderSetting.SystemTTS() }
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(HugeIcons.Add01, stringResource(R.string.setting_tts_page_add_provider_content_description))
     }
 
@@ -401,7 +401,7 @@ private fun AddASRProviderButton(onAdd: (ASRProviderSetting) -> Unit) {
 
     IconButton(
         onClick = { showTypeSheet = true }
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(HugeIcons.Add01, stringResource(R.string.setting_asr_page_add_provider))
     }
 

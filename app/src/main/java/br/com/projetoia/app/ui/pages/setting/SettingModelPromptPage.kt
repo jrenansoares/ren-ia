@@ -210,7 +210,6 @@ private fun PromptEditSheet(
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         ),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -239,7 +238,7 @@ private fun PromptEditSheet(
             )
             TextButton(
                 onClick = onReset,
-                modifier = Modifier.align(Alignment.End), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                modifier = Modifier.align(Alignment.End),
                 elevation = null,
             ) {
                 Text(stringResource(R.string.setting_model_page_reset_to_default))

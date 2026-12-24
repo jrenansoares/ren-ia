@@ -20,7 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -154,8 +155,8 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RectangleShape)
-                                .background(MaterialTheme.colorScheme.surfaceBright)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                         ) {
                             PresetThemeButtonGroup(
                                 themeId = settings.themeId,
@@ -184,8 +185,7 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(
                                 onClick = { showImportDialog = true }
-                            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                                elevation = null,) {
+                            ) {
                                 Icon(HugeIcons.FileImport, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(stringResource(R.string.setting_theme_page_import_theme))
@@ -195,8 +195,7 @@ fun SettingThemePage(vm: SettingVM = koinViewModel()) {
                                     editingTheme = null
                                     showEditSheet = true
                                 }
-                            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                                elevation = null,) {
+                            ) {
                                 Icon(HugeIcons.PlusSign, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(stringResource(R.string.setting_theme_page_add_theme))
@@ -324,14 +323,14 @@ private fun CustomThemeItem(
     ListItem(
         modifier = Modifier
             .padding(horizontal = 8.dp)
-            .clip(RectangleShape)
+            .clip(RoundedCornerShape(20.dp))
             .clickable { onSelect() },
         headlineContent = { Text(theme.name.ifEmpty { "Unnamed" }) },
         leadingContent = {
             Box(contentAlignment = Alignment.Center) {
                 Canvas(
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(CircleShape)
                         .size(40.dp)
                 ) {
                     drawRect(color = scheme.primaryContainer, size = size)
@@ -403,7 +402,7 @@ private fun CustomThemeEditSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
             modifier = Modifier
@@ -484,15 +483,14 @@ private fun CustomThemeEditSheet(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = onDismiss) {
                     Text(stringResource(android.R.string.cancel))
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = { onSave(currentTheme) },
                     enabled = currentTheme.name.isNotBlank()
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                    elevation = null,) {
+                ) {
                     Text(stringResource(R.string.setting_theme_page_save))
                 }
             }
@@ -539,13 +537,12 @@ private fun ImportThemeDialog(
                     }
                 },
                 enabled = jsonText.isNotBlank()
-            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                elevation = null,) {
+            ) {
                 Text(stringResource(R.string.setting_theme_page_import_theme))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
         }
@@ -585,7 +582,7 @@ private fun ColorPickerRow(
             Canvas(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RectangleShape)
+                    .clip(CircleShape)
             ) {
                 drawCircle(color = color)
             }
@@ -700,7 +697,7 @@ private fun ThemePreview(theme: CustomTheme) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RectangleShape)
+                .clip(RoundedCornerShape(16.dp))
                 .background(scheme.surface)
                 .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -724,7 +721,7 @@ private fun ColorSwatch(color: Color, label: String) {
         Canvas(
             modifier = Modifier
                 .size(32.dp)
-                .clip(RectangleShape)
+                .clip(CircleShape)
         ) {
             drawCircle(color = color)
         }

@@ -273,18 +273,17 @@ private fun McpBasicSettingsTab(
                     IconButton(
                         onClick = {
                             showDeleteDialog = true
-                        }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        },
                     ) {
                         Icon(HugeIcons.Delete01, stringResource(R.string.delete))
                     }
                 },
                 expandedShadowElevation = 0.dp,
                 collapsedShadowElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 Button(
                     onClick = onSave,
-                    enabled = canSave, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    enabled = canSave,
                     elevation = null,
                 ) {
                     Row(
@@ -582,7 +581,7 @@ private fun McpCommonOptionsConfigure(
                                 modifier = Modifier.fillMaxWidth(),
                                 visualTransformation = if (headerValueVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
-                                    IconButton(onClick = { headerValueVisible = !headerValueVisible }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                                    IconButton(onClick = { headerValueVisible = !headerValueVisible }) {
                                         Icon(
                                             if (headerValueVisible) HugeIcons.ViewOff else HugeIcons.View,
                                             contentDescription = null
@@ -606,7 +605,7 @@ private fun McpCommonOptionsConfigure(
                                     )
                                 }
                             )
-                        }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        }) {
                             Icon(
                                 HugeIcons.Delete01,
                                 contentDescription = stringResource(R.string.setting_mcp_page_delete_header)
@@ -632,7 +631,7 @@ private fun McpCommonOptionsConfigure(
                         )
                     },
                     modifier = Modifier.fillMaxWidth()
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Icon(
                         HugeIcons.Add01,
@@ -740,7 +739,7 @@ private fun McpToolCard(
                 IconButton(
                     onClick = { expanded = !expanded },
                     modifier = Modifier.size(32.dp)
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     Icon(
                         if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
                         contentDescription = null,

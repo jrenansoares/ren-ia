@@ -72,7 +72,7 @@ fun BackupReminderCard(
             }
             IconButton(
                 onClick = { dismissed = true },
-                modifier = Modifier.size(32.dp), shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                modifier = Modifier.size(32.dp),
             ) {
                 Icon(
                     imageVector = HugeIcons.Cancel01,

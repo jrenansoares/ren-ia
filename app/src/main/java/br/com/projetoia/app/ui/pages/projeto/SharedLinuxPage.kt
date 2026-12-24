@@ -70,10 +70,10 @@ fun SharedLinuxPage() {
                     else {
                         Text(stringResource(R.string.linux_updates_packages, updates.linuxPackageUpdates ?: 0))
                     }
-                    TextButton(onClick = repository::checkUpdates, enabled = !state.busy && state.ready, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                    TextButton(onClick = repository::checkUpdates, enabled = !state.busy && state.ready, elevation = null) {
                         Text(stringResource(R.string.linux_check_updates))
                     }
-                    if (updates?.hasUpdates == true) Button(onClick = repository::upgrade, enabled = !state.busy && state.ready, modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                    if (updates?.hasUpdates == true) Button(onClick = repository::upgrade, enabled = !state.busy && state.ready, modifier = Modifier.fillMaxWidth(), elevation = null) {
                         Text(stringResource(R.string.linux_apply_updates))
                     }
                 }
@@ -83,7 +83,7 @@ fun SharedLinuxPage() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = { nav.navigate(Screen.Workspaces) }, modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            Button(onClick = { nav.navigate(Screen.Workspaces) }, modifier = Modifier.fillMaxWidth(), elevation = null) {
                 Text(stringResource(R.string.projeto_drawer_projects))
             }
         }
@@ -116,12 +116,12 @@ internal fun SharedLinuxCard(
             }
             ProgrammingPreparationStatus(state)
             if (state.busy) {
-                TextButton(onClick = onCancel, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.programming_cancel)) }
+                TextButton(onClick = onCancel, elevation = null) { Text(stringResource(R.string.programming_cancel)) }
             } else {
                 Button(
                     onClick = if (state.ready) onCheck else onPrepare,
                     enabled = enabled,
-                    modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    modifier = Modifier.fillMaxWidth(),
                     elevation = null,
                 ) {
                     Text(stringResource(when {

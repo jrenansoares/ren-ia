@@ -108,7 +108,7 @@ class SafeModeActivity : ComponentActivity() {
                         Button(
                             onClick = { showAssistantPicker = true },
                             modifier = Modifier.fillMaxWidth()
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Text(stringResource(R.string.safe_mode_switch_assistant))
                         }
@@ -119,7 +119,7 @@ class SafeModeActivity : ComponentActivity() {
                                 finish()
                             },
                             modifier = Modifier.fillMaxWidth()
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Text(stringResource(R.string.safe_mode_enter_app))
                         }
@@ -138,7 +138,7 @@ class SafeModeActivity : ComponentActivity() {
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("crash", stackTrace))
                                     }
-                                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                ,
                                     elevation = null,) {
                                     Text(stringResource(R.string.safe_mode_copy))
                                 }
@@ -203,7 +203,6 @@ private fun AssistantPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier

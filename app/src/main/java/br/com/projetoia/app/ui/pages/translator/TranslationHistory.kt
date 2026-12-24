@@ -47,7 +47,7 @@ fun TranslationHistoryHeader(
             style = MaterialTheme.typography.titleMediumEmphasized,
         )
         Spacer(Modifier.weight(1f))
-        TextButton(onClick = { showClearDialog = true }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+        TextButton(onClick = { showClearDialog = true }, elevation = null) {
             Text(stringResource(R.string.translator_page_clear_history))
         }
     }
@@ -63,13 +63,13 @@ fun TranslationHistoryHeader(
                         onClear()
                         showClearDialog = false
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.translator_page_clear_history))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { showClearDialog = false }, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
             },

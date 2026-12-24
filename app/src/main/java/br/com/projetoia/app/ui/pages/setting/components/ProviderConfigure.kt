@@ -194,7 +194,7 @@ private fun resetBaseUrlButton(
 ): (@Composable () -> Unit)? {
     if (provider.isUsingDefaultBaseUrl()) return null
     return {
-        IconButton(onClick = onReset, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        IconButton(onClick = onReset) {
             Icon(
                 imageVector = HugeIcons.Refresh03,
                 contentDescription = stringResource(R.string.setting_model_page_reset_to_default),
@@ -276,7 +276,7 @@ private fun CardGroupScope.textFieldItem(
         visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
         trailingIcon = if (secret) {
             {
-                IconButton(onClick = { visible = !visible }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = { visible = !visible }) {
                     Icon(if (visible) HugeIcons.ViewOff else HugeIcons.View, contentDescription = null)
                 }
             }

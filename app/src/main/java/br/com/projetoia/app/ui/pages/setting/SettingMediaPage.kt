@@ -328,7 +328,7 @@ private fun AddMediaProviderButton(onAdd: (MediaGenerationProviderSetting) -> Un
 
     IconButton(
         onClick = { showTypeSheet = true }
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(HugeIcons.Add01, stringResource(R.string.setting_media_page_add_provider))
     }
 

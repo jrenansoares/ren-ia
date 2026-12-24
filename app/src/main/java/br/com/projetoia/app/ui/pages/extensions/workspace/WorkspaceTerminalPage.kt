@@ -121,14 +121,14 @@ fun WorkspaceTerminalPage(id: String) {
                         onClick = {
                             root?.let { sessionManager.closeTab(it, pendingCloseTab.id) }
                             pendingCloseTabId = null
-                        }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        },
                         elevation = null,
                     ) {
                         Text(stringResource(R.string.workspace_terminal_close))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingCloseTabId = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                    TextButton(onClick = { pendingCloseTabId = null }, elevation = null) {
                         Text(stringResource(R.string.common_cancel))
                     }
                 },
@@ -227,7 +227,7 @@ private fun WorkspaceTerminalContent(
                                                 .size(48.dp)
                                                 .semantics {
                                                     contentDescription = closeDescription
-                                                }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                                },
                                         ) {
                                             Text(text = "×", fontSize = 18.sp)
                                         }
@@ -243,7 +243,7 @@ private fun WorkspaceTerminalContent(
                     enabled = root != null && !state.isCreating,
                     modifier = Modifier
                         .size(48.dp)
-                        .semantics { contentDescription = newTabDescription }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        .semantics { contentDescription = newTabDescription },
                 ) {
                     Text(text = "+", fontSize = 24.sp)
                 }

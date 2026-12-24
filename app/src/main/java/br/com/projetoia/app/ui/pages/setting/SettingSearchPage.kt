@@ -84,7 +84,7 @@ fun SettingSearchPage(vm: SettingVM = koinViewModel()) {
                 actions = {
                     IconButton(
                         onClick = { showAddDialog = true }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(
                             imageVector = HugeIcons.Add01,
                             contentDescription = stringResource(R.string.setting_page_search_add_provider)
@@ -253,13 +253,13 @@ private fun AddProviderDialog(
                     val instance = SearchServiceOptions.FACTORIES.getValue(selectedType)()
                     onConfirm(instance)
                 }
-            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            ,
                 elevation = null,) {
                 Text(stringResource(R.string.confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss, elevation = null) {
                 Text(stringResource(R.string.cancel))
             }
         }

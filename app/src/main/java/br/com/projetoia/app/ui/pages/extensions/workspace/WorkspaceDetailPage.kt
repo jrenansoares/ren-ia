@@ -218,18 +218,18 @@ fun WorkspaceDetailPage(id: String) {
                 navigationIcon = { BackButton() },
                 actions = {
                     if (onFilesTab) {
-                        IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }) {
                             Icon(
                                 HugeIcons.FileImport,
                                 contentDescription = stringResource(R.string.workspace_detail_import_file),
                             )
                         }
                     }
-                    IconButton(onClick = { vm.refresh() }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = { vm.refresh() }) {
                         Icon(HugeIcons.Refresh01, contentDescription = null)
                     }
                     if (state.workspace?.supportsTerminal() == true) {
-                        IconButton(onClick = { navController.navigate(Screen.WorkspaceTerminal(id)) }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { navController.navigate(Screen.WorkspaceTerminal(id)) }) {
                             Icon(HugeIcons.ComputerTerminal01, contentDescription = null)
                         }
                     }
@@ -353,7 +353,7 @@ fun WorkspaceDetailPage(id: String) {
             title = { Text("导出结果") },
             text = { Text(result, modifier = Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
-                TextButton(onClick = vm::dismissExportResult, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.common_confirm)) }
+                TextButton(onClick = vm::dismissExportResult, elevation = null) { Text(stringResource(R.string.common_confirm)) }
             },
         )
     }
@@ -377,7 +377,7 @@ fun WorkspaceDetailPage(id: String) {
             title = { Text(stringResource(R.string.workspace_detail_rootfs_install_failed)) },
             text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = vm::dismissInstallError, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = vm::dismissInstallError, elevation = null) {
                     Text(stringResource(R.string.common_confirm))
                 }
             },
@@ -390,7 +390,7 @@ fun WorkspaceDetailPage(id: String) {
             title = { Text(stringResource(R.string.workspace_detail_settings_save_failed)) },
             text = { Text(message.ifBlank { stringResource(R.string.workspace_detail_settings_save_failed) }) },
             confirmButton = {
-                TextButton(onClick = vm::dismissSettingsError, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = vm::dismissSettingsError, elevation = null) {
                     Text(stringResource(R.string.common_confirm))
                 }
             },
@@ -487,7 +487,7 @@ private fun WorkspaceBasicPage(
                         Button(
                             onClick = onInstallRootfs,
                             enabled = workspace != null && !installing,
-                            modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            modifier = Modifier.fillMaxWidth(),
                             elevation = null,
                         ) {
                             Icon(
@@ -707,14 +707,14 @@ private fun InstallRootfsDialog(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(url.trim()) },
-                enabled = url.isNotBlank(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                enabled = url.isNotBlank(),
                 elevation = null,
             ) {
                 Text(stringResource(R.string.common_install))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss, elevation = null) {
                 Text(stringResource(R.string.common_cancel))
             }
         },
@@ -849,7 +849,7 @@ private fun WorkspaceFilesPage(
                 expanded = true,
                 colors = CustomColors.floatingToolbarColors,
                 leadingContent = {
-                    IconButton(onClick = { exitSelection() }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = { exitSelection() }) {
                         Icon(HugeIcons.Cancel01, contentDescription = "取消多选")
                     }
                 },
@@ -857,18 +857,17 @@ private fun WorkspaceFilesPage(
                     IconButton(
                         onClick = {
                             selectedPaths = if (allSelected) emptySet() else files.map { it.path }.toSet()
-                        }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        },
                     ) {
                         Icon(HugeIcons.CheckList, contentDescription = if (allSelected) "取消全选" else "全选")
                     }
                 },
                 expandedShadowElevation = 0.dp,
                 collapsedShadowElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 Button(
                     onClick = { onBatchExport(selectedFiles) },
-                    enabled = selectedFiles.isNotEmpty() && !state.exporting, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    enabled = selectedFiles.isNotEmpty() && !state.exporting,
                     elevation = null,
                 ) {
                     Icon(
@@ -932,7 +931,7 @@ private fun WorkspacePathBar(
         ) {
             FilledTonalIconButton(
                 enabled = canGoUp,
-                onClick = onGoUp, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                onClick = onGoUp,
             ) {
                 Icon(HugeIcons.ArrowTurnBackward, contentDescription = null)
             }

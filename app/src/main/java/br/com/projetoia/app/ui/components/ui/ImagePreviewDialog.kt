@@ -91,7 +91,7 @@ fun ImagePreviewDialog(
                             }
                         }
                     }
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     Icon(HugeIcons.Download01, null, tint = Color.White)
                 }
                 actions(state.currentPage)

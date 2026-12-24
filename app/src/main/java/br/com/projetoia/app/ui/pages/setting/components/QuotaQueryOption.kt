@@ -59,7 +59,7 @@ fun SettingProviderQuotaQuery(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { expand = !expand }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = { expand = !expand }) {
                         Icon(
                             imageVector = if (expand) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
                             contentDescription = null,
@@ -113,7 +113,7 @@ fun SettingProviderQuotaQuery(
                                 onClick = {
                                     onEdit(query.copy(headers = query.headers.filterIndexed { i, _ -> i != index }))
                                 }
-                            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                            ) {
                                 Icon(
                                     HugeIcons.Delete01,
                                     contentDescription = stringResource(R.string.assistant_page_delete_header)
@@ -143,7 +143,7 @@ fun SettingProviderQuotaQuery(
                     ) {
                         TextButton(
                             onClick = { onEdit(query.copy(headers = query.headers + CustomHeader("", ""))) }
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Icon(HugeIcons.Add01, contentDescription = null)
                             Text(stringResource(R.string.assistant_page_add_header))
@@ -152,7 +152,7 @@ fun SettingProviderQuotaQuery(
                             onClick = {
                                 val builtIn = DEFAULT_PROVIDERS.find { it.id == provider.id } as? ProviderSetting.ApiKey
                                 onEdit(builtIn?.quotaQuery ?: provider.defaultQuotaQuery())
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.setting_model_page_reset_to_default))

@@ -160,7 +160,7 @@ fun MediaGenerationProviderModelsConfigure(
                             placeholder = { Text(stringResource(R.string.setting_media_page_model_id)) },
                             singleLine = true
                         )
-                        IconButton(onClick = { updateModels(models.filter { it.id != model.id }) }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { updateModels(models.filter { it.id != model.id }) }) {
                             Icon(HugeIcons.Delete01, stringResource(R.string.delete))
                         }
                     }

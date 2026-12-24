@@ -5,7 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +97,7 @@ fun UIAvatar(
     value: Avatar,
     modifier: Modifier = Modifier,
     loading: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") shape: Shape = RectangleShape,
+    shape: Shape = CircleShape,
     onUpdate: ((Avatar) -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
@@ -128,7 +129,7 @@ fun UIAvatar(
 
     Box(modifier = modifier.then(Modifier.size(32.dp))) {
         Surface(
-            shape = RectangleShape,
+            shape = shape,
             modifier = Modifier.fillMaxSize(),
             onClick = {
                 onClick?.invoke()
@@ -183,7 +184,7 @@ fun UIAvatar(
                     // 角标跟着头像一起变大，小头像保底 14dp
                     .sizeIn(minWidth = 14.dp, minHeight = 14.dp)
                     .fillMaxSize(0.3f)
-                    .clip(RectangleShape)
+                    .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.tertiaryContainer),
                 contentAlignment = Alignment.Center
             ) {
@@ -215,8 +216,7 @@ fun UIAvatar(
                             imagePickerLauncher.launch("image/*")
                         },
                         modifier = Modifier.fillMaxWidth()
-                    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                        elevation = null,) {
+                    ) {
                         Text(text = stringResource(id = R.string.avatar_pick_image))
                     }
                     Button(
@@ -225,8 +225,7 @@ fun UIAvatar(
                             showEmojiPicker = true
                         },
                         modifier = Modifier.fillMaxWidth()
-                    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                        elevation = null,) {
+                    ) {
                         Text(text = stringResource(id = R.string.avatar_pick_emoji))
                     }
                     Button(
@@ -236,8 +235,7 @@ fun UIAvatar(
                             showUrlInput = true
                         },
                         modifier = Modifier.fillMaxWidth()
-                    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                        elevation = null,) {
+                    ) {
                         Text(text = stringResource(id = R.string.avatar_input_url))
                     }
                     Button(
@@ -246,8 +244,7 @@ fun UIAvatar(
                             onUpdate?.invoke(Avatar.Dummy)
                         },
                         modifier = Modifier.fillMaxWidth()
-                    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                        elevation = null,) {
+                    ) {
                         Text(text = stringResource(id = R.string.avatar_reset))
                     }
                 }
@@ -257,8 +254,7 @@ fun UIAvatar(
                     onClick = {
                         showPickOption = false
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                    elevation = null,) {
+                ) {
                     Text(stringResource(id = R.string.avatar_cancel))
                 }
             }
@@ -272,7 +268,7 @@ fun UIAvatar(
             },
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             EmojiPicker(
                 onEmojiSelected = { emoji ->
@@ -312,8 +308,7 @@ fun UIAvatar(
                             showUrlInput = false
                         }
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                    elevation = null,) {
+                ) {
                     Text(stringResource(id = R.string.avatar_url_confirm))
                 }
             },
@@ -322,8 +317,7 @@ fun UIAvatar(
                     onClick = {
                         showUrlInput = false
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                    elevation = null,) {
+                ) {
                     Text(stringResource(id = R.string.avatar_cancel))
                 }
             }
@@ -397,8 +391,7 @@ private fun PreviewUIAvatar() {
             onClick = {
                 loading = !loading
             }
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-            elevation = null,) {
+        ) {
             Text("Toggle Loading")
         }
     }

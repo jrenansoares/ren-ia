@@ -62,7 +62,7 @@ fun ProviderConnectionTester(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    IconButton(onClick = { showTestDialog = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    IconButton(onClick = { showTestDialog = true }) {
         Icon(HugeIcons.Connect, null)
     }
 
@@ -118,7 +118,7 @@ fun ProviderConnectionTester(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showTestDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { showTestDialog = false }, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -221,7 +221,7 @@ fun ProviderConnectionTester(
                             }
                         }
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.setting_provider_page_test))
                 }
@@ -298,7 +298,6 @@ private fun TestResultItem(
             onDismissRequest = { showErrorSheet = false },
             sheetState = sheetState,
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier

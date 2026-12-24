@@ -56,8 +56,8 @@ internal fun VoiceModeRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (isError) TextButton(onClick = onRetry, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.chat_page_voice_retry)) }
-            TextButton(onClick = onStop, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.chat_page_voice_end)) }
+            if (isError) TextButton(onClick = onRetry) { Text(stringResource(R.string.chat_page_voice_retry)) }
+            TextButton(onClick = onStop) { Text(stringResource(R.string.chat_page_voice_end)) }
         }
         if (isError && !state.error.isNullOrBlank()) {
             Text(state.error, style = MaterialTheme.typography.bodySmall, color = statusColor)

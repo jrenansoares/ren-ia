@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItem
@@ -159,7 +160,14 @@ fun CardGroupScope.switchItem(
 
 // 分组里第 index 项的形状，给不方便走 CardGroup 的列表（比如可拖拽排序的）用
 fun cardGroupItemShape(index: Int, count: Int): Shape {
-    return RectangleShape
+    val outer = 20.dp
+    val inner = 4.dp
+    return when {
+        count <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        index == count - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+        else -> RoundedCornerShape(inner)
+    }
 }
 
 // 列表项开头带圆形底色的图标
@@ -173,7 +181,7 @@ fun CardGroupIcon(
     Box(
         modifier = modifier
             .size(40.dp)
-            .background(containerColor, RectangleShape),
+            .background(containerColor, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -193,7 +201,7 @@ fun CardGroupValue(
 ) {
     Surface(
         modifier = modifier,
-        shape = RectangleShape,
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
@@ -266,7 +274,7 @@ private fun CardGroupListItem(
         modifier = item.modifier
             .fillMaxWidth()
             .clip(
-                RectangleShape
+                cardGroupItemShape(index, count)
             )
             .then(
                 if (item.onClick != null) {

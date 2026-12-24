@@ -85,7 +85,7 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
                 title = { Text(stringResource(R.string.projeto_repositories_title)) },
                 navigationIcon = { BackButton() },
                 actions = {
-                    TextButton(onClick = { scope.launch { refreshRepositories() } }, enabled = !scanning && !cloning, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                    TextButton(onClick = { scope.launch { refreshRepositories() } }, enabled = !scanning && !cloning, elevation = null) {
                         Text(stringResource(R.string.projeto_repositories_scan))
                     }
                 },
@@ -105,7 +105,7 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
                     formItem {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box {
-                                TextButton(onClick = { projectMenuExpanded = true }, enabled = !cloning, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                                TextButton(onClick = { projectMenuExpanded = true }, enabled = !cloning, elevation = null) {
                                     Text(selectedProject?.name ?: stringResource(R.string.projeto_repositories_project))
                                 }
                                 DropdownMenu(
@@ -113,7 +113,6 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
                                     onDismissRequest = { projectMenuExpanded = false },
                                     tonalElevation = 0.dp,
                                     shadowElevation = 0.dp,
-                                    shape = androidx.compose.ui.graphics.RectangleShape,
                                 ) {
                                     readyProjects.forEach { project ->
                                         DropdownMenuItem(
@@ -154,7 +153,7 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (readyProjects.isEmpty()) {
-                                TextButton(onClick = { nav.navigate(Screen.SharedLinux) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                                TextButton(onClick = { nav.navigate(Screen.SharedLinux) }, elevation = null) {
                                     Text(stringResource(R.string.linux_page_manage))
                                 }
                             }
@@ -194,7 +193,7 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
                                     }
                                 },
                                 enabled = !cloning && selectedProject != null && repositoryUrl.isNotBlank() && directoryName.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                modifier = Modifier.fillMaxWidth(),
                                 elevation = null,
                             ) {
                                 if (cloning) {

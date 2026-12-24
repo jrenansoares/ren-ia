@@ -85,7 +85,6 @@ fun ChatMessageNerdLine(
                 title = { Text(stringResource(R.string.chat_message_usage_title)) },
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 UsageDetails(stats, contextLength)
             }

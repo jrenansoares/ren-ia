@@ -175,7 +175,7 @@ private fun MainPage(vm: DebugVM) {
                 toaster.show("测试 ${counter++}", type = ToastType.Info)
                 toaster.show("测试 ${counter++}", type = ToastType.Error)
             }
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             Text("toast")
         }
@@ -187,7 +187,7 @@ private fun MainPage(vm: DebugVM) {
                     )
                 }
             }
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             Text("重置Chat模型")
         }
@@ -196,7 +196,7 @@ private fun MainPage(vm: DebugVM) {
             onClick = {
                 error("测试崩溃 ${Random.nextInt(0..1000)}")
             }
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             Text("崩溃")
         }
@@ -209,7 +209,7 @@ private fun MainPage(vm: DebugVM) {
                 text = "Conversation 数量: ${conversationCount?.toString() ?: "..."}",
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = { vm.refreshConversationCount() }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            Button(onClick = { vm.refreshConversationCount() }, elevation = null) {
                 Text("刷新")
             }
         }
@@ -219,7 +219,7 @@ private fun MainPage(vm: DebugVM) {
                 vm.createOversizedConversation(30)
                 toaster.show("正在创建 30MB 超大对话...")
             }
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             Text("创建超大对话 (30MB)")
         }
@@ -229,7 +229,7 @@ private fun MainPage(vm: DebugVM) {
                 vm.createConversationWithMessages(1024)
                 toaster.show("正在创建 1024 条消息对话...")
             }
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             Text("创建 1024 个消息的聊天")
         }
@@ -255,7 +255,7 @@ private fun MainPage(vm: DebugVM) {
             )
             Button(onClick = {
                 launchCountInput.toIntOrNull()?.let(vm::setLaunchCount)
-            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            },
                 elevation = null,) {
                 Text("Set")
             }
@@ -306,7 +306,7 @@ private fun RecoveryPage(vm: DebugVM) {
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.scanConversationAssistants() }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            Button(onClick = { vm.scanConversationAssistants() }, elevation = null) {
                 Text("重新扫描")
             }
             Button(
@@ -328,7 +328,7 @@ private fun RecoveryPage(vm: DebugVM) {
                         recovering = false
                     }
                 }
-            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            ,
                 elevation = null,) {
                 Text("恢复")
             }

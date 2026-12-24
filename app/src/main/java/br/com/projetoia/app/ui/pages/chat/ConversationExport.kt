@@ -128,7 +128,6 @@ fun ChatExportSheet(
             onDismissRequest = onDismissRequest,
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier
@@ -251,7 +250,7 @@ fun ChatExportSheet(
                                     }
                                     onDismissRequest()
                                 }
-                            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            ,
                                 elevation = null,) {
                                 Text(stringResource(R.string.mermaid_export))
                             }

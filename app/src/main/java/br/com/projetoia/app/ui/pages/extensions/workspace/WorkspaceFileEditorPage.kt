@@ -94,7 +94,7 @@ fun WorkspaceFileEditorPage(
                 navigationIcon = { BackButton() },
                 actions = {
                     if (supportsPreview && !loading && loadError == null) {
-                        TextButton(onClick = { showPreview = !showPreview }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                        TextButton(onClick = { showPreview = !showPreview }, elevation = null) {
                             Text(if (showPreview) "源码" else "预览")
                         }
                     }
@@ -119,7 +119,7 @@ fun WorkspaceFileEditorPage(
                                     saving = false
                                 }
                             },
-                            enabled = !saving, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            enabled = !saving,
                             elevation = null,
                         ) {
                             Text("Save")

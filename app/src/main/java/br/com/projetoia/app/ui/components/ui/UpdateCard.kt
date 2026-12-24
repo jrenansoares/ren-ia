@@ -106,7 +106,7 @@ fun UpdateCard(vm: ChatVM) {
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = { dismissed = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { dismissed = true }) {
                             Icon(
                                 imageVector = HugeIcons.Cancel01,
                                 contentDescription = stringResource(R.string.update_card_close),
@@ -132,7 +132,6 @@ fun UpdateCard(vm: ChatVM) {
                 onDismissRequest = { showDetail = false },
                 sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
                 tonalElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 Column(
                     modifier = Modifier

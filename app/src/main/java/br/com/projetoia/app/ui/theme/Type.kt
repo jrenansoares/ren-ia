@@ -9,13 +9,61 @@ import androidx.compose.ui.text.font.FontWeight
 import br.com.projetoia.app.R
 
 @OptIn(ExperimentalTextApi::class)
-val JetbrainsMono = FontFamily(
+val RenSansFontFamily = FontFamily(
     Font(
-        resId = R.font.jetbrains_mono,
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Normal,
         variationSettings = FontVariation.Settings(
             FontVariation.weight(FontWeight.Normal.weight),
+            FontVariation.width(100f),
+            FontVariation.grade(0),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Medium.weight),
+            FontVariation.width(100f),
+            FontVariation.grade(0),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.SemiBold.weight),
+            FontVariation.width(100f),
+            FontVariation.grade(0),
+        ),
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Bold.weight),
+            FontVariation.width(100f),
+            FontVariation.grade(0),
         ),
     ),
 )
 
-val Typography = MaterialTypography(fontFamily = JetbrainsMono)
+@OptIn(ExperimentalTextApi::class)
+val JetbrainsMono = FontFamily(
+    Font(
+        resId = R.font.jetbrains_mono,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Normal.weight),
+        ),
+    ),
+    Font(
+        resId = R.font.jetbrains_mono,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(FontWeight.Medium.weight),
+        ),
+    ),
+)
+
+val Typography = MaterialTypography(fontFamily = RenSansFontFamily)

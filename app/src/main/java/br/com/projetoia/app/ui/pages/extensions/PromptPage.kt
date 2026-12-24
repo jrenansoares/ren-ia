@@ -259,15 +259,14 @@ private fun ModeInjectionTab(
                 .align(Alignment.BottomCenter)
                 .offset(y = -ScreenOffset),
             leadingContent = {
-                IconButton(onClick = { importer.importFromFile() }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = { importer.importFromFile() }) {
                     Icon(HugeIcons.FileImport, null)
                 }
             },
             expandedShadowElevation = 0.dp,
             collapsedShadowElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
-            Button(onClick = { editState.open(PromptInjection.ModeInjection()) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            Button(onClick = { editState.open(PromptInjection.ModeInjection()) }, elevation = null) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -423,12 +422,11 @@ private fun ModeInjectionEditSheet(
                     sheetState.hide()
                     onDismiss()
                 }
-            }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            }) {
                 Icon(HugeIcons.ArrowDown01, null)
             }
         },
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -525,10 +523,10 @@ private fun ModeInjectionEditSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = onDismiss, elevation = null) {
                     Text(stringResource(R.string.prompt_page_cancel))
                 }
-                Button(onClick = onConfirm, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                Button(onClick = onConfirm, elevation = null) {
                     Text(stringResource(R.string.prompt_page_confirm))
                 }
             }
@@ -670,15 +668,14 @@ private fun LorebookTab(
                 .align(Alignment.BottomCenter)
                 .offset(y = -ScreenOffset),
             leadingContent = {
-                IconButton(onClick = { importer.importFromFile() }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = { importer.importFromFile() }) {
                     Icon(HugeIcons.FileImport, null)
                 }
             },
             expandedShadowElevation = 0.dp,
             collapsedShadowElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
-            Button(onClick = { editState.open(Lorebook()) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            Button(onClick = { editState.open(Lorebook()) }, elevation = null) {
                 Row(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -853,12 +850,11 @@ private fun LorebookEditSheet(
                     sheetState.hide()
                     onDismiss()
                 }
-            }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            }) {
                 Icon(HugeIcons.ArrowDown01, null)
             }
         },
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -915,7 +911,7 @@ private fun LorebookEditSheet(
                     )
                     FilledTonalIconButton(onClick = {
                         entryEditState.open(PromptInjection.RegexInjection())
-                    }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    }) {
                         Icon(HugeIcons.Add01, stringResource(R.string.prompt_page_add_entry))
                     }
                 }
@@ -938,10 +934,10 @@ private fun LorebookEditSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = onDismiss, elevation = null) {
                     Text(stringResource(R.string.prompt_page_cancel))
                 }
-                Button(onClick = onConfirm, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                Button(onClick = onConfirm, elevation = null) {
                     Text(stringResource(R.string.prompt_page_confirm))
                 }
             }
@@ -1105,7 +1101,7 @@ private fun RegexInjectionEditDialog(
                                         onEdit(entry.copy(keywords = entry.keywords - keyword))
                                     },
                                     modifier = Modifier.size(16.dp)
-                                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                                ) {
                                     Icon(HugeIcons.Cancel01, null, modifier = Modifier.size(12.dp))
                                 }
                             },
@@ -1132,7 +1128,7 @@ private fun RegexInjectionEditDialog(
                                 newKeyword = ""
                             }
                         }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.Add01, stringResource(R.string.prompt_page_add))
                     }
                 }
@@ -1209,13 +1205,13 @@ private fun RegexInjectionEditDialog(
             TextButton(
                 onClick = onConfirm,
                 enabled = canSave
-            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            ,
                 elevation = null,) {
                 Text(stringResource(R.string.prompt_page_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss, elevation = null) {
                 Text(stringResource(R.string.prompt_page_cancel))
             }
         }

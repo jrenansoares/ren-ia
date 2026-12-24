@@ -102,7 +102,7 @@ fun ModelChecksPage() {
                 Button(
                     onClick = { manager.start(confirmedFreeOnly = true) },
                     enabled = !progress.running && pendingFreeModels > 0,
-                    modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    modifier = Modifier.fillMaxWidth(),
                     elevation = null,
                 ) {
                     Text(stringResource(R.string.projeto_model_checks_batch))
@@ -118,7 +118,7 @@ fun ModelChecksPage() {
                                     val active = models.firstOrNull { it.second.id == activeId }
                                     if (active != null) Text(stringResource(R.string.projeto_model_checks_testing, active.second.displayName.ifBlank { active.second.modelId }))
                                 }
-                                Button(onClick = manager::cancel, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+                                Button(onClick = manager::cancel, elevation = null) { Text(stringResource(R.string.cancel)) }
                             }
                         }
                     }
@@ -194,7 +194,7 @@ fun ModelChecksPage() {
                                     onClick = {
                                         if (isFree) manager.start(provider.id, model.id, confirmedFreeOnly = true)
                                         else pendingPaidCheck = provider to model
-                                    }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                    },
                                     elevation = null,
                                 ) {
                                     Text(stringResource(if (result == null) R.string.projeto_model_checks_test else R.string.projeto_model_checks_retest))
@@ -215,11 +215,11 @@ fun ModelChecksPage() {
                 TextButton(onClick = {
                     pendingPaidCheck = null
                     manager.start(provider.id, model.id, confirmedFreeOnly = false)
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                     elevation = null,) { Text(stringResource(R.string.projeto_model_checks_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPaidCheck = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { pendingPaidCheck = null }, elevation = null) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

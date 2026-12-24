@@ -230,7 +230,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                             onClick = {
                                 shareSheetState.show(provider)
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.Share01, null)
                         }
                     }
@@ -371,7 +371,7 @@ private fun SettingProviderConfigPage(
                         IconButton(
                             onClick = {
                                 showDeleteDialog = true
-                            }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                         ) {
                             Icon(HugeIcons.Delete01, stringResource(R.string.delete))
                         }
@@ -379,14 +379,13 @@ private fun SettingProviderConfigPage(
                 },
                 expandedShadowElevation = 0.dp,
                 collapsedShadowElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 Button(
                     onClick = {
                         val providerToSave: ProviderSetting = internalProvider
                         onEdit(providerToSave.copyProvider(name = providerToSave.name.trim()))
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Row(
                         horizontalArrangement = Arrangement.Center,
@@ -419,7 +418,7 @@ private fun SettingProviderConfigPage(
                 Text(stringResource(R.string.setting_provider_page_delete_dialog_text))
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { showDeleteDialog = false }, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -429,7 +428,7 @@ private fun SettingProviderConfigPage(
                         showDeleteDialog = false
                         onDelete()
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.delete))
                 }
@@ -543,7 +542,6 @@ private fun ModelList(
                 .offset(y = -ScreenOffset),
             expandedShadowElevation = 0.dp,
             collapsedShadowElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             AddModelButton(
                 models = modelList,
@@ -791,7 +789,7 @@ private fun AddModelButton(
             onClick = {
                 dialogState.open(Model())
             }
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             Row(
                 modifier = Modifier,
@@ -829,12 +827,11 @@ private fun AddModelButton(
                                 dialogState.dismiss()
                             }
                         }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.ArrowDown01, null)
                     }
                 },
                 tonalElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 Column(
                     modifier = Modifier
@@ -869,7 +866,7 @@ private fun AddModelButton(
                         TextButton(
                             onClick = {
                                 dialogState.dismiss()
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.cancel))
@@ -879,7 +876,7 @@ private fun AddModelButton(
                                 if (modelState.modelId.isNotBlank() && modelState.displayName.isNotBlank()) {
                                     dialogState.confirm()
                                 }
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.setting_provider_page_add))
@@ -906,7 +903,6 @@ private fun ModelPicker(
             onDismissRequest = { showModal = false },
             sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             var filterText by remember { mutableStateOf("") }
             val filterKeywords = filterText.split(" ").filter { it.isNotBlank() }
@@ -952,7 +948,7 @@ private fun ModelPicker(
                             } else {
                                 onAllModelDeselected(filteredModels)
                             }
-                        }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        },
                         elevation = null,
                     ) {
                         Text(
@@ -1065,7 +1061,7 @@ private fun ModelPicker(
             onClick = {
                 showModal = true
             }
-        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        ) {
             Icon(HugeIcons.Package01, null)
         }
     }
@@ -1259,7 +1255,6 @@ private fun ModelCard(
                 sheetGesturesEnabled = false,
                 dragHandle = null,
                 tonalElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 Column(
                     modifier = Modifier
@@ -1280,7 +1275,7 @@ private fun ModelCard(
                                 }
                             },
                             modifier = Modifier.align(Alignment.CenterStart)
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.Cancel01, null)
                         }
                         Text(
@@ -1310,7 +1305,7 @@ private fun ModelCard(
                         TextButton(
                             onClick = {
                                 dialogState.dismiss()
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.cancel))
@@ -1320,7 +1315,7 @@ private fun ModelCard(
                                 if (editingModel.displayName.isNotBlank()) {
                                     dialogState.confirm()
                                 }
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.confirm))
@@ -1524,14 +1519,14 @@ private fun ProviderOverrideSettings(
                                 editingProvider = providerOverride
                                 showProviderConfig = true
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.Tools, contentDescription = "Edit override")
                         }
                         IconButton(
                             onClick = {
                                 onUpdateProviderOverride(null)
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.Cancel01, contentDescription = "Remove override")
                         }
                     }
@@ -1549,7 +1544,7 @@ private fun ProviderOverrideSettings(
                     showProviderConfig = true
                 },
                 modifier = Modifier.fillMaxWidth()
-            , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            ,
                 elevation = null,) {
                 Icon(HugeIcons.Add01, contentDescription = null)
                 Spacer(modifier = Modifier.size(8.dp))
@@ -1568,7 +1563,6 @@ private fun ProviderOverrideSettings(
                 // 和服务商详情页同一个底色，里面的分段表单才分得开
                 containerColor = CustomColors.topBarColors.containerColor,
                 tonalElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 var internalProvider by remember(editingProvider) { mutableStateOf(editingProvider!!) }
 
@@ -1605,7 +1599,7 @@ private fun ProviderOverrideSettings(
                             onClick = {
                                 showProviderConfig = false
                                 editingProvider = null
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.cancel))
@@ -1615,7 +1609,7 @@ private fun ProviderOverrideSettings(
                                 onUpdateProviderOverride(internalProvider.copyProvider(name = internalProvider.name.trim()))
                                 showProviderConfig = false
                                 editingProvider = null
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.setting_provider_page_save))

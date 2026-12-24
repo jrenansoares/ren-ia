@@ -192,15 +192,14 @@ fun SettingMediaProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                     expanded = expanded,
                     colors = CustomColors.floatingToolbarColors,
                     leadingContent = {
-                        IconButton(onClick = { showDeleteDialog = true }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(HugeIcons.Delete01, stringResource(R.string.delete))
                         }
                     },
                     expandedShadowElevation = 0.dp,
                     collapsedShadowElevation = 0.dp,
-                    shape = androidx.compose.ui.graphics.RectangleShape,
                 ) {
-                    Button(onClick = onSave, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                    Button(onClick = onSave, elevation = null) {
                         Row(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically

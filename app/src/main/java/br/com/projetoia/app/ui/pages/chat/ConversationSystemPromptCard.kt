@@ -42,7 +42,7 @@ fun ConversationSystemPromptButton(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TextButton(
-            onClick = { expanded = !expanded }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            onClick = { expanded = !expanded },
             elevation = null,
         ) {
             Icon(
@@ -85,7 +85,7 @@ fun ConversationSystemPromptButton(
                             onClick = {
                                 editText = ""
                                 onSystemPromptChange(null)
-                            }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            },
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.chat_page_conversation_system_prompt_clear))
@@ -95,7 +95,7 @@ fun ConversationSystemPromptButton(
                         onClick = {
                             onSystemPromptChange(editText.ifBlank { null })
                             expanded = false
-                        }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        },
                         elevation = null,
                     ) {
                         Text(stringResource(R.string.chat_page_conversation_system_prompt_save))

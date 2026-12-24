@@ -262,13 +262,13 @@ private fun PanelHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOpenConversation, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        IconButton(onClick = onOpenConversation) {
             Icon(HugeIcons.Fullscreen, contentDescription = stringResource(R.string.floating_chat_open_conversation))
         }
-        IconButton(onClick = onCollapse, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        IconButton(onClick = onCollapse) {
             Icon(HugeIcons.Remove01, contentDescription = stringResource(R.string.floating_chat_collapse))
         }
-        IconButton(onClick = onDismiss, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        IconButton(onClick = onDismiss) {
             Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.floating_chat_close))
         }
     }
@@ -343,10 +343,10 @@ private fun PendingToolCard(
             ) {
                 if (isAskUser) {
                     // 问答有多个问题和选项，在应用里回答
-                    Button(onClick = onOpenConversation, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.floating_chat_answer)) }
+                    Button(onClick = onOpenConversation, elevation = null) { Text(stringResource(R.string.floating_chat_answer)) }
                 } else {
-                    OutlinedButton(onClick = { onApproval(false) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.chat_message_tool_deny)) }
-                    Button(onClick = { onApproval(true) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.chat_message_tool_approve)) }
+                    OutlinedButton(onClick = { onApproval(false) }, elevation = null) { Text(stringResource(R.string.chat_message_tool_deny)) }
+                    Button(onClick = { onApproval(true) }, elevation = null) { Text(stringResource(R.string.chat_message_tool_approve)) }
                 }
             }
         }
@@ -366,7 +366,7 @@ private fun QueueRow(count: Int, paused: Boolean, onResume: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         if (paused) {
-            TextButton(onClick = onResume, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.chat_page_queue_resume)) }
+            TextButton(onClick = onResume, elevation = null) { Text(stringResource(R.string.chat_page_queue_resume)) }
         }
     }
 }
@@ -416,11 +416,11 @@ private fun ReplyBar(
             keyboardActions = KeyboardActions(onSend = { send() }),
         )
         if (generating) {
-            FilledTonalIconButton(onClick = onStop, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            FilledTonalIconButton(onClick = onStop) {
                 Icon(HugeIcons.Stop, contentDescription = stringResource(R.string.stop))
             }
         }
-        FilledIconButton(onClick = ::send, enabled = text.isNotBlank(), shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+        FilledIconButton(onClick = ::send, enabled = text.isNotBlank()) {
             Icon(HugeIcons.ArrowUp02, contentDescription = stringResource(R.string.send))
         }
     }

@@ -129,7 +129,7 @@ private fun SillyTavernImporter(
                 pngPickerLauncher.launch(arrayOf("image/png"))
             },
             enabled = !isLoading
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             AutoAIIcon(name = "tavern", modifier = Modifier.padding(end = 8.dp))
             Text(text = if (isLoading) stringResource(R.string.assistant_importer_importing) else stringResource(R.string.assistant_importer_import_tavern_png))
@@ -140,7 +140,7 @@ private fun SillyTavernImporter(
                 jsonPickerLauncher.launch(arrayOf("application/json"))
             },
             enabled = !isLoading
-        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+        ,
             elevation = null,) {
             AutoAIIcon(name = "tavern", modifier = Modifier.padding(end = 8.dp))
             Text(text = if (isLoading) stringResource(R.string.assistant_importer_importing) else stringResource(R.string.assistant_importer_import_tavern_json))

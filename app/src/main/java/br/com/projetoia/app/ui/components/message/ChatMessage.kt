@@ -1,6 +1,7 @@
 package br.com.projetoia.app.ui.components.message
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as AnimatedVisibility
@@ -484,10 +485,15 @@ private fun MessagePartsBlock(
                                 model = part.url,
                                 contentDescription = null,
                                 modifier = Modifier
-                                    .clip(MaterialTheme.shapes.large)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        shape = RoundedCornerShape(20.dp),
+                                    )
                                     .then(
                                         if (role == MessageRole.ASSISTANT) {
-                                            Modifier.heightIn(min = 72.dp, max = 220.dp)
+                                            Modifier.heightIn(min = 72.dp, max = 240.dp)
                                         } else {
                                             Modifier.height(72.dp)
                                         }
@@ -544,9 +550,9 @@ private fun MessagePartsBlock(
     }
 }
 
-private val BubbleCorner = 24.dp
+private val BubbleCorner = 22.dp
 private val BubbleTailCorner = 6.dp
-private val BubblePressedCorner = 12.dp
+private val BubblePressedCorner = 14.dp
 
 /**
  * 消息气泡：大圆角，靠头像一侧的顶角收紧；可点击时按下其余圆角也跟着收紧
@@ -563,9 +569,19 @@ private fun ChatMessageBubble(
     val pressProgress by animatePressProgress(interactionSource)
     val corner = lerp(BubbleCorner, BubblePressedCorner, pressProgress)
     val shape = if (role == MessageRole.USER) {
-        RectangleShape
+        RoundedCornerShape(
+            topStart = corner,
+            topEnd = BubbleTailCorner,
+            bottomEnd = corner,
+            bottomStart = corner,
+        )
     } else {
-        RectangleShape
+        RoundedCornerShape(
+            topStart = BubbleTailCorner,
+            topEnd = corner,
+            bottomEnd = corner,
+            bottomStart = corner,
+        )
     }
     val contentColor = contentColorFor(color)
     Box(
@@ -580,7 +596,7 @@ private fun ChatMessageBubble(
                 },
             )
             // MarkdownBlock 自带 4dp 的水平内边距
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) { content() }
     }

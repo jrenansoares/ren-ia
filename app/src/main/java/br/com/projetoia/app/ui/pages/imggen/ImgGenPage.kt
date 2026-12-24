@@ -150,7 +150,7 @@ fun ImageGenPage(
                     BackButton()
                 },
                 actions = {
-                    IconButton(onClick = vm::startNewSession, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = vm::startNewSession) {
                         Icon(
                             imageVector = HugeIcons.Add01,
                             contentDescription = "New session"
@@ -206,12 +206,12 @@ private fun CancelDialog(
         title = { Text(stringResource(R.string.imggen_page_cancel_generation_title)) },
         text = { Text(stringResource(R.string.imggen_page_cancel_generation_message)) },
         confirmButton = {
-            TextButton(onClick = onConfirm, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onConfirm, elevation = null) {
                 Text(stringResource(R.string.imggen_page_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss, elevation = null) {
                 Text(stringResource(R.string.imggen_page_cancel))
             }
         }
@@ -429,13 +429,13 @@ private fun InputBar(
 
             IconButton(
                 onClick = onShowSettings
-            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            ) {
                 Icon(HugeIcons.Tools, null)
             }
 
             IconButton(
                 onClick = { imagePickerLauncher.launch("image/*") }
-            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            ) {
                 Icon(
                     imageVector = HugeIcons.Add01,
                     contentDescription = "Add reference image"
@@ -604,11 +604,11 @@ private fun ImageGalleryScreen(
                             isDeleting = false
                         }
                     }
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                     elevation = null,) { Text(stringResource(R.string.imggen_page_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.imggen_page_cancel)) }
+                TextButton(onClick = { showDeleteDialog = false }, elevation = null) { Text(stringResource(R.string.imggen_page_cancel)) }
             }
         )
     }
@@ -620,7 +620,7 @@ private fun ImageGalleryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(onClick = { clearSelection() }, enabled = !isDeleting, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { clearSelection() }, enabled = !isDeleting, elevation = null) {
                     Text(stringResource(R.string.imggen_page_cancel))
                 }
                 Text(
@@ -630,7 +630,7 @@ private fun ImageGalleryScreen(
                 TextButton(
                     onClick = { showDeleteDialog = true },
                     enabled = selectedImages.isNotEmpty() && !isDeleting
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) { Text(stringResource(R.string.imggen_page_delete)) }
             }
         }
@@ -748,7 +748,7 @@ private fun ImageGalleryScreen(
                                                     )
                                                 },
                                                 modifier = Modifier.size(32.dp)
-                                            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                                            ) {
                                                 Icon(
                                                     imageVector = HugeIcons.Copy01,
                                                     contentDescription = "Copy prompt",
@@ -777,7 +777,7 @@ private fun ImageGalleryScreen(
                                                     }
                                                 },
                                                 modifier = Modifier.size(32.dp)
-                                            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                                            ) {
                                                 Icon(
                                                     imageVector = HugeIcons.FloppyDisk,
                                                     contentDescription = stringResource(R.string.imggen_page_save),
@@ -788,7 +788,7 @@ private fun ImageGalleryScreen(
                                             IconButton(
                                                 onClick = { vm.deleteImage(it) },
                                                 modifier = Modifier.size(32.dp)
-                                            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                                            ) {
                                                 Icon(
                                                     imageVector = HugeIcons.Delete01,
                                                     contentDescription = stringResource(R.string.imggen_page_delete),
@@ -830,7 +830,6 @@ private fun SettingsBottomSheet(
         sheetState = sheetState,
         dragHandle = { BottomSheetDefaults.DragHandle() },
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier

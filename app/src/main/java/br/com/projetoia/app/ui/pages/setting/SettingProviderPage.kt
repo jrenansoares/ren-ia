@@ -189,7 +189,7 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { searchQuery = "" }) {
                             Icon(HugeIcons.Cancel01, contentDescription = "Clear")
                         }
                     }
@@ -265,7 +265,7 @@ private fun RecommendProviderButton(
 
     IconButton(
         onClick = { showSheet = true }
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(HugeIcons.Sparkles, contentDescription = stringResource(R.string.setting_provider_page_recommend))
     }
 
@@ -277,7 +277,6 @@ private fun RecommendProviderButton(
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
             ),
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier
@@ -348,7 +347,7 @@ private fun RecommendProviderItem(
                     }
                 }
             }
-            FilledTonalIconButton(onClick = onAdd, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            FilledTonalIconButton(onClick = onAdd) {
                 Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.setting_provider_page_add))
             }
         }
@@ -390,7 +389,7 @@ private fun ImportProviderButton(
         onClick = {
             showImportDialog = true
         }
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(HugeIcons.FileImport, null)
     }
 
@@ -570,7 +569,7 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
 
     IconButton(
         onClick = { showSheet = true }
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(HugeIcons.Add01, "Add")
     }
 
@@ -582,7 +581,6 @@ private fun AddButton(onAdd: (ProviderSetting) -> Unit) {
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
             ),
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier

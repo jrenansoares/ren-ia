@@ -75,7 +75,7 @@ fun WorkspaceCwdPickerSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, tonalElevation = 0.dp, shape = androidx.compose.ui.graphics.RectangleShape) {
+    ModalBottomSheet(onDismissRequest = onDismiss, tonalElevation = 0.dp) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -102,7 +102,7 @@ fun WorkspaceCwdPickerSheet(
                     enabled = browsePath.isNotBlank(),
                     onClick = {
                         browsePath = browsePath.substringBeforeLast('/', missingDelimiterValue = "")
-                    }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    },
                 ) {
                     Icon(HugeIcons.ArrowTurnBackward, contentDescription = null)
                 }
@@ -171,7 +171,7 @@ fun WorkspaceCwdPickerSheet(
                     TextButton(onClick = {
                         onSelectCwd(null)
                         onDismiss()
-                    }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    },
                         elevation = null,) {
                         Text(stringResource(R.string.workspace_cwd_reset))
                     }
@@ -179,7 +179,7 @@ fun WorkspaceCwdPickerSheet(
                 FilledTonalButton(onClick = {
                     onSelectCwd(toAbsolutePath(workspaceDir, browsePath))
                     onDismiss()
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                     elevation = null,) {
                     Text(stringResource(R.string.workspace_cwd_set))
                 }

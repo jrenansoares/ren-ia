@@ -218,7 +218,7 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
                                 )
                                 showUpdatePauseDialog = false
                             },
-                            modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            modifier = Modifier.fillMaxWidth(),
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.setting_update_reminder_resume_now))
@@ -237,13 +237,13 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
                         )
                         showUpdatePauseDialog = false
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showUpdatePauseDialog = false }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { showUpdatePauseDialog = false }, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
             },

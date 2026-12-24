@@ -130,7 +130,7 @@ fun Mermaid(
                     onClick = {
                         val contentId = WebViewContentCache.store(context.cacheDir, html)
                         navController.navigate(Screen.WebView(contentId = contentId))
-                    }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    },
                 ) {
                     Icon(
                         HugeIcons.View,
@@ -143,7 +143,7 @@ fun Mermaid(
                             "exportSvgToPng();",
                             null
                         )
-                    }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    },
                 ) {
                     Icon(
                         HugeIcons.Download01,

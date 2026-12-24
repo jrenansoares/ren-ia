@@ -1,7 +1,12 @@
 package br.com.projetoia.app.ui.pages.projeto
 
 import android.os.SystemClock
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import me.rerere.hugeicons.stroke.Folder01
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -137,7 +142,7 @@ internal fun ProgrammingPreparationStatus(state: ProgrammingSetupState) {
         }
     }
     if (state.details.isNotBlank()) {
-        TextButton(onClick = { showDetails = !showDetails }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+        TextButton(onClick = { showDetails = !showDetails }) {
             Text(stringResource(if (showDetails) R.string.programming_hide_details else R.string.programming_show_details))
         }
         if (showDetails) {
@@ -186,25 +191,66 @@ fun ProgrammingModePanel(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FilterChip(
-            selected = active,
+        Surface(
             onClick = { show = true },
-            label = { Text(if (active && conversation.config?.programmingOpenCode == true) "OpenCode" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title)) },
-            leadingIcon = { Icon(HugeIcons.Codesandbox, null, modifier = Modifier.size(18.dp)) },
-            elevation = null,
-        )
-        Text(
-            text = attached?.name ?: stringResource(R.string.programming_engine),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+            shape = CircleShape,
+            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = HugeIcons.Codesandbox,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = if (active && conversation.config?.programmingOpenCode == true) "OpenCode" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (attached != null || active) {
+            Surface(
+                onClick = { show = true },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Folder01,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = attached?.name ?: stringResource(R.string.programming_engine),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 
     if (!show) return
@@ -212,7 +258,7 @@ fun ProgrammingModePanel(
         onDismissRequest = { show = false },
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
@@ -253,7 +299,7 @@ fun ProgrammingModePanel(
                         label = { Text(stringResource(R.string.programming_project_name)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(onClick = { vm.createProject(name) }, enabled = name.isNotBlank() && !state.busy && !executing, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                    TextButton(onClick = { vm.createProject(name) }, enabled = name.isNotBlank() && !state.busy && !executing) {
                         Text(stringResource(R.string.programming_create))
                     }
                 }
@@ -268,23 +314,22 @@ fun ProgrammingModePanel(
                     formItem {
                         ProgrammingPreparationStatus(state)
                         if (state.busy) {
-                            TextButton(onClick = vm::cancel, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.programming_cancel)) }
+                            TextButton(onClick = vm::cancel) { Text(stringResource(R.string.programming_cancel)) }
                         } else {
-                            Button(onClick = vm::prepare, enabled = !executing && !sharedLinux.busy && (!state.usingSharedLinux || sharedLinux.ready), modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                            Button(onClick = vm::prepare, enabled = !executing && !sharedLinux.busy && (!state.usingSharedLinux || sharedLinux.ready), modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(if (state.usingSharedLinux) R.string.programming_test else R.string.programming_prepare))
                             }
                             if (!state.usingSharedLinux || state.hasPrivateLinux) TextButton(
                                 onClick = { vm.setSharedLinux(!state.usingSharedLinux) },
-                                enabled = !executing && !sharedLinux.busy && (state.usingSharedLinux || sharedLinux.ready), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                                elevation = null,
+                                enabled = !executing && !sharedLinux.busy && (state.usingSharedLinux || sharedLinux.ready),
                             ) { Text(stringResource(if (state.usingSharedLinux) R.string.programming_shared_previous else R.string.programming_shared_use)) }
                             if (state.usingSharedLinux && !sharedLinux.ready) Text(stringResource(R.string.programming_shared_required), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
                 Row {
-                    TextButton(onClick = { show = false; nav.navigate(Screen.WorkspaceDetail(project.id)) }, enabled = !state.busy, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.programming_files)) }
-                    TextButton(onClick = { show = false; nav.navigate(Screen.WorkspaceTerminal(project.id)) }, enabled = !state.busy && project.shellStatus == "READY", shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.programming_terminal)) }
+                    TextButton(onClick = { show = false; nav.navigate(Screen.WorkspaceDetail(project.id)) }, enabled = !state.busy) { Text(stringResource(R.string.programming_files)) }
+                    TextButton(onClick = { show = false; nav.navigate(Screen.WorkspaceTerminal(project.id)) }, enabled = !state.busy && project.shellStatus == "READY") { Text(stringResource(R.string.programming_terminal)) }
                 }
             }
 
@@ -296,16 +341,14 @@ fun ProgrammingModePanel(
                 formItem {
                     if (availableCount > 0) TextButton(
                         enabled = !state.busy && !executing,
-                        onClick = { show = false; nav.navigate(Screen.ModelChecks) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                        elevation = null,
+                        onClick = { show = false; nav.navigate(Screen.ModelChecks) },
                     ) { Text(stringResource(R.string.projeto_model_checks_open)) }
                     if (availableCount > 0) TextButton(
                         enabled = !state.busy && !executing,
-                        onClick = { show = false; nav.navigate(Screen.FreeRouter) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                        elevation = null,
+                        onClick = { show = false; nav.navigate(Screen.FreeRouter) },
                     ) { Text(stringResource(R.string.projeto_router)) }
                     if (availableCount == 0) Text(stringResource(R.string.programming_route_required), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { show = false; nav.navigate(Screen.Connections) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.projeto_connections)) }
+                    TextButton(onClick = { show = false; nav.navigate(Screen.Connections) }) { Text(stringResource(R.string.projeto_connections)) }
                 }
             }
             CardGroup {
@@ -329,10 +372,9 @@ fun ProgrammingModePanel(
             Button(
                 onClick = { vm.activate { show = false } },
                 enabled = project != null && state.ready && approvedCount > 0 && !state.busy && !executing,
-                modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                elevation = null,
+                modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.programming_start)) }
-            if (active) TextButton(onClick = { vm.deactivate { show = false } }, enabled = !state.busy && !executing, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            if (active) TextButton(onClick = { vm.deactivate { show = false } }, enabled = !state.busy && !executing) {
                 Text(stringResource(R.string.programming_detach))
             }
         }

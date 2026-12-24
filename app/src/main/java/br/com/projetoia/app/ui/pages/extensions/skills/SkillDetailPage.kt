@@ -368,14 +368,14 @@ private fun EditFileDialog(
         },
         confirmButton = {
             if (readOnly) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.skill_detail_page_close)) }
+                TextButton(onClick = onDismiss, elevation = null) { Text(stringResource(R.string.skill_detail_page_close)) }
             } else {
-                TextButton(onClick = { onConfirm(content) }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.skill_detail_page_save)) }
+                TextButton(onClick = { onConfirm(content) }, elevation = null) { Text(stringResource(R.string.skill_detail_page_save)) }
             }
         },
         dismissButton = {
             if (!readOnly) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = onDismiss, elevation = null) { Text(stringResource(R.string.cancel)) }
             }
         },
     )
@@ -426,14 +426,14 @@ private fun AddFileDialog(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(fileName.trim(), content) },
-                enabled = fileName.isNotBlank() && !fileNameError, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                enabled = fileName.isNotBlank() && !fileNameError,
                 elevation = null,
             ) {
                 Text(stringResource(R.string.skill_detail_page_create))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, elevation = null) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

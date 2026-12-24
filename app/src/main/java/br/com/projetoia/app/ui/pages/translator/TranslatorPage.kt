@@ -300,11 +300,11 @@ private fun InputCard(
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
-                    IconButton(onClick = { onTextChange("") }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = { onTextChange("") }) {
                         Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.translator_page_clear_input))
                     }
                 }
-                FilledTonalIconButton(onClick = onPaste, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                FilledTonalIconButton(onClick = onPaste) {
                     Icon(HugeIcons.ClipboardPaste, contentDescription = stringResource(R.string.translator_page_paste))
                 }
             }
@@ -372,13 +372,13 @@ private fun ResultCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                 ) {
-                    IconButton(onClick = onUseAsInput, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = onUseAsInput) {
                         Icon(HugeIcons.ArrowDataTransferVertical, contentDescription = stringResource(R.string.translator_page_use_as_input))
                     }
-                    IconButton(onClick = onShare, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = onShare) {
                         Icon(HugeIcons.Share08, contentDescription = stringResource(R.string.share))
                     }
-                    FilledTonalIconButton(onClick = onCopy, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    FilledTonalIconButton(onClick = onCopy) {
                         Icon(HugeIcons.Copy01, contentDescription = stringResource(R.string.copy))
                     }
                 }
@@ -415,7 +415,6 @@ private fun TranslateToolbar(
                     }
                 },
                 elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 AnimatedContent(translating) { isTranslating ->
                     if (isTranslating) {
@@ -428,13 +427,12 @@ private fun TranslateToolbar(
         },
         expandedShadowElevation = 0.dp,
         collapsedShadowElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Box {
             TextButton(
                 onClick = { menuExpanded = true },
                 // 默认是 primary，在 vibrant 工具栏上看不清
-                colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
                 elevation = null,
             ) {
                 Icon(
@@ -457,7 +455,6 @@ private fun TranslateToolbar(
                 onDismissRequest = { menuExpanded = false },
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 TranslationLanguages.forEach { language ->
                     DropdownMenuItem(

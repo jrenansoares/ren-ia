@@ -88,7 +88,7 @@ fun TTSController() {
                         ttsState.stop()
                         isVisible = false
                     }
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     Icon(
                         imageVector = HugeIcons.Cancel01,
                         contentDescription = null,
@@ -110,7 +110,7 @@ fun TTSController() {
                     onClick = {
                         expand = !expand
                     }
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     Icon(
                         imageVector = if (expand) HugeIcons.ArrowLeft01 else HugeIcons.ArrowRight01,
                         contentDescription = null,
@@ -127,7 +127,7 @@ private fun FastForwardButton(ttsState: CustomTtsState) {
         onClick = {
             ttsState.fastForward(5000)
         }
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(
             imageVector = HugeIcons.Forward02,
             contentDescription = null,
@@ -156,7 +156,7 @@ private fun PlayPauseButton(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer
         )
-    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+    ) {
         Icon(
             imageVector = if (playbackState.status == PlaybackStatus.Playing) HugeIcons.Pause else HugeIcons.Play,
             contentDescription = null,
@@ -220,7 +220,7 @@ private fun SpeedButton(
                 }
             }
         }
-    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+    ,
         elevation = null,) {
         Text(text = "x${"%.1f".format(playbackState.speed)}")
     }

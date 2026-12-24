@@ -36,7 +36,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  * )
  *
  * // 请求权限
- * Button(onClick = { permissionState.requestPermissions() }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+ * Button(onClick = { permissionState.requestPermissions() }, elevation = null) {
  *     Text("请求权限")
  * }
  *

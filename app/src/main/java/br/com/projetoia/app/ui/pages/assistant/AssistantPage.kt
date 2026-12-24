@@ -128,7 +128,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                     IconButton(
                         onClick = {
                             createState.open(Assistant())
-                        }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        }) {
                         Icon(HugeIcons.Add01, stringResource(R.string.assistant_page_add))
                     }
                 },
@@ -171,7 +171,7 @@ fun AssistantPage(vm: AssistantVM = koinViewModel()) {
                 },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
-                        IconButton(onClick = { searchQuery = "" }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { searchQuery = "" }) {
                             Icon(HugeIcons.Cancel01, contentDescription = null)
                         }
                     }
@@ -362,7 +362,6 @@ private fun AssistantCreationSheet(
             dragHandle = {},
             sheetGesturesEnabled = false,
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             Column(
                 modifier = Modifier
@@ -399,14 +398,14 @@ private fun AssistantCreationSheet(
                     TextButton(
                         onClick = {
                             state.dismiss()
-                        }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        },
                         elevation = null,) {
                         Text(stringResource(R.string.assistant_page_cancel))
                     }
                     Button(
                         onClick = {
                             state.confirm()
-                        }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        },
                         elevation = null,) {
                         Text(stringResource(R.string.assistant_page_save))
                     }

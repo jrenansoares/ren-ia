@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -202,17 +204,35 @@ internal fun ModelSelectorButton(
 ) {
     val model = state.currentModel
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = state::open, modifier = modifier, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
-            Text(
-                text = "[ ${model?.displayName ?: stringResource(R.string.model_list_select_model)} ]",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+        Surface(
+            onClick = state::open,
+            modifier = modifier,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = model?.displayName ?: stringResource(R.string.model_list_select_model),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Icon(
+                    imageVector = HugeIcons.ArrowDown01,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (allowClear && model != null) {
-            IconButton(onClick = onClear, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            IconButton(onClick = onClear) {
                 Icon(imageVector = HugeIcons.Cancel01, contentDescription = "Clear")
             }
         }
@@ -232,16 +252,18 @@ internal fun ModelField(
     Surface(
         onClick = onClick,
         tonalElevation = 0.dp,
-        shape = RectangleShape,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 16.dp),
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = model?.let { "[ ${it.displayName} ]" } ?: placeholder,
+                text = model?.displayName ?: placeholder,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -252,7 +274,7 @@ internal fun ModelField(
                     imageVector = HugeIcons.Cancel01,
                     contentDescription = "Clear",
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(CircleShape)
                         .clickable(onClick = onClear),
                 )
             } else {
@@ -291,7 +313,6 @@ fun ModelListSheet(
         },
         sheetState = sheetState,
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -455,7 +476,8 @@ private fun ColumnScope.ModelList(
     }
 
     Surface(
-        shape = RectangleShape,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp),
@@ -469,7 +491,7 @@ private fun ColumnScope.ModelList(
                     text = stringResource(R.string.model_list_search_placeholder),
                 )
             },
-            shape = RectangleShape,
+            shape = CircleShape,
             colors = TextFieldDefaults.colors(
                 unfocusedIndicatorColor = Color.Transparent,
                 focusedIndicatorColor = Color.Transparent,
@@ -543,7 +565,7 @@ private fun ColumnScope.ModelList(
                                         }
                                     }
                                 }
-                            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                            ) {
                                 Icon(
                                     HeartIcon,
                                     contentDescription = null,
@@ -646,7 +668,7 @@ private fun ColumnScope.ModelList(
                                     }
                                 }
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             if (favorite) {
                                 Icon(
                                     HeartIcon,

@@ -113,7 +113,7 @@ fun VideoPlayerDialog(
                             }
                             runCatching { context.startActivity(Intent.createChooser(intent, null)) }
                         }
-                    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    ,
                         elevation = null,) {
                         Text(stringResource(R.string.video_player_open_with), color = Color.White)
                     }
@@ -124,7 +124,7 @@ fun VideoPlayerDialog(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
-            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            ) {
                 Icon(HugeIcons.Cancel01, stringResource(R.string.cancel), tint = Color.White)
             }
         }

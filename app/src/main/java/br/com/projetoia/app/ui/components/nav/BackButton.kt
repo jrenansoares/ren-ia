@@ -1,7 +1,5 @@
 package br.com.projetoia.app.ui.components.nav
 
-import androidx.compose.ui.graphics.RectangleShape
-
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -22,7 +20,7 @@ fun BackButton(modifier: Modifier = Modifier) {
             navController.popBackStack()
         },
         modifier = modifier,
-        shapes = IconButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
+        shapes = IconButtonDefaults.shapes(),
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = CustomColors.listItemColors.containerColor),
     ) {
         Icon(

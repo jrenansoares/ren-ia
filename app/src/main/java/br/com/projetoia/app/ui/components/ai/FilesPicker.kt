@@ -1,6 +1,6 @@
 package br.com.projetoia.app.ui.components.ai
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -234,7 +234,7 @@ internal fun FilesPicker(
                         enableSearch = assistant.enableWebSearch,
                         settings = settings,
                         model = chatModel,
-                        shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                        shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                         onClick = { page = FilesPickerPage.SEARCH },
                     )
 
@@ -242,7 +242,7 @@ internal fun FilesPicker(
                         WorkspacePickerListItem(
                             assistant = assistant,
                             workspaces = workspaces,
-                            shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                            shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                             onUpdateAssistant = onUpdateAssistant,
                             onNavigateToDetail = { id ->
                                 onDismiss()
@@ -262,7 +262,7 @@ internal fun FilesPicker(
                         if (showCwd) {
                             SegmentedListItem(
                                 onClick = { showCwdSheet = true },
-                                shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                                shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                                 leadingContent = {
                                     Icon(
                                         imageVector = HugeIcons.Folder01,
@@ -288,7 +288,7 @@ internal fun FilesPicker(
                             assistant = assistant,
                             servers = settings.mcpServers,
                             mcpManager = mcpManager,
-                            shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                            shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                             onClick = { page = FilesPickerPage.MCP },
                         )
                     }
@@ -301,7 +301,7 @@ internal fun FilesPicker(
                             assistant.enabledSkills.size
                     SegmentedListItem(
                         onClick = { page = FilesPickerPage.EXTENSIONS },
-                        shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                        shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                         leadingContent = {
                             Icon(
                                 imageVector = HugeIcons.Package,
@@ -321,7 +321,7 @@ internal fun FilesPicker(
                     if (showCompress) {
                         SegmentedListItem(
                             onClick = { onShowCompressDialogChange(true) },
-                            shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                            shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
                             leadingContent = {
                                 Icon(
                                     imageVector = HugeIcons.Package01,
@@ -424,14 +424,14 @@ private fun WorkspacePickerListItem(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (boundWorkspace != null) {
-                    IconButton(onClick = { onNavigateToDetail(boundWorkspace.id) }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = { onNavigateToDetail(boundWorkspace.id) }) {
                         Icon(
                             imageVector = HugeIcons.Settings02,
                             contentDescription = stringResource(R.string.workspace_detail),
                         )
                     }
                     if (boundWorkspace.supportsTerminal()) {
-                        IconButton(onClick = { onNavigateToTerminal(boundWorkspace.id) }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { onNavigateToTerminal(boundWorkspace.id) }) {
                             Icon(
                                 imageVector = HugeIcons.ComputerTerminal01,
                                 contentDescription = stringResource(R.string.workspace_terminal),
@@ -486,7 +486,7 @@ private fun ExtensionPickerPage(
         SheetHeader(
             title = stringResource(R.string.assistant_page_tab_extensions),
             navigationIcon = {
-                IconButton(onClick = onBack, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = onBack) {
                     Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
                 }
             },
@@ -553,14 +553,12 @@ private fun AttachmentTile(
 ) {
     FilledTonalButton(
         onClick = action.onClick,
-        // 按下时圆角收紧
         shapes = ButtonDefaults.shapes(
-            shape = RectangleShape,
-            pressedShape = RectangleShape,
+            shape = RoundedCornerShape(18.dp),
+            pressedShape = RoundedCornerShape(12.dp),
         ),
         modifier = modifier.heightIn(min = 88.dp),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 16.dp),
-        elevation = null,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

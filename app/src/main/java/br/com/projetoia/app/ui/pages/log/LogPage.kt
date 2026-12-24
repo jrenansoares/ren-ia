@@ -73,7 +73,7 @@ fun LogPage() {
                             Logging.clear()
                             logs = Logging.getRecentLogs()
                         }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.Delete01, null)
                     }
                 },
@@ -142,7 +142,6 @@ private fun UnifiedLogList(
             onDismissRequest = { selectedLog = null },
             sheetState = sheetState,
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             RequestLogDetail(log)
         }
@@ -356,7 +355,7 @@ private fun RequestLogDetail(log: LogEntry.RequestLog) {
                                     }
                                 }
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(
                                 imageVector = HugeIcons.Copy01,
                                 contentDescription = stringResource(R.string.copy)

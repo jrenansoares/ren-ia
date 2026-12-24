@@ -150,7 +150,7 @@ internal fun SearchPickerPage(
         SheetHeader(
             title = stringResource(R.string.use_web_search),
             navigationIcon = {
-                IconButton(onClick = onBack, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = onBack) {
                     Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
                 }
             },
@@ -321,7 +321,7 @@ private fun SearchPicker(
                                 onDismiss()
                                 navBackStack.navigate(Screen.SettingSearch)
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(
                                 imageVector = HugeIcons.Settings03,
                                 contentDescription = stringResource(R.string.search_picker_title),
@@ -362,7 +362,7 @@ internal fun SearchProviderPicker(
         SheetHeader(
             title = stringResource(R.string.search_picker_select_provider),
             navigationIcon = {
-                IconButton(onClick = onBack, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                IconButton(onClick = onBack) {
                     Icon(HugeIcons.ArrowLeft01, contentDescription = stringResource(R.string.back))
                 }
             },

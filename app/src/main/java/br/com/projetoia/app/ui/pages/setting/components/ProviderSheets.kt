@@ -49,7 +49,6 @@ internal fun <T> ProviderTypeSheet(
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         ),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -115,7 +114,6 @@ internal fun <T> ProviderEditSheet(
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
         ),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -137,7 +135,7 @@ internal fun <T> ProviderEditSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = onDismiss, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
                 Button(
@@ -145,7 +143,7 @@ internal fun <T> ProviderEditSheet(
                         onConfirm(current)
                         onDismiss()
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(confirmText)
                 }

@@ -44,7 +44,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
+import br.com.projetoia.app.ui.components.ui.MuseOrb
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -346,7 +350,6 @@ private fun ChatListNormal(
                     .hazeSource(state = hazeState),
             ) {
             if (conversation.messageNodes.isEmpty() && !loading) item(key = "projeto_welcome") {
-                val logoLayers = rememberAppLogoLayers()
                 val nickname = settings.displaySetting.userNickname.trim()
                 Box(
                     modifier = Modifier.fillParentMaxSize().padding(horizontal = 24.dp, vertical = 32.dp),
@@ -354,17 +357,19 @@ private fun ChatListNormal(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(modifier = Modifier.size(64.dp).clip(RectangleShape).drawAppLogo(logoLayers))
+                        MuseOrb(size = 64.dp, active = false)
                         Text(
                             text = if (nickname.isBlank()) stringResource(R.string.projeto_chat_welcome) else stringResource(R.string.projeto_chat_welcome_named, nickname),
-                            style = MaterialTheme.typography.headlineLargeEmphasized,
+                            style = MaterialTheme.typography.headlineMedium,
+                            textAlign = TextAlign.Center,
                         )
                         Text(
                             stringResource(R.string.projeto_chat_welcome_desc),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -439,13 +444,11 @@ private fun ChatListNormal(
             if (loading) {
                 item(LoadingIndicatorKey) {
                     Row(
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ContainedLoadingIndicator(
-                            modifier = Modifier.size(28.dp)
-                        )
+                        MuseOrb(size = 22.dp, active = true)
                         AnimatedVisibility(
                             visible = processingStatus != null,
                         ) {
@@ -500,9 +503,7 @@ private fun ChatListNormal(
             ) {
                 HorizontalFloatingToolbar(
                     expanded = true,
-                    expandedShadowElevation = 0.dp,
-                    collapsedShadowElevation = 0.dp,
-                    shape = androidx.compose.ui.graphics.RectangleShape,
+                    shape = CircleShape,
                 ) {
                     Tooltip(
                         tooltip = {
@@ -514,7 +515,7 @@ private fun ChatListNormal(
                                 selecting = false
                                 selectedItems.clear()
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.Cancel01, null)
                         }
                     }
@@ -531,7 +532,7 @@ private fun ChatListNormal(
                                     selectedItems.addAll(conversation.messageNodes.map { it.id })
                                 }
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.CursorPointer01, null)
                         }
                     }
@@ -548,7 +549,7 @@ private fun ChatListNormal(
                                     showExportSheet = true
                                 }
                             }
-                        , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        ) {
                             Icon(HugeIcons.Tick01, null)
                         }
                     }
@@ -698,7 +699,7 @@ private fun ChatListPreview(
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = { searchQuery = "" }) {
                         Icon(
                             imageVector = HugeIcons.Cancel01,
                             contentDescription = "Clear",
@@ -708,7 +709,7 @@ private fun ChatListPreview(
                 }
             },
             singleLine = true,
-            shape = RectangleShape,
+            shape = CircleShape,
             maxLines = 1,
         )
 
@@ -788,18 +789,17 @@ private fun ChatSuggestionsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(conversation.chatSuggestions) { suggestion ->
-            Box(
-                modifier = Modifier
-                    .clip(RectangleShape)
-                    .clickable {
-                        onClickSuggestion(suggestion)
-                    }
-                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp))
-                    .padding(vertical = 4.dp, horizontal = 8.dp),
+            Surface(
+                onClick = { onClickSuggestion(suggestion) },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
             ) {
                 Text(
                     text = suggestion,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 14.dp),
                 )
             }
         }
@@ -833,17 +833,16 @@ private fun BoxScope.MessageJumper(
                         state.scrollToItem(0)
                     }
                 },
-                shape = RectangleShape,
-                tonalElevation = 0.dp,
-                color = MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    4.dp
-                ).copy(alpha = 0.65f)
+                shape = CircleShape,
+                tonalElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
             ) {
                 Icon(
                     imageVector = HugeIcons.ArrowUpDouble,
                     contentDescription = null,
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(6.dp)
                 )
             }
             Surface(
@@ -856,17 +855,16 @@ private fun BoxScope.MessageJumper(
                         )
                     }
                 },
-                shape = RectangleShape,
-                tonalElevation = 0.dp,
-                color = MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    4.dp
-                ).copy(alpha = 0.65f)
+                shape = CircleShape,
+                tonalElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
             ) {
                 Icon(
                     imageVector = HugeIcons.ArrowUp01,
                     contentDescription = null,
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(6.dp)
                 )
             }
             Surface(
@@ -875,16 +873,16 @@ private fun BoxScope.MessageJumper(
                         state.animateScrollToItem(state.firstVisibleItemIndex + 1)
                     }
                 },
-                shape = RectangleShape,
-                color = MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    4.dp
-                ).copy(alpha = 0.65f)
+                shape = CircleShape,
+                tonalElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
             ) {
                 Icon(
                     imageVector = HugeIcons.ArrowDown01,
                     contentDescription = null,
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(6.dp)
                 )
             }
             Surface(
@@ -893,16 +891,16 @@ private fun BoxScope.MessageJumper(
                         state.scrollToItem(state.layoutInfo.totalItemsCount - 1)
                     }
                 },
-                shape = RectangleShape,
-                color = MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    4.dp
-                ).copy(alpha = 0.65f),
+                shape = CircleShape,
+                tonalElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
             ) {
                 Icon(
                     imageVector = HugeIcons.ArrowDownDouble,
                     contentDescription = stringResource(R.string.chat_page_scroll_to_bottom),
                     modifier = Modifier
-                        .padding(4.dp)
+                        .padding(6.dp)
                 )
             }
         }

@@ -497,7 +497,7 @@ private fun OutputMenu(
                 modifier = Modifier.size(16.dp),
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, tonalElevation = 0.dp, shadowElevation = 0.dp, shape = androidx.compose.ui.graphics.RectangleShape) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, tonalElevation = 0.dp, shadowElevation = 0.dp) {
             if (output.isVideo) {
                 MenuItem(stringResource(R.string.media_creation_page_continue_video_long), HugeIcons.Video01) {
                     vm.continueVideo(output)

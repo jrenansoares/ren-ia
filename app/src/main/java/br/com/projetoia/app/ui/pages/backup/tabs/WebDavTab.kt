@@ -141,7 +141,7 @@ fun WebDavTab(
                         } else {
                             HugeIcons.View
                         }
-                        IconButton(onClick = { passwordVisible = !passwordVisible }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(imageVector = image, contentDescription = null)
                         }
                     },

@@ -166,11 +166,11 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { if (archive.busy) vm.cancelArchive() else vm.dismissArchiveResult() }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) { Text(stringResource(if (archive.busy) R.string.cancel else R.string.common_confirm)) } },
+            confirmButton = { TextButton(onClick = { if (archive.busy) vm.cancelArchive() else vm.dismissArchiveResult() }, elevation = null) { Text(stringResource(if (archive.busy) R.string.cancel else R.string.common_confirm)) } },
         )
     }
     if (showTypeSheet) {
-        ModalBottomSheet(onDismissRequest = { showTypeSheet = false }, tonalElevation = 0.dp, shape = androidx.compose.ui.graphics.RectangleShape) {
+        ModalBottomSheet(onDismissRequest = { showTypeSheet = false }, tonalElevation = 0.dp) {
             CardGroup(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
@@ -332,14 +332,14 @@ private fun EditWorkspaceDialog(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(trimmedName) },
-                enabled = name.isNotBlank() && !isDuplicate, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                enabled = name.isNotBlank() && !isDuplicate,
                 elevation = null,
             ) {
                 Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            TextButton(onClick = onDismiss, elevation = null) {
                 Text(stringResource(R.string.common_cancel))
             }
         },

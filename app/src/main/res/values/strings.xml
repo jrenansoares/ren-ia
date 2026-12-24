@@ -221,12 +221,12 @@
   <string name="cancel_edit">Cancel Edit</string>
   <string name="chain_of_thought_collapse">Collapse</string>
   <string name="chain_of_thought_show_more_steps">Show %d more steps</string>
-  <string name="chat_input_placeholder">Message…</string>
+  <string name="chat_input_placeholder">Ask Ren</string>
   <string name="chat_input_unsupported_file_type">Unsupported file type: %s</string>
   <string name="chat_input_file_read_failed">Failed to read file: %s</string>
   <string name="chat_message_add_favorite">Add Favorite</string>
   <string name="chat_message_remove_favorite">Remove Favorite</string>
-  <string name="chat_message_tool_approve">Approve</string>
+  <string name="chat_message_tool_approve">Allow once</string>
   <string name="chat_message_tool_ask_questions">Ask %d questions</string>
   <string name="chat_message_tool_call_generic">Called tool %1$s</string>
   <string name="chat_message_tool_call_label">Called tool %1$s</string>
@@ -1770,7 +1770,7 @@
   <string name="setting_model_page_memory_model">Memory Consolidation Model</string>
   <string name="setting_model_page_memory_model_desc">Model used to organize conversations into long-term memory in the background; uses the fast model when not set</string>
   <string name="setting_model_page_memory_model_follow_fast">Same as fast model</string>
-  <string name="projeto_brand">PROJETO IA</string>
+  <string name="projeto_brand">Ren</string>
   <string name="projeto_heading">What will we\ncreate today?</string>
   <string name="projeto_intro">Chat, organize files, and work on your projects.</string>
   <string name="projeto_new_chat">New conversation</string>
@@ -1817,7 +1817,7 @@
   <string name="projeto_connection_test_save">Connect and load models</string>
   <string name="projeto_router_select_all">Select all options</string>
   <string name="projeto_router_clear">Clear selection</string>
-  <string name="projeto_router_active">Automatic selection</string>
+  <string name="projeto_router_active">Free router</string>
   <string name="projeto_chat_welcome">What would you like to create?</string>
   <string name="projeto_chat_welcome_desc">Ask a question, attach a file or start a project.</string>
   <string name="projeto_chat_suggestion_code">Help me understand some code</string>

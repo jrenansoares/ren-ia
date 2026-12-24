@@ -131,13 +131,13 @@ fun SettingFilesPage(
                             pendingDelete = null
                         }
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.setting_files_page_delete_action))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { pendingDelete = null }, elevation = null) {
                     Text(stringResource(R.string.setting_files_page_cancel_action))
                 }
             }
@@ -153,7 +153,6 @@ fun SettingFilesPage(
             onDismissRequest = { showCleanSheet = false },
             sheetState = sheetState,
             tonalElevation = 0.dp,
-            shape = androidx.compose.ui.graphics.RectangleShape,
         ) {
             CleanFilesSheet(
                 selectedRange = selectedCleanRange,
@@ -182,7 +181,7 @@ fun SettingFilesPage(
                 actions = {
                     IconButton(
                         onClick = { showCleanSheet = true },
-                        enabled = files.isNotEmpty(), shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        enabled = files.isNotEmpty(),
                     ) {
                         Icon(
                             imageVector = HugeIcons.Clean,
@@ -311,7 +310,7 @@ private fun CleanFilesSheet(
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
-            ), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+            ),
             elevation = null,
         ) {
             Icon(
@@ -347,7 +346,7 @@ private fun FolderRow(
                 modifier = Modifier.semantics { role = Role.Tab },
                 colors = ToggleButtonDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ), shapes = androidx.compose.material3.ToggleButtonShapes(androidx.compose.ui.graphics.RectangleShape, androidx.compose.ui.graphics.RectangleShape, androidx.compose.ui.graphics.RectangleShape),
+                ),
                 elevation = null,
             ) {
                 Text(
@@ -427,7 +426,7 @@ private fun FileItem(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp)
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     Icon(
                         imageVector = HugeIcons.Delete01,
                         contentDescription = stringResource(R.string.setting_files_page_delete_content_description),

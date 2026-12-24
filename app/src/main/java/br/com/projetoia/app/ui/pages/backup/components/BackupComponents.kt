@@ -197,17 +197,16 @@ internal fun RemoteBackupLayout(
                 expanded = expanded,
                 colors = CustomColors.floatingToolbarColors,
                 leadingContent = {
-                    IconButton(onClick = onTestConnection, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    IconButton(onClick = onTestConnection) {
                         Icon(HugeIcons.Connect, stringResource(R.string.backup_page_test_connection))
                     }
                 },
                 expandedShadowElevation = 0.dp,
                 collapsedShadowElevation = 0.dp,
-                shape = androidx.compose.ui.graphics.RectangleShape,
             ) {
                 Button(
                     onClick = onBackup,
-                    enabled = !isBackingUp, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    enabled = !isBackingUp,
                     elevation = null,
                 ) {
                     if (isBackingUp) {
@@ -262,7 +261,6 @@ internal fun <T> BackupFilesSheet(
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         ),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -381,14 +379,14 @@ private fun BackupFileItem(
                 TextButton(
                     onClick = onDelete,
                     enabled = enabled,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     elevation = null,
                 ) {
                     Text(stringResource(R.string.backup_page_delete))
                 }
                 FilledTonalButton(
                     onClick = onRestore,
-                    enabled = enabled, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    enabled = enabled,
                     elevation = null,
                 ) {
                     if (isRestoring) {

@@ -138,7 +138,6 @@ private fun AssistantPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -240,7 +239,7 @@ private fun AssistantItem(
                 onClick = {
                     onEdit()
                 }
-            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+            ) {
                 Icon(
                     imageVector = HugeIcons.Edit03,
                     contentDescription = null

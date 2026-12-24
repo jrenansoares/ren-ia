@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +92,7 @@ internal fun AsrButton(
             .height(36.dp)
             .widthIn(min = 36.dp)
             ,
-        shape = RectangleShape,
+        shape = CircleShape,
         tonalElevation = 0.dp,
         color = containerColor,
     ) {
@@ -126,7 +126,7 @@ internal fun AsrButton(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                                                .clip(RectangleShape)
+                                .clip(CircleShape)
                                 .background(contentColor)
                         )
                     }
@@ -194,7 +194,7 @@ private fun AudioLevelDots(
                 modifier = Modifier
                     .width(barWidth)
                     .height(barHeight)
-                    .clip(RectangleShape)
+                    .clip(CircleShape)
                     .background(color)
             )
         }

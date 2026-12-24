@@ -84,7 +84,7 @@ fun BackgroundPicker(
             FilledTonalButton(
                 onClick = {
                     showPickOption = true
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                 elevation = null,
             ) {
                 Icon(
@@ -106,7 +106,7 @@ fun BackgroundPicker(
                     onClick = {
                         onUpdate(null)
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.assistant_page_remove))
                 }
@@ -132,7 +132,7 @@ fun BackgroundPicker(
                             imagePickerLauncher.launch("image/*")
                         },
                         modifier = Modifier.fillMaxWidth()
-                    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    ,
                         elevation = null,) {
                         Text(stringResource(R.string.assistant_page_select_from_gallery))
                     }
@@ -143,7 +143,7 @@ fun BackgroundPicker(
                             showUrlInput = true
                         },
                         modifier = Modifier.fillMaxWidth()
-                    , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    ,
                         elevation = null,) {
                         Text(stringResource(R.string.assistant_page_enter_image_url))
                     }
@@ -154,7 +154,7 @@ fun BackgroundPicker(
                                 onUpdate(null)
                             },
                             modifier = Modifier.fillMaxWidth()
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Text(stringResource(R.string.assistant_page_remove_background))
                         }
@@ -166,7 +166,7 @@ fun BackgroundPicker(
                     onClick = {
                         showPickOption = false
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.assistant_page_cancel))
                 }
@@ -200,7 +200,7 @@ fun BackgroundPicker(
                             showUrlInput = false
                         }
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.assistant_page_confirm))
                 }
@@ -210,7 +210,7 @@ fun BackgroundPicker(
                     onClick = {
                         showUrlInput = false
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.assistant_page_cancel))
                 }

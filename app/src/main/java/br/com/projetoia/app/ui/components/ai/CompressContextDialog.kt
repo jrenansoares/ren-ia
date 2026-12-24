@@ -109,7 +109,7 @@ fun CompressContextDialog(
                             )
                             FilledTonalIconButton(
                                 onClick = { keepRecentMessages-- },
-                                enabled = keepRecentMessages > 0, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                enabled = keepRecentMessages > 0,
                             ) {
                                 Icon(HugeIcons.Remove01, contentDescription = "Decrease")
                             }
@@ -119,7 +119,7 @@ fun CompressContextDialog(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.widthIn(min = 40.dp),
                             )
-                            FilledTonalIconButton(onClick = { keepRecentMessages++ }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                            FilledTonalIconButton(onClick = { keepRecentMessages++ }) {
                                 Icon(HugeIcons.Add01, contentDescription = "Increase")
                             }
                         }
@@ -137,14 +137,14 @@ fun CompressContextDialog(
                 TextButton(onClick = {
                     currentJob?.cancel()
                     currentJob = null
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                     elevation = null,) {
                     Text(stringResource(R.string.cancel))
                 }
             } else {
                 TextButton(onClick = {
                     currentJob = onConfirm(additionalPrompt, keepRecentMessages)
-                }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                },
                     elevation = null,) {
                     Text(stringResource(R.string.confirm))
                 }
@@ -152,7 +152,7 @@ fun CompressContextDialog(
         },
         dismissButton = {
             if (!isLoading) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = onDismiss, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
             }

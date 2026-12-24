@@ -108,10 +108,10 @@ fun ChatMessageContextCheckpoint(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(onClick = onEdit, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                        TextButton(onClick = onEdit, elevation = null) {
                             Text(stringResource(R.string.edit))
                         }
-                        TextButton(onClick = onDelete, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                        TextButton(onClick = onDelete, elevation = null) {
                             Text(
                                 text = stringResource(R.string.delete),
                                 color = MaterialTheme.colorScheme.error,

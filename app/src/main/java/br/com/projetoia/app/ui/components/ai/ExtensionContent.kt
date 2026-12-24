@@ -223,7 +223,7 @@ private fun ManageButton(onClick: () -> Unit) {
             .padding(top = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        FilledTonalButton(onClick = onClick, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+        FilledTonalButton(onClick = onClick, elevation = null) {
             Icon(
                 imageVector = HugeIcons.Settings03,
                 contentDescription = null,
@@ -286,7 +286,7 @@ fun ExtensionEmptyState(
             }
         }
         if (buttonText != null && onAction != null) {
-            FilledTonalButton(onClick = onAction, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+            FilledTonalButton(onClick = onAction, elevation = null) {
                 Icon(
                     imageVector = HugeIcons.Link01,
                     contentDescription = null,

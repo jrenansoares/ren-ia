@@ -82,7 +82,7 @@ internal fun PagerTabs(
                     .semantics { role = Role.Tab },
                 colors = ToggleButtonDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ), shapes = androidx.compose.material3.ToggleButtonShapes(androidx.compose.ui.graphics.RectangleShape, androidx.compose.ui.graphics.RectangleShape, androidx.compose.ui.graphics.RectangleShape),
+                ),
                 elevation = null,
             ) {
                 AnimatedVisibility(

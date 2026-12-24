@@ -5,27 +5,41 @@ import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility as MaterialAnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState as materialAnimateColorAsState
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animateDpAsState as materialAnimateDpAsState
+import androidx.compose.animation.core.animateFloatAsState as materialAnimateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 
 @Composable
 fun ImmediateVisibility(
     visible: Boolean,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") enter: EnterTransition = EnterTransition.None,
-    @Suppress("UNUSED_PARAMETER") exit: ExitTransition = ExitTransition.None,
-    @Suppress("UNUSED_PARAMETER") label: String = "AnimatedVisibility",
+    enter: EnterTransition = fadeIn() + expandVertically(),
+    exit: ExitTransition = fadeOut() + shrinkVertically(),
+    label: String = "AnimatedVisibility",
     content: @Composable AnimatedVisibilityScope.() -> Unit,
 ) {
     MaterialAnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = EnterTransition.None,
-        exit = ExitTransition.None,
+        enter = enter,
+        exit = exit,
+        label = label,
         content = content,
     )
 }
@@ -34,8 +48,8 @@ fun ImmediateVisibility(
 fun <S> ImmediateContent(
     targetState: S,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") transitionSpec: AnimatedContentTransitionScope<S>.() -> androidx.compose.animation.ContentTransform = {
-        EnterTransition.None togetherWith ExitTransition.None using null
+    transitionSpec: AnimatedContentTransitionScope<S>.() -> ContentTransform = {
+        fadeIn() togetherWith fadeOut()
     },
     contentAlignment: Alignment = Alignment.TopStart,
     contentKey: (S) -> Any? = { it },
@@ -45,7 +59,7 @@ fun <S> ImmediateContent(
     MaterialAnimatedContent(
         targetState = targetState,
         modifier = modifier,
-        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None using null },
+        transitionSpec = transitionSpec,
         contentAlignment = contentAlignment,
         contentKey = contentKey,
         label = label,
@@ -55,28 +69,42 @@ fun <S> ImmediateContent(
 
 @Composable
 fun ImmediateColorAsState(
-    targetValue: androidx.compose.ui.graphics.Color,
-    @Suppress("UNUSED_PARAMETER") animationSpec: androidx.compose.animation.core.AnimationSpec<androidx.compose.ui.graphics.Color> = androidx.compose.animation.core.snap(),
-    @Suppress("UNUSED_PARAMETER") label: String = "",
-    @Suppress("UNUSED_PARAMETER") finishedListener: ((androidx.compose.ui.graphics.Color) -> Unit)? = null,
-): androidx.compose.runtime.State<androidx.compose.ui.graphics.Color> =
-    androidx.compose.runtime.rememberUpdatedState(targetValue)
+    targetValue: Color,
+    animationSpec: AnimationSpec<Color> = spring(dampingRatio = 0.78f, stiffness = 380f),
+    label: String = "",
+    finishedListener: ((Color) -> Unit)? = null,
+): State<Color> = materialAnimateColorAsState(
+    targetValue = targetValue,
+    animationSpec = animationSpec,
+    label = label,
+    finishedListener = finishedListener,
+)
 
 @Composable
 fun ImmediateDpAsState(
-    targetValue: androidx.compose.ui.unit.Dp,
-    @Suppress("UNUSED_PARAMETER") animationSpec: androidx.compose.animation.core.AnimationSpec<androidx.compose.ui.unit.Dp> = androidx.compose.animation.core.snap(),
-    @Suppress("UNUSED_PARAMETER") visibilityThreshold: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0.1f),
-    @Suppress("UNUSED_PARAMETER") label: String = "",
-    @Suppress("UNUSED_PARAMETER") finishedListener: ((androidx.compose.ui.unit.Dp) -> Unit)? = null,
-): androidx.compose.runtime.State<androidx.compose.ui.unit.Dp> =
-    androidx.compose.runtime.rememberUpdatedState(targetValue)
+    targetValue: Dp,
+    animationSpec: AnimationSpec<Dp> = spring(dampingRatio = 0.78f, stiffness = 380f),
+    visibilityThreshold: Dp = Dp(0.1f),
+    label: String = "",
+    finishedListener: ((Dp) -> Unit)? = null,
+): State<Dp> = materialAnimateDpAsState(
+    targetValue = targetValue,
+    animationSpec = animationSpec,
+    label = label,
+    finishedListener = finishedListener,
+)
 
 @Composable
 fun ImmediateFloatAsState(
     targetValue: Float,
-    @Suppress("UNUSED_PARAMETER") animationSpec: androidx.compose.animation.core.AnimationSpec<Float> = androidx.compose.animation.core.snap(),
-    @Suppress("UNUSED_PARAMETER") visibilityThreshold: Float = 0.01f,
-    @Suppress("UNUSED_PARAMETER") label: String = "",
-    @Suppress("UNUSED_PARAMETER") finishedListener: ((Float) -> Unit)? = null,
-): androidx.compose.runtime.State<Float> = androidx.compose.runtime.rememberUpdatedState(targetValue)
+    animationSpec: AnimationSpec<Float> = spring(dampingRatio = 0.78f, stiffness = 380f),
+    visibilityThreshold: Float = 0.01f,
+    label: String = "",
+    finishedListener: ((Float) -> Unit)? = null,
+): State<Float> = materialAnimateFloatAsState(
+    targetValue = targetValue,
+    animationSpec = animationSpec,
+    visibilityThreshold = visibilityThreshold,
+    label = label,
+    finishedListener = finishedListener,
+)

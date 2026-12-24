@@ -1,6 +1,9 @@
 package br.com.projetoia.app.ui.pages.chat
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -558,37 +561,49 @@ private fun ChatHomeDock(navController: Navigator) {
             navController.navigate(Screen.SettingFiles)
         },
     )
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RectangleShape,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 2.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items.forEachIndexed { index, (icon, labelId, onClick) ->
-                val selected = index == 0
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RectangleShape)
-                        .clickable(onClick = onClick)
-                        .then(if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+        items.forEachIndexed { index, (icon, labelId, onClick) ->
+            val selected = index == 0
+            Surface(
+                onClick = onClick,
+                modifier = Modifier.weight(1f),
+                shape = CircleShape,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                border = if (selected) null else BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
                     )
                     Text(
                         text = stringResource(labelId),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -626,7 +641,7 @@ private fun ChatFilesPickerSheet(
         sheetState = filesSheetState,
         onDismissRequest = { dismissAll() },
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         FilesPicker(
             conversation = conversation,
@@ -689,73 +704,134 @@ private fun TopBar(
     val titleState = useEditState<String> {
         onUpdateTitle(it)
     }
+    val pillContainer = if (br.com.projetoia.app.ui.theme.LocalDarkMode.current) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val pillBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-    TopAppBar(
+    androidx.compose.material3.CenterAlignedTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         navigationIcon = {
             if (!bigScreen) {
-                IconButton(
-                    onClick = {
-                        scope.launch { drawerState.open() }
-                    }
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
-                    Icon(HugeIcons.Menu03, "Messages")
-                }
-            }
-        },
-        title = {
-            val editTitleWarning = stringResource(R.string.chat_page_edit_title_warning)
-            Surface(
-                onClick = {
-                    if (conversation.messageNodes.isNotEmpty()) {
-                        titleState.open(conversation.title)
-                    } else {
-                        toaster.show(editTitleWarning, type = ToastType.Warning)
-                    }
-                },
-                color = Color.Transparent,
-            ) {
-                Column {
-                    val provider = chatModel?.findProvider(providers = settings.providers, checkOverwrite = false)
-                    Text(
-                        text = conversation.title.ifBlank { stringResource(R.string.chat_page_new_chat) },
-                        maxLines = 1,
-                        style = MaterialTheme.typography.bodyMedium,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (chatModel != null && provider != null) {
-                        Text(
-                            text = if (settings.freeRouter.enabled || conversation.config?.programmingMode == true) {
-                                "${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${stringResource(R.string.projeto_router_active)}"
-                            } else {
-                                "${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${chatModel.displayName} (${provider.name})"
-                            },
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            color = LocalContentColor.current.copy(0.65f),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
-                            )
+                Surface(
+                    onClick = { scope.launch { drawerState.open() } },
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .size(42.dp),
+                    shape = CircleShape,
+                    color = pillContainer,
+                    border = pillBorder,
+                    shadowElevation = 3.dp,
+                ) {
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = HugeIcons.Menu03,
+                            contentDescription = "Messages",
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
         },
-        actions = {
-            IconButton(
-                onClick = {
-                    onClickMenu()
-                }
-            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
-                Icon(if (previewMode) HugeIcons.Cancel01 else HugeIcons.LeftToRightListBullet, "Chat Options")
+        title = {
+            val editTitleWarning = stringResource(R.string.chat_page_edit_title_warning)
+            val provider = chatModel?.findProvider(providers = settings.providers, checkOverwrite = false)
+            val isAutoFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
+            val subtitleText = when {
+                isAutoFree -> stringResource(R.string.projeto_router_active)
+                chatModel != null && provider != null -> chatModel.displayName
+                else -> null
             }
-
-            IconButton(
-                onClick = {
-                    onNewChat()
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        if (conversation.messageNodes.isNotEmpty()) {
+                            titleState.open(conversation.title)
+                        } else {
+                            toaster.show(editTitleWarning, type = ToastType.Warning)
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = conversation.title.ifBlank { stringResource(R.string.projeto_brand) },
+                    maxLines = 1,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitleText != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = pillContainer.copy(alpha = 0.92f),
+                        border = pillBorder,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (conversation.config?.programmingMode == true) {
+                                            br.com.projetoia.app.ui.theme.RenOrbColors.Lavender
+                                        } else {
+                                            br.com.projetoia.app.ui.theme.RenOrbColors.Sky
+                                        }
+                                    )
+                            )
+                            Text(
+                                text = subtitleText,
+                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
                 }
-            , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
-                Icon(HugeIcons.MessageAdd01, "New Message")
+            }
+        },
+        actions = {
+            Surface(
+                modifier = Modifier.padding(end = 12.dp),
+                shape = CircleShape,
+                color = pillContainer,
+                border = pillBorder,
+                shadowElevation = 3.dp,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                ) {
+                    IconButton(
+                        onClick = onNewChat,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = HugeIcons.MessageAdd01,
+                            contentDescription = "New Message",
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onClickMenu,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (previewMode) HugeIcons.Cancel01 else HugeIcons.LeftToRightListBullet,
+                            contentDescription = "Chat Options",
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
             }
         },
     )
@@ -779,9 +855,8 @@ private fun TopBar(
                 TextButton(
                     onClick = {
                         titleState.confirm()
-                    }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                    elevation = null,) {
+                    },
+                ) {
                     Text(stringResource(R.string.chat_page_save))
                 }
             },
@@ -789,9 +864,8 @@ private fun TopBar(
                 TextButton(
                     onClick = {
                         titleState.dismiss()
-                    }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
-                    elevation = null,) {
+                    },
+                ) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }

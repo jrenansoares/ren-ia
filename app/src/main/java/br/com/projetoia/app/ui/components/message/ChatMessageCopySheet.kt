@@ -48,7 +48,6 @@ fun ChatMessageCopySheet(
         sheetGesturesEnabled = false,
         dragHandle = null,
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -66,7 +65,7 @@ fun ChatMessageCopySheet(
                     onClick = {
                         onDismissRequest()
                     }
-                , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                ) {
                     Icon(HugeIcons.Cancel01, null)
                 }
 
@@ -80,7 +79,7 @@ fun ChatMessageCopySheet(
                         context.copyMessageToClipboard(message)
                         onDismissRequest()
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Icon(
                         imageVector = HugeIcons.Copy01,

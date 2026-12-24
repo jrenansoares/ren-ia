@@ -125,7 +125,7 @@ internal fun PermissionRationaleDialog(
                         OutlinedButton(
                             onClick = onCancel,
                             modifier = Modifier.weight(1f)
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Text(stringResource(R.string.cancel))
                         }
@@ -133,7 +133,7 @@ internal fun PermissionRationaleDialog(
                         Button(
                             onClick = onProceed, // 这里会跳转到设置
                             modifier = Modifier.weight(1f)
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Text(stringResource(R.string.permission_go_to_settings))
                         }
@@ -147,7 +147,7 @@ internal fun PermissionRationaleDialog(
                         OutlinedButton(
                             onClick = onCancel,
                             modifier = Modifier.weight(1f)
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Text(stringResource(R.string.cancel))
                         }
@@ -155,7 +155,7 @@ internal fun PermissionRationaleDialog(
                         Button(
                             onClick = onProceed,
                             modifier = Modifier.weight(1f)
-                        , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        ,
                             elevation = null,) {
                             Text(stringResource(R.string.confirm))
                         }

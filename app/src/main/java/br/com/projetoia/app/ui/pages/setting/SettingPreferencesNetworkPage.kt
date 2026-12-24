@@ -217,7 +217,7 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         },
                         trailingIcon = {
                             IconButton(
-                                onClick = { proxyPasswordVisible = !proxyPasswordVisible }, shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                onClick = { proxyPasswordVisible = !proxyPasswordVisible },
                             ) {
                                 Icon(
                                     imageVector = if (proxyPasswordVisible) {
@@ -237,7 +237,7 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         modifier = Modifier.align(Alignment.End),
                         enabled = proxyUrlDraft.isNotEmpty() ||
                             proxyUsernameDraft.isNotEmpty() ||
-                            proxyPasswordDraft.isNotEmpty(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            proxyPasswordDraft.isNotEmpty(),
                         elevation = null,
                     ) {
                         Text(stringResource(R.string.setting_model_page_reset_to_default))
@@ -250,7 +250,7 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         saveProxy()
                         proxyDialogVisible = false
                     },
-                    enabled = !proxyUrlInvalid, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                    enabled = !proxyUrlInvalid,
                     elevation = null,
                 ) {
                     Text(stringResource(R.string.common_confirm))
@@ -325,7 +325,7 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         TextButton(
                             onClick = { updateUserAgent("") },
                             modifier = Modifier.align(Alignment.End),
-                            enabled = userAgent.isNotEmpty(), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                            enabled = userAgent.isNotEmpty(),
                             elevation = null,
                         ) {
                             Text(stringResource(R.string.setting_model_page_reset_to_default))
@@ -372,7 +372,7 @@ fun SettingPreferencesNetworkPage(vm: SettingVM = koinViewModel()) {
                         trailingContent = {
                             FilledTonalButton(
                                 onClick = ::testProxy,
-                                enabled = proxyUrl.toProxyOrNull() != null && !proxyTesting, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                                enabled = proxyUrl.toProxyOrNull() != null && !proxyTesting,
                                 elevation = null,
                             ) {
                                 if (proxyTesting) {

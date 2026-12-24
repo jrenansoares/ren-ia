@@ -107,7 +107,7 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                         onClick = {
                             showImportDialog = true
                         }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.FileImport, null)
                     }
                     IconButton(
@@ -119,7 +119,7 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                             }
                             navController.navigate(Screen.SettingMcpDetail(serverId = config.id.toString()))
                         }
-                    , shapes = androidx.compose.material3.IconButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape)) {
+                    ) {
                         Icon(HugeIcons.Add01, null)
                     }
                 },
@@ -238,13 +238,13 @@ private fun McpServerItem(
                         context.writeClipboardText(fullText)
                         errorDetail = null
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.copy))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { errorDetail = null }, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = { errorDetail = null }, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -339,7 +339,7 @@ private fun McpServerItem(
                     )
                     Button(
                         onClick = { mcpManager.startAuthorization(item, context) },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         elevation = null,
                     ) {
                         Text("OAuth 授权")
@@ -352,7 +352,7 @@ private fun McpServerItem(
                     )
                     TextButton(
                         onClick = { mcpManager.cancelAuthorization(item) },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                         elevation = null,
                     ) {
                         Text("取消授权")
@@ -420,7 +420,6 @@ private fun McpImportModal(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
         tonalElevation = 0.dp,
-        shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(
             modifier = Modifier
@@ -453,7 +452,7 @@ private fun McpImportModal(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
-                TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape), elevation = null) {
+                TextButton(onClick = onDismiss, elevation = null) {
                     Text(stringResource(R.string.cancel))
                 }
                 Button(
@@ -469,7 +468,7 @@ private fun McpImportModal(
                             errorMessage = parseErrorMsg.format(e.message ?: "")
                         }
                     }
-                , shapes = androidx.compose.material3.ButtonDefaults.shapes(shape = androidx.compose.ui.graphics.RectangleShape, pressedShape = androidx.compose.ui.graphics.RectangleShape),
+                ,
                     elevation = null,) {
                     Text(stringResource(R.string.setting_mcp_page_import_confirm))
                 }
