@@ -657,4 +657,17 @@
   <string name="setting_page_search_test_query_hint">Digite um termo para testar…</string>
   <string name="setting_page_search_test_run">Executar teste</string>
   <string name="setting_page_search_title">Busca na web</string>
+  <string name="assistant_page_local_tools_ren_manager_title">Gerente Ren e Cofre de Chaves</string>
+  <string name="assistant_page_local_tools_ren_manager_desc">Permite abrir o cofre criptografado de APIs no chat, testar modelos, trocar IAs autorizadas, gerenciar projetos e checar atualizações.</string>
+  <string name="ren_vault_card_title">Cofre Seguro · %s</string>
+  <string name="ren_vault_card_subtitle">Digite sua chave de API diretamente no cofre criptografado do Ren.</string>
+  <string name="ren_vault_key_placeholder">Cole sua chave de API aqui…</string>
+  <string name="ren_vault_zero_exposure_note">Criptografada no Android Keystore (AES-256-GCM). A IA nunca acessa sua chave.</string>
+  <string name="ren_vault_authorize_probes">Autorizar testes automáticos nos modelos desta chave</string>
+  <string name="ren_vault_save_button">Salvar no cofre</string>
+  <string name="ren_vault_saved_summary">Salva no cofre criptografado · %1$s (%2$d modelos encontrados) · Chave oculta para a IA.</string>
+  <string name="ren_vault_cancelled_summary">Cadastro no cofre cancelado.</string>
+  <string name="chat_page_last_7_days">Últimos 7 dias</string>
+  <string name="chat_drawer_search_placeholder">Buscar conversas</string>
+  <string name="chat_drawer_tools_section">Ferramentas e Projetos</string>
 </resources>

@@ -22,7 +22,18 @@ internal fun Settings.withBuiltInDefaults(): Settings {
             )
         } else provider
     }.toMutableList()
-    val assistants = this.assistants.ifEmpty { DEFAULT_ASSISTANTS }.toMutableList()
+    val assistants = this.assistants.ifEmpty { DEFAULT_ASSISTANTS }.map { assistant ->
+        if (assistant.id in DEFAULT_ASSISTANTS_IDS &&
+            assistant.localTools == listOf(br.com.projetoia.app.data.ai.tools.local.LocalToolOption.TimeInfo)
+        ) {
+            assistant.copy(
+                localTools = listOf(
+                    br.com.projetoia.app.data.ai.tools.local.LocalToolOption.TimeInfo,
+                    br.com.projetoia.app.data.ai.tools.local.LocalToolOption.RenManager,
+                )
+            )
+        } else assistant
+    }.toMutableList()
     DEFAULT_ASSISTANTS.forEach { defaultAssistant ->
         if (assistants.none { it.id == defaultAssistant.id }) {
             assistants.add(defaultAssistant.copy())

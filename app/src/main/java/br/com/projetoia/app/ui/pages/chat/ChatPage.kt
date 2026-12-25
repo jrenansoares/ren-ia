@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
@@ -388,8 +390,12 @@ private fun ChatPageContent(
             bottomBar = {
                 val messageQueue by vm.messageQueue.collectAsStateWithLifecycle()
                 val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
-                Column {
-                    ProgrammingModePanel(
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().widthIn(max = 768.dp)) {
+                        ProgrammingModePanel(
                         conversation = conversation,
                         settings = setting,
                         executing = loadingJob != null || conversation.isAwaitingToolApproval || voiceState.isActive,
@@ -456,11 +462,17 @@ private fun ChatPageContent(
                         showFilesSheet = true
                     },
                     )
+                    }
                 }
             },
             containerColor = Color.Transparent,
         ) { innerPadding ->
-            ChatList(
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(modifier = Modifier.fillMaxSize().widthIn(max = 768.dp)) {
+                    ChatList(
                 innerPadding = innerPadding,
                 conversation = conversation,
                 state = chatListState,
@@ -526,7 +538,9 @@ private fun ChatPageContent(
                 onOpenProgramming = { programmingOpenRequest++ },
                 onOpenProjects = { navController.navigate(Screen.Workspaces) },
                 onOpenConnections = { navController.navigate(Screen.Connections) },
-            )
+                    )
+                }
+            }
         }
 
         if (showFilesSheet) {

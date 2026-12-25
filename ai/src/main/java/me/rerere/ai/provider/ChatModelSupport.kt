@@ -1,10 +1,9 @@
 package me.rerere.ai.provider
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.ai.registry.ModelRegistry
 import java.util.Locale
@@ -41,9 +40,9 @@ internal fun catalogChatSupport(model: JsonObject): Boolean? {
     if (model["active"]?.jsonPrimitive?.booleanOrNull == false) return false
     val kind = model["type"]?.jsonPrimitive?.contentOrNull?.lowercase(Locale.ROOT)
     if (kind in setOf("embedding", "rerank", "audio", "image", "moderation")) return false
-    val architecture = model["architecture"]?.jsonObject ?: return null
-    val input = architecture["input_modalities"]?.jsonArray ?: return null
-    val output = architecture["output_modalities"]?.jsonArray ?: return null
+    val architecture = model["architecture"] as? JsonObject
+    val input = (architecture?.get("input_modalities") ?: model["input_modalities"]) as? JsonArray ?: return null
+    val output = (architecture?.get("output_modalities") ?: model["output_modalities"]) as? JsonArray ?: return null
     return input.any { it.jsonPrimitive.contentOrNull == "text" } &&
         output.any { it.jsonPrimitive.contentOrNull == "text" }
 }

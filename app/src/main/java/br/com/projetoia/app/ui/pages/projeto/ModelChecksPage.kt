@@ -76,7 +76,8 @@ fun ModelChecksPage() {
     }
     val pendingFreeModels = settings.providers.sumOf { provider ->
         provider.models.count {
-            isConfirmedFreeProbe(provider, it) &&
+            canProbeModel(provider, it) &&
+                (isConfirmedFreeProbe(provider, it) || settings.hasCostAcknowledged(provider, it)) &&
                 settings.modelCheck(provider, it)?.let { check -> check.toolsVerified || check.toolStatus != null } != true
         }
     }
@@ -116,7 +117,7 @@ fun ModelChecksPage() {
             }
             item {
                 Button(
-                    onClick = { manager.start(confirmedFreeOnly = true) },
+                    onClick = { manager.start(confirmedFreeOnly = true, includeAuthorized = true) },
                     enabled = !progress.running && pendingFreeModels > 0,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

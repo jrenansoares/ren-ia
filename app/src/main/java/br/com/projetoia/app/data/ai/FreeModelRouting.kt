@@ -86,6 +86,7 @@ internal fun providerFallbackPriority(provider: ProviderSetting): Int {
         "integrate.api.nvidia.com" -> 2
         "api.groq.com" -> 3
         "openrouter.ai" -> 4
+        "text.pollinations.ai" -> 6
         else -> 5
     }
 }

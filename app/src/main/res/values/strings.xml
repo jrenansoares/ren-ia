@@ -2082,4 +2082,17 @@
   <string name="update_error_sha256_mismatch">Integrity check failed: downloaded APK SHA-256 does not match the release.</string>
   <string name="update_error_invalid_apk">Downloaded file is not a valid Android APK.</string>
   <string name="update_error_signature_mismatch">Signature mismatch: the downloaded APK is not signed with the same key as this installed Ren build.</string>
+  <string name="assistant_page_local_tools_ren_manager_title">Ren Manager &amp; Key Vault</string>
+  <string name="assistant_page_local_tools_ren_manager_desc">Let Ren open the encrypted API key vault, inspect/test models, switch authorized AIs, manage projects, and check updates.</string>
+  <string name="ren_vault_card_title">Encrypted Vault · %s</string>
+  <string name="ren_vault_card_subtitle">Enter your API key directly into Ren\'s encrypted storage.</string>
+  <string name="ren_vault_key_placeholder">Paste your API key here…</string>
+  <string name="ren_vault_zero_exposure_note">Encrypted with Android Keystore (AES-256-GCM). The AI never sees your key.</string>
+  <string name="ren_vault_authorize_probes">Authorize automatic connection tests for this provider\'s models</string>
+  <string name="ren_vault_save_button">Save to vault</string>
+  <string name="ren_vault_saved_summary">Saved to encrypted vault · %1$s (%2$d models discovered) · Key hidden from AI.</string>
+  <string name="ren_vault_cancelled_summary">Vault entry cancelled.</string>
+  <string name="chat_page_last_7_days">Last 7 days</string>
+  <string name="chat_drawer_search_placeholder">Search conversations</string>
+  <string name="chat_drawer_tools_section">Tools &amp; Workspace</string>
 </resources>

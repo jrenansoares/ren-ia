@@ -86,24 +86,40 @@ internal fun Settings.hasCostAcknowledged(provider: ProviderSetting, model: Mode
         it.providerId == provider.id && it.modelId == model.id && it.fingerprint == modelCheckFingerprint(provider, model)
     }
 
+internal fun isPollinationsAnonymousProvider(provider: ProviderSetting): Boolean {
+    val api = provider as? ProviderSetting.OpenAI ?: return false
+    val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false
+    return url.scheme == "https" && url.host == "text.pollinations.ai" &&
+        url.port in listOf(-1, 443) && url.userInfo == null && url.rawQuery == null && url.rawFragment == null &&
+        url.path.trimEnd('/') == "/openai/v1" && !api.useResponseApi && api.chatCompletionsPath == "/chat/completions" &&
+        api.customHeaders.isEmpty()
+}
+
+private fun isOpenRouterConfirmedFree(provider: ProviderSetting, model: Model): Boolean {
+    val api = provider as? ProviderSetting.OpenAI ?: return false
+    val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false
+    return url.scheme == "https" && url.host == "openrouter.ai" &&
+        url.port in listOf(-1, 443) && url.userInfo == null && url.rawQuery == null && url.rawFragment == null &&
+        url.path.trimEnd('/') == "/api/v1" && !api.useResponseApi && api.chatCompletionsPath == "/chat/completions" &&
+        api.customHeaders.isEmpty() && model.customHeaders.isEmpty() &&
+        (model.modelId == "openrouter/free" || Regex("[A-Za-z0-9._/-]+:free").matches(model.modelId))
+}
+
 /** Unknown catalog entries may be explicitly checked. Known non-chat or overridden models stay out. */
 internal fun canProbeModel(provider: ProviderSetting, model: Model): Boolean =
     provider.enabled && model.chatSupported != false && model.copy(chatSupported = true).supportsConversation() &&
         model.providerOverwrite == null && model.customBodies.isEmpty() && model.tools.isEmpty() &&
         when (provider) {
-            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank()
+            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(provider)
             is ProviderSetting.Account -> provider.credential != null
         }
 
 /** The default batch never contacts a provider whose price is unknown. */
 internal fun isConfirmedFreeProbe(provider: ProviderSetting, model: Model): Boolean {
-    val api = provider as? ProviderSetting.OpenAI ?: return false
-    val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false
-    return canProbeModel(provider, model) && url.scheme == "https" && url.host == "openrouter.ai" &&
-        url.port in listOf(-1, 443) && url.userInfo == null && url.rawQuery == null && url.rawFragment == null &&
-        url.path.trimEnd('/') == "/api/v1" && !api.useResponseApi && api.chatCompletionsPath == "/chat/completions" &&
-        api.customHeaders.isEmpty() && model.customHeaders.isEmpty() &&
-        (model.modelId == "openrouter/free" || Regex("[A-Za-z0-9._/-]+:free").matches(model.modelId))
+    if (!canProbeModel(provider, model)) return false
+    if (isOpenRouterConfirmedFree(provider, model)) return true
+    return isPollinationsAnonymousProvider(provider) && model.customHeaders.isEmpty() &&
+        model.modelId in setOf("openai-fast", "openai")
 }
 
 internal fun modelCheckFailure(error: Throwable): ModelCheckStatus = when (routingFailureCode(error)) {
@@ -164,12 +180,10 @@ internal class ModelProbe(
                     listOf(UIMessage.user(prompt)),
                     TextGenerationParams(
                         model = model,
-                        maxTokens = 512,
+                        maxTokens = 1024,
                         tools = emptyList(),
                         customHeaders = model.customHeaders,
-                        customBody = if (isConfirmedFreeProbe(provider, model)) listOf(
-                            CustomBody("provider", buildJsonObject { put("require_parameters", true) }),
-                        ) else emptyList(),
+                        customBody = emptyList(),
                     ),
                 )
             } ?: return result(ModelCheckStatus.TIMEOUT)
@@ -189,10 +203,10 @@ internal class ModelProbe(
                         listOf(UIMessage.user("Call connection_probe exactly once with token '$token' and sum equal to $a + $b. Do not write text.")),
                         TextGenerationParams(
                             model = model.copy(abilities = (model.abilities + ModelAbility.TOOL).distinct()),
-                            maxTokens = 512,
+                            maxTokens = 1024,
                             tools = listOf(probeTool),
                             customHeaders = model.customHeaders,
-                            customBody = if (isConfirmedFreeProbe(provider, model)) listOf(
+                            customBody = if (isOpenRouterConfirmedFree(provider, model)) listOf(
                                 CustomBody("provider", buildJsonObject { put("require_parameters", true) }),
                             ) else emptyList(),
                         ),

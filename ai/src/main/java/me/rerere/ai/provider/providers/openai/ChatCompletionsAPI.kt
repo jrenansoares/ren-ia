@@ -92,14 +92,14 @@ class ChatCompletionsAPI(
                 providerSetting = providerSetting
             )
 
+        val key = keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString()).trim()
         val request = Request.Builder()
             .url("${providerSetting.baseUrl}${providerSetting.chatCompletionsPath}")
             .headers(providerSetting.mergeCustomHeaders(params.customHeaders))
             .post(json.encodeToString(requestBody).toRequestBody("application/json".toMediaType()))
-            .addHeader(
-                "Authorization",
-                "Bearer ${keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())}"
-            )
+            .apply {
+                if (key.isNotBlank()) addHeader("Authorization", "Bearer $key")
+            }
             .configureReferHeaders(providerSetting.baseUrl)
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
             .build()
@@ -146,14 +146,14 @@ class ChatCompletionsAPI(
             stream = true,
         )
 
+        val key = keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString()).trim()
         val request = Request.Builder()
             .url("${providerSetting.baseUrl}${providerSetting.chatCompletionsPath}")
             .headers(providerSetting.mergeCustomHeaders(params.customHeaders))
             .post(json.encodeToString(requestBody).toRequestBody("application/json".toMediaType()))
-            .addHeader(
-                "Authorization",
-                "Bearer ${keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())}"
-            )
+            .apply {
+                if (key.isNotBlank()) addHeader("Authorization", "Bearer $key")
+            }
             .addHeader("Content-Type", "application/json")
             .configureReferHeaders(providerSetting.baseUrl)
             .configureSessionHeaders(providerSetting.baseUrl, params.sessionId)
@@ -235,11 +235,15 @@ class ChatCompletionsAPI(
 
             put("stream", stream)
             if (stream) {
-                if (host != "api.mistral.ai") { // mistral 不支持 stream_options
+                if (host != "api.mistral.ai" && host != "text.pollinations.ai") { // mistral/pollinations 不支持 stream_options
                     put("stream_options", buildJsonObject {
                         put("include_usage", true)
                     })
                 }
+            }
+
+            if (host == "text.pollinations.ai") {
+                put("private", true)
             }
 
             // open router适配

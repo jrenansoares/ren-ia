@@ -2,9 +2,11 @@ package br.com.projetoia.app.ui.pages.chat
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,9 +27,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -138,6 +145,7 @@ fun ChatDrawerContent(
     val conversations = drawerVm.conversations.collectAsLazyPagingItems()
     val folders by drawerVm.folders.collectAsStateWithLifecycle()
     val selectedFolderId by drawerVm.selectedFolderId.collectAsStateWithLifecycle()
+    val searchQuery by drawerVm.searchQuery.collectAsStateWithLifecycle()
     val memoryDreaming by drawerVm.memoryDreaming.collectAsStateWithLifecycle()
     val conversationListState = rememberLazyListState(
         initialFirstVisibleItemIndex = drawerVm.scrollIndex,
@@ -184,75 +192,129 @@ fun ChatDrawerContent(
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
 
     var showProfileSheet by remember { mutableStateOf(false) }
+    var toolsExpanded by remember { mutableStateOf(false) }
     val scrollableHeader = LocalWindowInfo.current.containerDpSize.height < 640.dp
     val drawerColor = MaterialTheme.colorScheme.surfaceContainerLow
     val userName = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) }
     val profileDescription = stringResource(R.string.projeto_drawer_profile)
 
     val drawerHeader: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Top: full-width "Nova Conversa" button (8dp corners, ChatGPT style)
+            FilledTonalButton(
+                onClick = { navigateToChatPage(navController) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .height(42.dp),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.projeto_brand),
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier.weight(1f),
+                Icon(
+                    imageVector = HugeIcons.MessageAdd01,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-                androidx.compose.material3.OutlinedIconButton(
-                    onClick = { navController.navigate(Screen.MessageSearch) },
-                    modifier = Modifier.size(40.dp),
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.projeto_drawer_new_chat),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            // Below button: compact 36dp search field with 8dp corners
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
                         imageVector = HugeIcons.Search01,
-                        contentDescription = stringResource(R.string.chat_page_search_chats),
-                        modifier = Modifier.size(19.dp),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                androidx.compose.material3.FilledTonalIconButton(
-                    onClick = { navigateToChatPage(navController) },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.MessageAdd01,
-                        contentDescription = stringResource(R.string.projeto_drawer_new_chat),
-                        modifier = Modifier.size(19.dp),
-                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.chat_drawer_search_placeholder),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = drawerVm::updateSearchQuery,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        Text(
+                            text = "×",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { drawerVm.updateSearchQuery("") }
+                                .padding(horizontal = 4.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = HugeIcons.Sorting01,
+                            contentDescription = stringResource(R.string.chat_page_search_chats),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .clickable { navController.navigate(Screen.MessageSearch) },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            DrawerActions(navController)
+
             UpdateCard(vm = vm)
             if (folders.isNotEmpty()) {
                 FolderBar(
                     folders = folders, selectedFolderId = selectedFolderId,
                     onSelect = { drawerVm.selectFolder(it) }, onCreate = { showCreateFolderDialog = true },
                     onRename = { folderToRename = it }, onDelete = { folderToDelete = it },
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 8.dp, end = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.projeto_drawer_conversations), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                ConversationSortButton(settings.displaySetting.conversationSortOrder) { order ->
-                    vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(conversationSortOrder = order)) }
-                    scope.launch { conversationListState.scrollToItem(0) }
-                }
             }
         }
     }
 
     ModalDrawerSheet(
-        modifier = Modifier.width(minOf(LocalWindowInfo.current.containerDpSize.width * 0.82f, 360.dp)),
+        modifier = Modifier.width(minOf(LocalWindowInfo.current.containerDpSize.width * 0.82f, 272.dp)),
         drawerContainerColor = drawerColor,
-        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+        drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
             if (!scrollableHeader) drawerHeader()
             ConversationList(
                 current = current, conversations = conversations, conversationJobs = conversationJobs.keys,
@@ -272,38 +334,75 @@ fun ChatDrawerContent(
                 onMoveToFolder = { conversationToMoveFolder = it; showMoveToFolderSheet = true },
             )
             HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
             )
+            // Bottom: collapsible workspace, terminal, keys & saved menu items
+            Surface(
+                onClick = { toolsExpanded = !toolsExpanded },
+                shape = RoundedCornerShape(8.dp),
+                color = androidx.compose.ui.graphics.Color.Transparent,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 36.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Codesandbox,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_drawer_tools_section),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (toolsExpanded) "▾" else "▸",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (toolsExpanded) {
+                DrawerActions(navController)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 10.dp),
+                    .padding(horizontal = 2.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
                     onClick = { showProfileSheet = true },
                     modifier = Modifier
                         .weight(1f)
                         .semantics { contentDescription = profileDescription },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = androidx.compose.ui.graphics.Color.Transparent,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         UIAvatar(
                             name = userName,
                             value = settings.displaySetting.userAvatar,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(32.dp),
                             shape = CircleShape,
                         )
                         Text(
                             text = userName,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -312,12 +411,12 @@ fun ChatDrawerContent(
                 }
                 IconButton(
                     onClick = { navController.navigate(Screen.Setting) },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = HugeIcons.Settings03,
                         contentDescription = stringResource(R.string.settings),
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }

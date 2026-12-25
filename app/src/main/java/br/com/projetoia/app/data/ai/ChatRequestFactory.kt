@@ -38,7 +38,9 @@ import br.com.projetoia.app.data.ai.transformers.onGenerationFinish
 import br.com.projetoia.app.data.ai.transformers.transformThinkTags
 import br.com.projetoia.app.data.ai.transformers.transforms
 import br.com.projetoia.app.data.ai.transformers.visualTransforms
+import br.com.projetoia.app.data.datastore.DEFAULT_STARTER_MODEL_ID
 import br.com.projetoia.app.data.datastore.Settings
+import br.com.projetoia.app.data.datastore.findModelById
 import br.com.projetoia.app.data.datastore.findProvider
 import br.com.projetoia.app.data.files.FileFolders
 import br.com.projetoia.app.data.model.Assistant
@@ -151,7 +153,19 @@ class ChatRequestFactory(
         } else {
             null
         }
-        val model = automatic ?: selectedModel
+        val selectedProvider = selectedModel?.findProvider(settings.providers)
+        val selectedUsable = selectedModel != null && selectedProvider != null && selectedProvider.enabled &&
+            when (selectedProvider) {
+                is ProviderSetting.ApiKey -> selectedProvider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(selectedProvider)
+                is ProviderSetting.Account -> selectedProvider.credential != null
+            }
+        val starterFallback = if (!programming && !selectedUsable) {
+            settings.findModelById(DEFAULT_STARTER_MODEL_ID)
+                ?.takeIf { starter -> starter.findProvider(settings.providers)?.enabled == true }
+        } else {
+            null
+        }
+        val model = automatic ?: (if (selectedUsable) selectedModel else null) ?: starterFallback ?: selectedModel
             ?: throw IllegalStateException("No chat model selected")
         val provider = model.findProvider(settings.providers) ?: error("Provider not found")
         return ChatTurnContext(

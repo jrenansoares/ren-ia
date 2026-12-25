@@ -56,17 +56,26 @@ internal fun Settings.recordCatalogFailure(provider: ProviderSetting, error: Thr
     return copy(freeRouter = freeRouter.copy(catalogs = freeRouter.catalogs.filterNot { it.providerId == current.id } + state))
 }
 
-internal fun Settings.automaticProbeCandidates(provider: ProviderSetting, force: Boolean, now: Long): List<Model> {
-    if (!freeRouter.automaticManagement) return emptyList()
+internal fun Settings.providerProbeCandidates(
+    provider: ProviderSetting,
+    force: Boolean,
+    now: Long,
+    requireAutomaticManagement: Boolean = true,
+    limit: Int = 4,
+): List<Model> {
+    if (requireAutomaticManagement && !freeRouter.automaticManagement) return emptyList()
     return provider.models.filter { model ->
-            model.id !in freeRouter.excludedModelIds && canProbeModel(provider, model) && catalogAllows(provider, model) &&
-                (isConfirmedFreeProbe(provider, model) || hasCostAcknowledged(provider, model)) &&
-                (routeHealth(provider, model)?.cooldownUntil ?: 0) <= now &&
-                (force || modelCheck(provider, model)?.let { it.status == ModelCheckStatus.OK && now - it.checkedAt < CHECK_VALIDITY_MS } != true)
-        }.sortedWith(compareByDescending<Model> { routeScore(it, "programação código análise") + routeLearningScore(routeHealth(provider, it)) }
-            .thenBy { it.modelId })
-        .take(4)
+        model.id !in freeRouter.excludedModelIds && canProbeModel(provider, model) && catalogAllows(provider, model) &&
+            (isConfirmedFreeProbe(provider, model) || hasCostAcknowledged(provider, model)) &&
+            (routeHealth(provider, model)?.cooldownUntil ?: 0) <= now &&
+            (force || modelCheck(provider, model)?.let { it.status == ModelCheckStatus.OK && now - it.checkedAt < CHECK_VALIDITY_MS } != true)
+    }.sortedWith(compareByDescending<Model> { routeScore(it, "programação código análise") + routeLearningScore(routeHealth(provider, it)) }
+        .thenBy { it.modelId })
+        .take(limit)
 }
+
+internal fun Settings.automaticProbeCandidates(provider: ProviderSetting, force: Boolean, now: Long): List<Model> =
+    providerProbeCandidates(provider, force, now, requireAutomaticManagement = true, limit = 4)
 
 internal data class AutomaticSelectionProgress(val running: Boolean = false, val completed: Int = 0, val total: Int = 0, val activeProviders: Set<Uuid> = emptySet(), val tested: Int = 0, val failedToSave: Boolean = false)
 
@@ -96,7 +105,9 @@ internal class ProviderCatalogManager(
                 val settings = store.awaitLoaded()
                 val now = System.currentTimeMillis()
                 val configured = settings.providers.filter { provider ->
-                    (providerId == null || provider.id == providerId) && provider.enabled && provider is ProviderSetting.ApiKey && provider.apiKey.isNotBlank()
+                    (providerId == null || provider.id == providerId) && provider.enabled &&
+                        provider is ProviderSetting.ApiKey &&
+                        (provider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(provider))
                 }.filter { provider ->
                     val previous = settings.catalogState(provider)
                     val interval = if (previous?.status == ModelCheckStatus.OK) CATALOG_INTERVAL_MS else 15 * 60_000L
@@ -108,7 +119,7 @@ internal class ProviderCatalogManager(
                     configured.forEach { provider -> launch {
                         semaphore.withPermit {
                             mutableProgress.update { it.copy(activeProviders = it.activeProviders + provider.id) }
-                            try { kotlinx.coroutines.withTimeoutOrNull(75_000) { refresh(provider, force) } }
+                            try { kotlinx.coroutines.withTimeoutOrNull(90_000) { refresh(provider, force, explicitProvider = providerId != null) } }
                             finally { mutableProgress.update { it.copy(completed = it.completed + 1, activeProviders = it.activeProviders - provider.id) } }
                         }
                     } }
@@ -133,7 +144,7 @@ internal class ProviderCatalogManager(
 
     @Synchronized fun cancel() { pendingForce = false; pendingProviderId = null; job?.cancel() }
 
-    private suspend fun refresh(original: ProviderSetting, force: Boolean) {
+    private suspend fun refresh(original: ProviderSetting, force: Boolean, explicitProvider: Boolean = false) {
         val listed: List<Model>
         try {
             listed = withTimeout(20_000) { providers.getProviderByType(original).listModels(original) }
@@ -149,16 +160,26 @@ internal class ProviderCatalogManager(
         store.update { it.mergeProviderCatalog(original, listed, System.currentTimeMillis()) }
         val settings = store.awaitLoaded()
         val provider = settings.providers.firstOrNull { it.id == original.id } ?: return
-        if (providerConnectionFingerprint(provider) != providerConnectionFingerprint(original) || !settings.freeRouter.automaticManagement) return
+        val canAutoProbe = settings.freeRouter.automaticManagement || explicitProvider
+        if (providerConnectionFingerprint(provider) != providerConnectionFingerprint(original) || !canAutoProbe) return
         val now = System.currentTimeMillis()
-        val candidates = settings.automaticProbeCandidates(provider, force, now)
-        // Four candidates / 75 seconds per provider, stopping after two successes.
+        val maxCandidates = if (explicitProvider) 8 else 4
+        val maxPassed = if (explicitProvider) 4 else 2
+        val candidates = settings.providerProbeCandidates(
+            provider = provider,
+            force = force,
+            now = now,
+            requireAutomaticManagement = !explicitProvider,
+            limit = maxCandidates,
+        )
         var passed = 0
-        for (model in candidates.take(4)) {
+        for (model in candidates.take(maxCandidates)) {
             val latest = store.awaitLoaded()
             val currentProvider = latest.providers.firstOrNull { it.id == provider.id } ?: return
             val currentModel = currentProvider.models.firstOrNull { it.id == model.id } ?: continue
-            if (!latest.freeRouter.automaticManagement || modelCheckFingerprint(currentProvider, currentModel) != modelCheckFingerprint(provider, model)) return
+            if ((!explicitProvider && !latest.freeRouter.automaticManagement) ||
+                modelCheckFingerprint(currentProvider, currentModel) != modelCheckFingerprint(provider, model)
+            ) return
             if (!isConfirmedFreeProbe(currentProvider, currentModel) && !latest.hasCostAcknowledged(currentProvider, currentModel)) continue
             val check = ModelProbe({ providers.getProviderByType(it) }).check(currentProvider, currentModel)
             store.update { current ->
@@ -168,24 +189,27 @@ internal class ProviderCatalogManager(
                 if (p != null && m != null && updated.modelCheck(p, m)?.checkedAt == check.checkedAt) {
                     updated = updated.recordRouteObservation(FreeRoute(p, m), RouteObservation(check.status == ModelCheckStatus.OK, check.durationMs, check.httpStatus))
                 }
-                if (p != null && m != null && m.id !in updated.freeRouter.excludedModelIds && updated.freeRouter.automaticManagement && updated.modelCheck(p, m)?.status == ModelCheckStatus.OK &&
-                    (isConfirmedFreeProbe(p, m) || updated.hasCostAcknowledged(p, m))) {
-                    updated = updated.copy(freeRouter = updated.freeRouter.copy(enabled = true,
+                if (p != null && m != null && m.id !in updated.freeRouter.excludedModelIds &&
+                    (updated.freeRouter.automaticManagement || explicitProvider) &&
+                    updated.modelCheck(p, m)?.status == ModelCheckStatus.OK &&
+                    (isConfirmedFreeProbe(p, m) || updated.hasCostAcknowledged(p, m))
+                ) {
+                    updated = updated.copy(freeRouter = updated.freeRouter.copy(enabled = updated.freeRouter.enabled || updated.freeRouter.automaticManagement,
                         approvedModelIds = (updated.freeRouter.approvedModelIds + m.id).distinct()))
                 }
                 updated
             }
             mutableProgress.update { it.copy(tested = it.tested + 1) }
             if (check.status == ModelCheckStatus.OK) passed++
-            if (passed >= 2 || check.status in setOf(ModelCheckStatus.AUTH_ERROR, ModelCheckStatus.QUOTA)) break
+            if (passed >= maxPassed || check.status in setOf(ModelCheckStatus.AUTH_ERROR, ModelCheckStatus.QUOTA)) break
         }
         // Previously checked models are reused without sending another prompt.
         store.update { current ->
             val p = current.providers.firstOrNull { it.id == provider.id } ?: return@update current
-            if (!current.freeRouter.automaticManagement) return@update current
+            if (!current.freeRouter.automaticManagement && !explicitProvider) return@update current
             val ready = p.models.filter { it.id !in current.freeRouter.excludedModelIds && current.catalogAllows(p, it) && current.hasPassedModelCheck(p, it) &&
                 (isConfirmedFreeProbe(p, it) || current.hasCostAcknowledged(p, it)) }.map { it.id }
-            current.copy(freeRouter = current.freeRouter.copy(enabled = current.freeRouter.enabled || ready.isNotEmpty(),
+            current.copy(freeRouter = current.freeRouter.copy(enabled = current.freeRouter.enabled || (current.freeRouter.automaticManagement && ready.isNotEmpty()),
                 approvedModelIds = (current.freeRouter.approvedModelIds + ready).distinct()))
         }
     }

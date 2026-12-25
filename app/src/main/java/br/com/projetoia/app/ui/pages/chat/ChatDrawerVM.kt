@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.filter
 import androidx.paging.insertSeparators
 import androidx.paging.map
 import kotlinx.coroutines.flow.Flow
@@ -60,6 +61,13 @@ class ChatDrawerVM(
     private val _selectedFolderId = MutableStateFlow<Uuid?>(null)
     val selectedFolderId: StateFlow<Uuid?> = _selectedFolderId.asStateFlow()
 
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
     // 当前助手的文件夹列表（Room Flow，增删改自动刷新）
     val folders: StateFlow<List<Folder>> = assistantIdFlow
         .flatMapLatest { folderRepo.getFoldersOfAssistant(it) }
@@ -74,18 +82,32 @@ class ChatDrawerVM(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    private data class DrawerQuery(
+        val assistantId: Uuid,
+        val folderId: Uuid?,
+        val sortOrder: ConversationSortOrder,
+        val search: String,
+    )
+
     val conversations: Flow<PagingData<ConversationListItem>> =
-        combine(assistantIdFlow, _selectedFolderId, sortOrderFlow) { assistantId, folderId, sortOrder ->
-            Triple(assistantId, folderId, sortOrder)
+        combine(assistantIdFlow, _selectedFolderId, sortOrderFlow, _searchQuery) { assistantId, folderId, sortOrder, search ->
+            DrawerQuery(assistantId, folderId, sortOrder, search.trim())
         }
-            .flatMapLatest { (assistantId, folderId, sortOrder) ->
+            .flatMapLatest { (assistantId, folderId, sortOrder, search) ->
                 val paging = if (folderId == null) {
                     conversationRepo.getUnfiledConversationsOfAssistantPaging(assistantId, sortOrder)
                 } else {
                     conversationRepo.getConversationsOfFolderPaging(folderId, sortOrder)
                 }
                 paging.map { pagingData ->
-                    pagingData
+                    val filtered = if (search.isEmpty()) {
+                        pagingData
+                    } else {
+                        pagingData.filter { conv ->
+                            conv.title.contains(search, ignoreCase = true)
+                        }
+                    }
+                    filtered
                         .map { ConversationListItem.Item(it) }
                         .insertSeparators<ConversationListItem.Item, ConversationListItem> { before, after ->
                             when {
@@ -95,11 +117,11 @@ class ChatDrawerVM(
                                 }
 
                                 else -> {
-                                    // 日期分组跟随排序依据：按创建时间排序时以创建日期分组
                                     val afterDate = after.conversation.sortDate(sortOrder)
+                                    val afterBucket = dateGroupKey(afterDate)
                                     val sameGroup = before != null &&
                                         !before.conversation.isPinned &&
-                                        before.conversation.sortDate(sortOrder) == afterDate
+                                        dateGroupKey(before.conversation.sortDate(sortOrder)) == afterBucket
                                     if (sameGroup) {
                                         null
                                     } else {
@@ -187,12 +209,26 @@ class ChatDrawerVM(
         return instant.atZone(ZoneId.systemDefault()).toLocalDate()
     }
 
+    private fun dateGroupKey(date: LocalDate): String {
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        val last7Days = today.minusDays(7)
+        return when {
+            date == today -> "today"
+            date == yesterday -> "yesterday"
+            !date.isBefore(last7Days) -> "last_7_days"
+            else -> date.toString()
+        }
+    }
+
     private fun getDateLabel(date: LocalDate): String {
         val today = LocalDate.now()
         val yesterday = today.minusDays(1)
-        return when (date) {
-            today -> context.getString(R.string.chat_page_today)
-            yesterday -> context.getString(R.string.chat_page_yesterday)
+        val last7Days = today.minusDays(7)
+        return when {
+            date == today -> context.getString(R.string.chat_page_today)
+            date == yesterday -> context.getString(R.string.chat_page_yesterday)
+            !date.isBefore(last7Days) -> context.getString(R.string.chat_page_last_7_days)
             else -> date.toLocalString(date.year != today.year)
         }
     }

@@ -3,6 +3,7 @@ package br.com.projetoia.app.ui.pages.projeto
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -203,13 +205,19 @@ fun ConnectionsPage() {
     selected?.let { service ->
         val existing = settings.providers.firstOrNull { service.matches(it) } as? ProviderSetting.ApiKey
         var key by remember(service) { mutableStateOf(existing?.apiKey.orEmpty()) }
+        var authorizeProbes by remember(service, existing) {
+            mutableStateOf(
+                service == ConnectionService.OPENROUTER ||
+                    (existing != null && settings.hasProviderRoutingAuthorization(existing))
+            )
+        }
         var busy by remember(service) { mutableStateOf(false) }
         var error by remember(service) { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { if (!busy) selected = null },
             title = { Text(service.title) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.projeto_connection_help))
                     OutlinedTextField(
                         value = key, onValueChange = { key = it; error = null }, enabled = !busy,
@@ -218,6 +226,19 @@ fun ConnectionsPage() {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (service != ConnectionService.OPENROUTER) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = authorizeProbes,
+                                enabled = !busy,
+                                onCheckedChange = { authorizeProbes = it },
+                            )
+                            Text(
+                                text = stringResource(R.string.ren_vault_authorize_probes),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                     TextButton(onClick = { context.openUrl(service.keyUrl) }, enabled = !busy) { Text(stringResource(R.string.projeto_connection_get_key)) }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (busy) CircularProgressIndicator()
@@ -235,11 +256,17 @@ fun ConnectionsPage() {
                             // The built-in OpenRouter free endpoint is not always returned in /models.
                             val candidates = (compatible + configured.models.filter { it.modelId == "openrouter/free" }).distinctBy { it.modelId }
                             store.update { latest ->
-                                val updated = latest.saveConnection(service, key, models + configured.models.filter { model -> model.modelId == "openrouter/free" })
+                                var updated = latest.saveConnection(service, key, models + configured.models.filter { model -> model.modelId == "openrouter/free" })
                                 val saved = updated.providers.first { service.matches(it) }
-                                updated.mergeProviderCatalog(saved, models, System.currentTimeMillis())
+                                updated = updated.mergeProviderCatalog(saved, models, System.currentTimeMillis())
+                                if (authorizeProbes && service != ConnectionService.OPENROUTER) {
+                                    updated = updated.authorizeProviderRouting(saved)
+                                }
+                                updated
                             }
-                            if (store.settingsFlow.value.freeRouter.automaticManagement) catalogManager.start(force = true, providerId = store.settingsFlow.value.providers.firstOrNull { service.matches(it) }?.id)
+                            if (authorizeProbes || service == ConnectionService.OPENROUTER || store.settingsFlow.value.freeRouter.automaticManagement) {
+                                catalogManager.start(force = true, providerId = store.settingsFlow.value.providers.firstOrNull { service.matches(it) }?.id)
+                            }
                             notice = if (candidates.isEmpty()) resources.getString(R.string.projeto_connection_no_models) else resources.getString(R.string.projeto_connection_success, candidates.size)
                             selected = null
                         } catch (cancelled: CancellationException) {

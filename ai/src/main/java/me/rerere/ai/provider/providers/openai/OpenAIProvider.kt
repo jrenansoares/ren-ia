@@ -7,10 +7,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -21,7 +25,9 @@ import me.rerere.ai.provider.EmbeddingGenerationParams
 import me.rerere.ai.provider.EmbeddingGenerationResult
 import me.rerere.ai.provider.ImageEditParams
 import me.rerere.ai.provider.ImageGenerationParams
+import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderQuota
 import me.rerere.ai.provider.ProviderSetting
@@ -63,11 +69,13 @@ class OpenAIProvider(
 
     override suspend fun listModels(providerSetting: ProviderSetting.OpenAI): List<Model> =
         withContext(Dispatchers.IO) {
-            val key = keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())
+            val key = keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString()).trim()
             val request = Request.Builder()
-                .url("${providerSetting.baseUrl}/models")
+                .url("${providerSetting.baseUrl.trimEnd('/')}/models")
                 .headers(providerSetting.mergeCustomHeaders())
-                .addHeader("Authorization", "Bearer $key")
+                .apply {
+                    if (key.isNotBlank()) addHeader("Authorization", "Bearer $key")
+                }
                 .get()
                 .build()
 
@@ -77,17 +85,73 @@ class OpenAIProvider(
             }
 
             val bodyStr = response.body?.string() ?: ""
-            val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
-            val data = bodyJson["data"]?.jsonArray ?: error("Invalid model catalog")
+            val root = json.parseToJsonElement(bodyStr)
+            val data = when (root) {
+                is JsonArray -> root
+                is JsonObject -> (root["data"] as? JsonArray)
+                    ?: (root["models"] as? JsonArray)
+                    ?: error("Invalid model catalog")
+                else -> error("Invalid model catalog")
+            }
 
             data.mapNotNull { modelJson ->
-                val modelObj = modelJson.jsonObject
-                val id = modelObj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val modelObj = modelJson as? JsonObject ?: return@mapNotNull null
+                val id = modelObj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: modelObj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val displayName = modelObj["name"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() && it != id }
+                    ?: id
+                val contextLength = (
+                    modelObj["context_length"]
+                        ?: modelObj["context_window"]
+                        ?: modelObj["max_model_len"]
+                    )?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: 1_000_000
+
+                val supportedParams = (modelObj["supported_parameters"] as? JsonArray)
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.lowercase() }
+                    ?.toSet()
+                    .orEmpty()
+                val abilities = buildList {
+                    if ("tools" in supportedParams ||
+                        modelObj["tools"]?.jsonPrimitive?.booleanOrNull == true ||
+                        modelObj["supports_function_calling"]?.jsonPrimitive?.booleanOrNull == true
+                    ) {
+                        add(ModelAbility.TOOL)
+                    }
+                    if ("reasoning" in supportedParams ||
+                        "include_reasoning" in supportedParams ||
+                        modelObj["reasoning"]?.jsonPrimitive?.booleanOrNull == true
+                    ) {
+                        add(ModelAbility.REASONING)
+                    }
+                }
+
+                val architecture = modelObj["architecture"] as? JsonObject
+                val rawInputs = ((architecture?.get("input_modalities") ?: modelObj["input_modalities"]) as? JsonArray)
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.lowercase() }
+                    .orEmpty()
+                val rawOutputs = ((architecture?.get("output_modalities") ?: modelObj["output_modalities"]) as? JsonArray)
+                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.lowercase() }
+                    .orEmpty()
+                val hasVision = "image" in rawInputs || modelObj["vision"]?.jsonPrimitive?.booleanOrNull == true
+                val inputModalities = buildList {
+                    if (rawInputs.isEmpty() || "text" in rawInputs) add(Modality.TEXT)
+                    if (hasVision) add(Modality.IMAGE)
+                }.ifEmpty { listOf(Modality.TEXT) }
+                val outputModalities = buildList {
+                    if (rawOutputs.isEmpty() || "text" in rawOutputs) add(Modality.TEXT)
+                    if ("image" in rawOutputs) add(Modality.IMAGE)
+                }.ifEmpty { listOf(Modality.TEXT) }
 
                 Model(
                     modelId = id,
-                    displayName = id,
+                    displayName = displayName,
                     chatSupported = catalogChatSupport(modelObj),
+                    contextLength = contextLength,
+                    abilities = abilities,
+                    inputModalities = inputModalities,
+                    outputModalities = outputModalities,
                 )
             }
         }

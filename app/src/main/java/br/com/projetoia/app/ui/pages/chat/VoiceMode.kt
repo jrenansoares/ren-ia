@@ -15,14 +15,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import android.speech.SpeechRecognizer
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.asr.ASRController
 import me.rerere.asr.ASRProviderSetting
+import me.rerere.asr.providers.AndroidSystemASRController
 import me.rerere.asr.providers.DashScopeASRController
 import me.rerere.asr.providers.OpenAIRealtimeASRController
 import me.rerere.asr.providers.VolcengineASRController
 import br.com.projetoia.app.R
+import br.com.projetoia.app.data.datastore.DEFAULT_STARTER_MODEL_ID
 import br.com.projetoia.app.data.datastore.Settings
+import br.com.projetoia.app.data.datastore.findModelById
 import br.com.projetoia.app.data.datastore.getSelectedASRProvider
 import br.com.projetoia.app.data.datastore.getSelectedTTSProvider
 import br.com.projetoia.app.ui.components.ui.permission.PermissionManager
@@ -64,10 +68,12 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     }
 
     val start: () -> Unit = {
+        val cloudVadProvider = provider?.takeIf { it.supportsServerVadVoiceMode }
+        val nativeAsrAvailable = SpeechRecognizer.isRecognitionAvailable(context)
+        val hasUsableModel = vm.currentChatModel.value != null || settings.findModelById(DEFAULT_STARTER_MODEL_ID) != null
         val blocked = when {
-            provider == null -> context.getString(R.string.chat_page_voice_configure_asr)
-            !provider.supportsServerVadVoiceMode -> context.getString(R.string.chat_page_voice_unsupported_asr)
-            vm.currentChatModel.value == null -> context.getString(R.string.chat_page_voice_select_model)
+            cloudVadProvider == null && !nativeAsrAvailable -> context.getString(R.string.chat_page_voice_configure_asr)
+            !hasUsableModel -> context.getString(R.string.chat_page_voice_select_model)
             asr.state.value.isRecording -> context.getString(R.string.chat_page_voice_finish_dictation)
             vm.messageQueue.value.paused && vm.messageQueue.value.messages.isNotEmpty() ->
                 context.getString(R.string.chat_page_voice_resume_queue)
@@ -80,7 +86,7 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
             blocked != null -> toaster.show(message = blocked)
             !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
             else -> voice.start(
-                createAsr = { createVoiceAsr(context, client, checkNotNull(provider)) },
+                createAsr = { createVoiceAsr(context, client, cloudVadProvider) },
                 speak = if (tts.isAvailable.value) {
                     { reply ->
                         var text = reply
@@ -122,8 +128,8 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
     return start
 }
 
-private fun createVoiceAsr(context: Context, client: OkHttpClient, provider: ASRProviderSetting): ASRController {
-    val delegate = when (provider) {
+private fun createVoiceAsr(context: Context, client: OkHttpClient, provider: ASRProviderSetting?): ASRController {
+    val delegate: ASRController = when (provider) {
         is ASRProviderSetting.OpenAIRealtime -> {
             check(provider.apiKey.isNotBlank()) { context.getString(R.string.chat_page_voice_configure_key) }
             OpenAIRealtimeASRController(context, client, provider)
@@ -136,7 +142,7 @@ private fun createVoiceAsr(context: Context, client: OkHttpClient, provider: ASR
             check(provider.apiKey.isNotBlank()) { context.getString(R.string.chat_page_voice_configure_key) }
             VolcengineASRController(context, client, provider)
         }
-        else -> error(context.getString(R.string.chat_page_voice_no_endpointing))
+        else -> AndroidSystemASRController(context)
     }
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)

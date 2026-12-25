@@ -43,16 +43,25 @@ internal class ModelCheckManager(
     private var job: Job? = null
 
     @Synchronized
-    fun start(providerId: Uuid? = null, modelId: Uuid? = null, confirmedFreeOnly: Boolean = true) {
+    fun start(
+        providerId: Uuid? = null,
+        modelId: Uuid? = null,
+        confirmedFreeOnly: Boolean = true,
+        includeAuthorized: Boolean = false,
+    ) {
         if (job?.isActive == true || mutableProgress.value.running) return
         val snapshot = store.settingsFlow.value
         val routes = snapshot.providers.filter { providerId == null || it.id == providerId }.flatMap { provider ->
             provider.models.filter { model ->
-                (modelId == null || model.id == modelId) && canProbeModel(provider, model) &&
-                    (!confirmedFreeOnly || (
-                        isConfirmedFreeProbe(provider, model) &&
-                            (modelId != null || snapshot.modelCheck(provider, model)?.let { it.toolsVerified || it.toolStatus != null } != true)
-                        ))
+                val allowedByPolicy = !confirmedFreeOnly ||
+                    isConfirmedFreeProbe(provider, model) ||
+                    (includeAuthorized && snapshot.hasCostAcknowledged(provider, model))
+                val alreadyTested = modelId == null &&
+                    snapshot.modelCheck(provider, model)?.let { it.toolsVerified || it.toolStatus != null } == true
+                (modelId == null || model.id == modelId) &&
+                    canProbeModel(provider, model) &&
+                    allowedByPolicy &&
+                    (!confirmedFreeOnly || !alreadyTested)
             }.map { FreeRoute(provider, it) }
         }.take(if (confirmedFreeOnly && modelId == null) MAX_BATCH_MODELS else Int.MAX_VALUE)
         if (routes.isEmpty()) return
