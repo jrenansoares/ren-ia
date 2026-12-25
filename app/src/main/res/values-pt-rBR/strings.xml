@@ -646,4 +646,15 @@
   <string name="about_page_version">Versão</string>
   <string name="about_page_system">Sistema</string>
   <string name="about_page_license">Licenças e código-fonte</string>
+  <string name="search_ability_scrape">Leitura de página</string>
+  <string name="search_ability_search">Busca</string>
+  <string name="setting_page_search_add_provider">Adicionar provedor</string>
+  <string name="setting_page_search_common_options">Opções gerais</string>
+  <string name="setting_page_search_config">Configuração</string>
+  <string name="setting_page_search_delete_provider">Remover provedor</string>
+  <string name="setting_page_search_result_size">Quantidade de resultados</string>
+  <string name="setting_page_search_test">Testar busca</string>
+  <string name="setting_page_search_test_query_hint">Digite um termo para testar…</string>
+  <string name="setting_page_search_test_run">Executar teste</string>
+  <string name="setting_page_search_title">Busca na web</string>
 </resources>

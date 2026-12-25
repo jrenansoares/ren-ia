@@ -34,10 +34,17 @@ internal fun Settings.withBuiltInDefaults(): Settings {
             ttsProviders.add(defaultTTSProvider.copyProvider())
         }
     }
+    val upgradedSearchServices = when {
+        searchServices.isEmpty() -> listOf(me.rerere.search.SearchServiceOptions.DEFAULT)
+        searchServices.size == 1 && searchServices.first() is me.rerere.search.SearchServiceOptions.BingLocalOptions ->
+            listOf(me.rerere.search.SearchServiceOptions.DuckDuckGoOptions())
+        else -> searchServices
+    }
     return copy(
         providers = providers,
         assistants = assistants,
         ttsProviders = ttsProviders,
+        searchServices = upgradedSearchServices,
     )
 }
 

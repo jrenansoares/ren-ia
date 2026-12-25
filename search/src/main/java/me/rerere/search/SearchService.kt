@@ -56,6 +56,7 @@ interface SearchService<T : SearchServiceOptions> {
                 is SearchServiceOptions.ExaOptions -> ExaSearchService
                 is SearchServiceOptions.ZhipuOptions -> ZhipuSearchService
                 is SearchServiceOptions.DoubaoOptions -> DoubaoSearchService
+                is SearchServiceOptions.DuckDuckGoOptions -> DuckDuckGoSearchService
                 is SearchServiceOptions.BingLocalOptions -> BingSearchService
                 is SearchServiceOptions.SearXNGOptions -> SearXNGService
                 is SearchServiceOptions.LinkUpOptions -> LinkUpService
@@ -155,9 +156,10 @@ sealed class SearchServiceOptions {
         get() = TYPES[this::class] ?: "Unknown"
 
     companion object {
-        val DEFAULT = BingLocalOptions()
+        val DEFAULT = DuckDuckGoOptions()
 
         val TYPES = mapOf(
+            DuckDuckGoOptions::class to "DuckDuckGo",
             BingLocalOptions::class to "Bing",
             LegacySearchOptions::class to "Legacy search service",
             ZhipuOptions::class to "智谱",
@@ -182,6 +184,7 @@ sealed class SearchServiceOptions {
 
         /** 新建各类型的默认配置，避免依赖 kotlin-reflect 调用构造函数 */
         val FACTORIES: Map<KClass<out SearchServiceOptions>, () -> SearchServiceOptions> = mapOf(
+            DuckDuckGoOptions::class to { DuckDuckGoOptions() },
             BingLocalOptions::class to { BingLocalOptions() },
             ZhipuOptions::class to { ZhipuOptions() },
             DoubaoOptions::class to { DoubaoOptions() },
@@ -203,6 +206,12 @@ sealed class SearchServiceOptions {
             CustomJsOptions::class to { CustomJsOptions() },
         )
     }
+
+    @Serializable
+    @SerialName("duckduckgo_local")
+    data class DuckDuckGoOptions(
+        override val id: Uuid = Uuid.random()
+    ) : SearchServiceOptions()
 
     @Serializable
     @SerialName("bing_local")

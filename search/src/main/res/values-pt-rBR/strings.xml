@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+  <string name="duckduckgo_desc">Busca na web gratuita e privada via DuckDuckGo sem precisar de chave de API, com leitura limpa de páginas.</string>
+  <string name="bing_desc">A busca do Bing funciona por leitura direta da página e não oferece leitura completa de links; prefira o DuckDuckGo.</string>
+  <string name="click_to_get_api_key">Toque para obter uma chave de API</string>
+  <string name="searxng_desc_1">O arquivo settings.yml precisa habilitar o formato JSON:</string>
+  <string name="searxng_desc_2">search:\n  formats:\n    - html\n    - json</string>
+  <string name="custom_js_desc">Provedor personalizado com QuickJS. Implemente search(query, resultSize) e opcionalmente scrape(urls).</string>
+</resources>
