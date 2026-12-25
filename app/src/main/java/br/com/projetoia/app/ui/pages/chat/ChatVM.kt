@@ -211,12 +211,17 @@ class ChatVM(
         }
         .distinctUntilChanged()
         .flatMapLatest { enabled ->
-            if (enabled) updateChecker.updateState else flowOf(UiState.Loading)
+            if (enabled) {
+                updateChecker.checkIfStale()
+                updateChecker.updateState
+            } else {
+                flowOf(UiState.Idle)
+            }
         }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-            UiState.Loading,
+            UiState.Idle,
         )
 
     /**

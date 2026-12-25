@@ -225,6 +225,7 @@ fun ChatDrawerContent(
                 }
             }
             DrawerActions(navController)
+            UpdateCard(vm = vm)
             if (folders.isNotEmpty()) {
                 FolderBar(
                     folders = folders, selectedFolderId = selectedFolderId,
