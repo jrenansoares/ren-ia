@@ -2024,9 +2024,11 @@
   <string name="ren_auto_pause">Pause automatic checks</string>
   <string name="ren_auto_consent">Ren may check up to four candidates per provider and enable those that respond. Select the providers whose quota or credits may be used for checks and chat, including new catalog models. Prices are not automatically confirmed. Existing individual authorizations remain valid.</string>
   <string name="ren_auto_openrouter_free">OpenRouter · confirmed free routes only</string>
+  <string name="ren_auto_starter_free">Ren Starter · free keyless AI ready to use</string>
   <string name="ren_auto_confirm">Enable and check</string>
   <string name="ren_auto_progress">Providers checked %1$d of %2$d · models tested %3$d</string>
   <string name="ren_key_catalog_ok">Catalog reachable · model access still requires a check</string>
+  <string name="ren_key_starter_ready">Starter AI ready to use · no API key required</string>
   <string name="ren_key_inference_ok">Key verified by an AI request</string>
   <string name="ren_key_auth_failed">Authentication rejected · check the key and permissions</string>
   <string name="ren_key_limited">Check limited by quota</string>

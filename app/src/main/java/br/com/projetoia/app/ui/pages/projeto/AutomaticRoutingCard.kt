@@ -35,7 +35,9 @@ internal fun AutomaticRoutingCard() {
     val progress by manager.progress.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
-    val configured = settings.providers.filter { p -> p.enabled && p is ProviderSetting.ApiKey && p.apiKey.isNotBlank() }
+    val configured = settings.providers.filter { p ->
+        p.enabled && p is ProviderSetting.ApiKey && (p.apiKey.isNotBlank() || isPollinationsAnonymousProvider(p))
+    }
     CardGroup(modifier = Modifier.fillMaxWidth()) {
         formItem {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -73,10 +75,13 @@ internal fun AutomaticRoutingCard() {
             text = { Column(modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.ren_auto_consent))
                 configured.forEach { provider ->
-                    if (ConnectionService.OPENROUTER.matches(provider)) Text(stringResource(R.string.ren_auto_openrouter_free))
-                    else Row {
-                        Checkbox(checked = provider.id in selected, onCheckedChange = { checked -> selected = if (checked) selected + provider.id else selected - provider.id })
-                        Text(provider.name)
+                    when {
+                        ConnectionService.OPENROUTER.matches(provider) -> Text(stringResource(R.string.ren_auto_openrouter_free))
+                        isPollinationsAnonymousProvider(provider) -> Text(stringResource(R.string.ren_auto_starter_free))
+                        else -> Row {
+                            Checkbox(checked = provider.id in selected, onCheckedChange = { checked -> selected = if (checked) selected + provider.id else selected - provider.id })
+                            Text(provider.name)
+                        }
                     }
                 }
             } },

@@ -9,21 +9,51 @@ internal fun Settings.withBuiltInDefaults(): Settings {
     var providers = this.providers.ifEmpty { DEFAULT_PROVIDERS }.toMutableList()
     DEFAULT_PROVIDERS.forEach { defaultProvider ->
         if (providers.none { it.id == defaultProvider.id }) {
-            providers.add(defaultProvider.copyProvider())
+            if (defaultProvider.id == DEFAULT_STARTER_PROVIDER_ID) {
+                providers.add(0, defaultProvider.copyProvider())
+            } else {
+                providers.add(defaultProvider.copyProvider())
+            }
         }
     }
     providers = providers.map { provider ->
         val defaultProvider = DEFAULT_PROVIDERS.find { it.id == provider.id }
         if (defaultProvider != null) {
+            val models = if (
+                provider.id == DEFAULT_STARTER_PROVIDER_ID &&
+                provider.models.none { it.id == DEFAULT_STARTER_MODEL_ID }
+            ) {
+                val starterModel = defaultProvider.models.firstOrNull { it.id == DEFAULT_STARTER_MODEL_ID }
+                if (starterModel != null) listOf(starterModel) + provider.models else provider.models
+            } else {
+                provider.models
+            }
             provider.copyProvider(
                 builtIn = defaultProvider.builtIn,
                 description = defaultProvider.description,
                 shortDescription = defaultProvider.shortDescription,
+                models = models,
             )
         } else provider
     }.toMutableList()
+    val starterReady = providers.any { provider ->
+        provider.id == DEFAULT_STARTER_PROVIDER_ID &&
+            provider.enabled &&
+            provider.models.any { it.id == DEFAULT_STARTER_MODEL_ID }
+    }
+    val openRouterAutoUnconfigured = providers.firstOrNull { provider ->
+        provider.models.any { it.id == DEFAULT_AUTO_MODEL_ID }
+    }?.let { provider ->
+        provider is me.rerere.ai.provider.ProviderSetting.ApiKey && provider.apiKey.isBlank()
+    } == true
+    fun promoteToStarterIfUnusable(modelId: kotlin.uuid.Uuid): kotlin.uuid.Uuid {
+        if (!starterReady) return modelId
+        if (providers.findModelById(modelId) == null) return DEFAULT_STARTER_MODEL_ID
+        if (modelId == DEFAULT_AUTO_MODEL_ID && openRouterAutoUnconfigured) return DEFAULT_STARTER_MODEL_ID
+        return modelId
+    }
     val assistants = this.assistants.ifEmpty { DEFAULT_ASSISTANTS }.map { assistant ->
-        if (assistant.id in DEFAULT_ASSISTANTS_IDS &&
+        var updated = if (assistant.id in DEFAULT_ASSISTANTS_IDS &&
             assistant.localTools == listOf(br.com.projetoia.app.data.ai.tools.local.LocalToolOption.TimeInfo)
         ) {
             assistant.copy(
@@ -33,6 +63,10 @@ internal fun Settings.withBuiltInDefaults(): Settings {
                 )
             )
         } else assistant
+        if (starterReady && openRouterAutoUnconfigured && updated.chatModelId == DEFAULT_AUTO_MODEL_ID) {
+            updated = updated.copy(chatModelId = null)
+        }
+        updated
     }.toMutableList()
     DEFAULT_ASSISTANTS.forEach { defaultAssistant ->
         if (assistants.none { it.id == defaultAssistant.id }) {
@@ -56,6 +90,9 @@ internal fun Settings.withBuiltInDefaults(): Settings {
         assistants = assistants,
         ttsProviders = ttsProviders,
         searchServices = upgradedSearchServices,
+        chatModelId = promoteToStarterIfUnusable(chatModelId),
+        fastModelId = promoteToStarterIfUnusable(fastModelId),
+        translateModeId = promoteToStarterIfUnusable(translateModeId),
     )
 }
 

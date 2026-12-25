@@ -6,6 +6,8 @@ import br.com.projetoia.app.data.ai.tools.local.resolveConnectionService
 import br.com.projetoia.app.data.datastore.DEFAULT_PROVIDERS
 import br.com.projetoia.app.data.datastore.DEFAULT_STARTER_MODEL_ID
 import br.com.projetoia.app.data.datastore.DEFAULT_STARTER_PROVIDER_ID
+import br.com.projetoia.app.data.datastore.getCurrentChatModel
+import br.com.projetoia.app.data.datastore.normalized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -32,6 +34,43 @@ class RenManagerAndStarterTest {
         assertTrue(isConfirmedFreeProbe(starterProvider, starterModel))
         assertEquals(6, providerFallbackPriority(starterProvider))
         assertTrue(providerFallbackPriority(starterProvider) > providerFallbackPriority(ConnectionService.OPENROUTER.configure("k")))
+    }
+
+    @Test
+    fun normalizationPromotesUnconfiguredOpenRouterDefaultToKeylessStarterAndPlacesItFirst() {
+        val openRouterWithoutKey = DEFAULT_PROVIDERS.single {
+            it is ProviderSetting.OpenAI && it.baseUrl == "https://openrouter.ai/api/v1"
+        }
+        val legacySettings = br.com.projetoia.app.data.datastore.Settings(
+            providers = listOf(openRouterWithoutKey),
+            chatModelId = br.com.projetoia.app.data.datastore.DEFAULT_AUTO_MODEL_ID,
+            fastModelId = br.com.projetoia.app.data.datastore.DEFAULT_AUTO_MODEL_ID,
+            translateModeId = br.com.projetoia.app.data.datastore.DEFAULT_AUTO_MODEL_ID,
+        )
+
+        val normalized = legacySettings.normalized()
+
+        assertEquals(DEFAULT_STARTER_PROVIDER_ID, normalized.providers.first().id)
+        assertEquals(DEFAULT_STARTER_MODEL_ID, normalized.chatModelId)
+        assertEquals(DEFAULT_STARTER_MODEL_ID, normalized.fastModelId)
+        assertEquals(DEFAULT_STARTER_MODEL_ID, normalized.translateModeId)
+        assertEquals(DEFAULT_STARTER_MODEL_ID, normalized.getCurrentChatModel()?.id)
+    }
+
+    @Test
+    fun normalizationPreservesConfiguredOpenRouterSelection() {
+        val configuredOpenRouter = (DEFAULT_PROVIDERS.single {
+            it is ProviderSetting.OpenAI && it.baseUrl == "https://openrouter.ai/api/v1"
+        } as ProviderSetting.OpenAI).copy(apiKey = "sk-or-test")
+        val settings = br.com.projetoia.app.data.datastore.Settings(
+            providers = listOf(configuredOpenRouter),
+            chatModelId = br.com.projetoia.app.data.datastore.DEFAULT_AUTO_MODEL_ID,
+        )
+
+        val normalized = settings.normalized()
+
+        assertEquals(br.com.projetoia.app.data.datastore.DEFAULT_AUTO_MODEL_ID, normalized.chatModelId)
+        assertEquals(br.com.projetoia.app.data.datastore.DEFAULT_AUTO_MODEL_ID, normalized.getCurrentChatModel()?.id)
     }
 
     @Test

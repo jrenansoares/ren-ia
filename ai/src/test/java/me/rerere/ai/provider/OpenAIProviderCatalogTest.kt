@@ -75,13 +75,16 @@ class OpenAIProviderCatalogTest {
             ]
         """.trimIndent()
         var authHeader: String? = "unset"
+        var requestUrl = ""
         val provider = OpenAIProvider(clientReturning(body) { req ->
             authHeader = req.header("Authorization")
+            requestUrl = req.url.toString()
         })
         val models = provider.listModels(
             ProviderSetting.OpenAI(baseUrl = "https://text.pollinations.ai/openai/v1", apiKey = "")
         )
         assertNull(authHeader)
+        assertEquals("https://text.pollinations.ai/models", requestUrl)
         assertEquals(1, models.size)
         assertEquals("openai-fast", models.single().modelId)
         assertEquals(true, models.single().chatSupported)

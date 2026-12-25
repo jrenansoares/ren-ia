@@ -67,11 +67,24 @@ class OpenAIProvider(
     private val chatCompletionsAPI = ChatCompletionsAPI(client = client, keyRoulette = keyRoulette)
     private val responseAPI = ResponseAPI(client = client, keyRoulette = keyRoulette)
 
+    private fun resolveModelsUrl(baseUrl: String): String {
+        val trimmed = baseUrl.trimEnd('/')
+        val parsed = trimmed.toHttpUrlOrNull()
+        if (parsed != null &&
+            parsed.scheme == "https" &&
+            parsed.host.equals("text.pollinations.ai", ignoreCase = true) &&
+            (parsed.encodedPath == "/openai/v1" || parsed.encodedPath == "/openai")
+        ) {
+            return "https://text.pollinations.ai/models"
+        }
+        return "$trimmed/models"
+    }
+
     override suspend fun listModels(providerSetting: ProviderSetting.OpenAI): List<Model> =
         withContext(Dispatchers.IO) {
             val key = keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString()).trim()
             val request = Request.Builder()
-                .url("${providerSetting.baseUrl.trimEnd('/')}/models")
+                .url(resolveModelsUrl(providerSetting.baseUrl))
                 .headers(providerSetting.mergeCustomHeaders())
                 .apply {
                     if (key.isNotBlank()) addHeader("Authorization", "Bearer $key")

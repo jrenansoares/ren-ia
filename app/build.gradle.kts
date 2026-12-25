@@ -24,8 +24,8 @@ android {
         applicationId = "br.com.projetoia.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.1.0-alpha18-ren"
+        versionCode = 19
+        versionName = "0.1.0-alpha19-ren"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

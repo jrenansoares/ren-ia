@@ -162,14 +162,41 @@ fun ConnectionsPage() {
                     }
                 }
             }
-            items(settings.providers.filter { p -> p is ProviderSetting.ApiKey && p.apiKey.isNotBlank() && ConnectionService.entries.none { it.matches(p) } }, key = { it.id.toString() }) { provider ->
+            items(
+                settings.providers.filter { p ->
+                    p is ProviderSetting.ApiKey &&
+                        (p.apiKey.isNotBlank() || isPollinationsAnonymousProvider(p)) &&
+                        ConnectionService.entries.none { it.matches(p) }
+                },
+                key = { it.id.toString() },
+            ) { provider ->
                 CardGroup {
-                    item(onClick = { nav.navigate(Screen.SettingProvider) }, headlineContent = { Text(provider.name) },
+                    item(
+                        onClick = { nav.navigate(Screen.SettingProvider) },
+                        headlineContent = { Text(provider.name) },
                         supportingContent = {
                             val state = settings.catalogState(provider)
-                            Text(stringResource(if (state?.status == ModelCheckStatus.OK) R.string.ren_key_catalog_ok else R.string.ren_key_not_checked))
-                        })
-                    formItem { TextButton(enabled = !catalogProgress.running, onClick = { catalogManager.start(force = true, providerId = provider.id) }) { Text(stringResource(R.string.ren_key_check)) } }
+                            val keylessStarter = isPollinationsAnonymousProvider(provider)
+                            Text(
+                                stringResource(
+                                    when {
+                                        provider.models.any { settings.hasPassedModelCheck(provider, it) } -> R.string.ren_key_inference_ok
+                                        keylessStarter -> R.string.ren_key_starter_ready
+                                        state?.status == ModelCheckStatus.OK -> R.string.ren_key_catalog_ok
+                                        else -> R.string.ren_key_not_checked
+                                    }
+                                )
+                            )
+                        },
+                    )
+                    formItem {
+                        TextButton(
+                            enabled = !catalogProgress.running,
+                            onClick = { catalogManager.start(force = true, providerId = provider.id) },
+                        ) {
+                            Text(stringResource(R.string.ren_key_check))
+                        }
+                    }
                 }
             }
             item {

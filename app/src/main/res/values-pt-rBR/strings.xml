@@ -291,9 +291,11 @@
   <string name="ren_auto_pause">Pausar verificações automáticas</string>
   <string name="ren_auto_consent">O Ren poderá testar até quatro candidatos por provedor e habilitar os que responderem. Marque os provedores cujas cotas ou créditos podem ser usados nos testes e no chat, inclusive novos modelos do catálogo. O preço não é confirmado automaticamente. Autorizações individuais existentes continuam válidas.</string>
   <string name="ren_auto_openrouter_free">OpenRouter · somente rotas gratuitas confirmadas</string>
+  <string name="ren_auto_starter_free">Ren Inicial · IA gratuita pronta para uso sem chave</string>
   <string name="ren_auto_confirm">Ativar e verificar</string>
   <string name="ren_auto_progress">Provedores verificados %1$d de %2$d · modelos testados %3$d</string>
   <string name="ren_key_catalog_ok">Catálogo acessível · uso dos modelos ainda depende de teste</string>
+  <string name="ren_key_starter_ready">IA inicial pronta para uso · sem chave de API</string>
   <string name="ren_key_inference_ok">Chave verificada em chamada de IA</string>
   <string name="ren_key_auth_failed">Autenticação recusada · confira a chave e as permissões</string>
   <string name="ren_key_limited">Verificação limitada por cota</string>

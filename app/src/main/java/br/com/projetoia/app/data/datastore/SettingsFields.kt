@@ -206,9 +206,9 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
  * 和 [Settings] 构造函数的默认值只有一处不同，沿用的是一直以来的读取行为：没选过的模型指向内置的自动模型。
  */
 private val MISSING_KEY_DEFAULTS = Settings(
-    chatModelId = DEFAULT_AUTO_MODEL_ID,
-    fastModelId = DEFAULT_AUTO_MODEL_ID,
-    translateModeId = DEFAULT_AUTO_MODEL_ID,
+    chatModelId = DEFAULT_STARTER_MODEL_ID,
+    fastModelId = DEFAULT_STARTER_MODEL_ID,
+    translateModeId = DEFAULT_STARTER_MODEL_ID,
 )
 
 /** 解码出的是盘上的原始值，还没有经过 [normalized]。 */
