@@ -2,7 +2,6 @@ package br.com.projetoia.app.ui.pages.extensions.skills
 
 import br.com.projetoia.app.ui.theme.JetbrainsMono
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as AnimatedVisibility
@@ -114,7 +113,7 @@ fun SkillDetailPage(skillName: String) {
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
             ) {
-                FloatingActionButton(onClick = { showAddDialog = true }, shape = androidx.compose.ui.graphics.RectangleShape, elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) {
+                FloatingActionButton(onClick = { showAddDialog = true }) {
                     Icon(HugeIcons.Add01, contentDescription = null)
                 }
             }
@@ -132,7 +131,7 @@ fun SkillDetailPage(skillName: String) {
             if (tree.isNotEmpty()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RectangleShape,
+                    shape = MaterialTheme.shapes.large,
                     color = CustomColors.listItemColors.containerColor,
                 ) {
                     Column {

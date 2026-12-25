@@ -10,13 +10,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import br.com.projetoia.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -42,6 +44,8 @@ import me.rerere.ai.provider.Model
 import br.com.projetoia.app.ui.components.nav.BackButton
 import br.com.projetoia.app.ui.components.ui.CardGroup
 import br.com.projetoia.app.ui.context.LocalNavController
+import br.com.projetoia.app.ui.theme.CustomColors
+import br.com.projetoia.app.utils.plus
 import org.koin.compose.koinInject
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -56,17 +60,33 @@ fun FreeRouterPage() {
     val available = settings.providers.flatMap { provider ->
         provider.models.filter { isAutomaticRouteCandidate(provider, it) }.map { provider to it }
     }.sortedWith(compareBy<Pair<ProviderSetting, Model>> { providerFallbackPriority(it.first) }.thenBy { routeScore(it.second, "programação código") })
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.projeto_router)) }, navigationIcon = { BackButton() }) }) { padding ->
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.projeto_router)) },
+                navigationIcon = { BackButton() },
+                scrollBehavior = scrollBehavior,
+                colors = CustomColors.topBarColors,
+            )
+        },
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = CustomColors.topBarColors.containerColor,
+    ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = padding + PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Text(stringResource(R.string.projeto_router_intro), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.projeto_router_intro),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             item {
-                TextButton(onClick = { nav.navigate(Screen.ModelChecks) }, elevation = null) {
+                TextButton(onClick = { nav.navigate(Screen.ModelChecks) }) {
                     Text(stringResource(R.string.projeto_model_checks_open))
                 }
             }
@@ -121,8 +141,7 @@ fun FreeRouterPage() {
                             excludedModelIds = if (clear) (latest.freeRouter.excludedModelIds + verifiedIds).distinct() else latest.freeRouter.excludedModelIds - verifiedIds.toSet(),
                         ))
                     } }
-                }, enabled = selectable.isNotEmpty(),
-                    elevation = null,) {
+                }, enabled = selectable.isNotEmpty()) {
                     Text(stringResource(if (allSelected) R.string.projeto_router_clear else R.string.projeto_router_select_all))
                 }
             }
@@ -186,11 +205,10 @@ fun FreeRouterPage() {
                             } + acknowledgement),
                         ))
                     } }
-                },
-                    elevation = null,) { Text(stringResource(R.string.projeto_router_cost_confirm)) }
+                }) { Text(stringResource(R.string.projeto_router_cost_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingCostAuthorization = null }, elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { pendingCostAuthorization = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

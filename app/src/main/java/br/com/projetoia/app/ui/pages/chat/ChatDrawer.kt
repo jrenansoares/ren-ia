@@ -27,7 +27,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -53,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +82,7 @@ import me.rerere.hugeicons.stroke.ImageToVideo
 import me.rerere.hugeicons.stroke.InLove
 import me.rerere.hugeicons.stroke.LanguageCircle
 import me.rerere.hugeicons.stroke.LookTop
+import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Settings03
@@ -188,12 +192,36 @@ fun ChatDrawerContent(
     val drawerHeader: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(stringResource(R.string.projeto_brand), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                androidx.compose.material3.OutlinedIconButton(onClick = { navController.navigate(Screen.MessageSearch) }) {
-                    Icon(HugeIcons.Search01, stringResource(R.string.chat_page_search_chats))
+                Text(
+                    text = stringResource(R.string.projeto_brand),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.weight(1f),
+                )
+                androidx.compose.material3.OutlinedIconButton(
+                    onClick = { navController.navigate(Screen.MessageSearch) },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Search01,
+                        contentDescription = stringResource(R.string.chat_page_search_chats),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                androidx.compose.material3.FilledTonalIconButton(
+                    onClick = { navigateToChatPage(navController) },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.MessageAdd01,
+                        contentDescription = stringResource(R.string.projeto_drawer_new_chat),
+                        modifier = Modifier.size(19.dp),
+                    )
                 }
             }
             DrawerActions(navController)
@@ -202,11 +230,11 @@ fun ChatDrawerContent(
                     folders = folders, selectedFolderId = selectedFolderId,
                     onSelect = { drawerVm.selectFolder(it) }, onCreate = { showCreateFolderDialog = true },
                     onRename = { folderToRename = it }, onDelete = { folderToDelete = it },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, start = 8.dp, end = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 8.dp, end = 8.dp),
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 18.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.projeto_drawer_conversations), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -242,34 +270,69 @@ fun ChatDrawerContent(
                 onMoveToAssistant = { conversationToMove = it; showMoveToAssistantSheet = true },
                 onMoveToFolder = { conversationToMoveFolder = it; showMoveToFolderSheet = true },
             )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                androidx.compose.material3.Button(onClick = { navigateToChatPage(navController) }) {
-                    Icon(HugeIcons.PencilEdit01, null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(stringResource(R.string.projeto_drawer_new_chat))
+                Surface(
+                    onClick = { showProfileSheet = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = profileDescription },
+                    shape = RoundedCornerShape(18.dp),
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        UIAvatar(
+                            name = userName,
+                            value = settings.displaySetting.userAvatar,
+                            modifier = Modifier.size(36.dp),
+                            shape = CircleShape,
+                        )
+                        Text(
+                            text = userName,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
-                UIAvatar(
-                    name = userName, value = settings.displaySetting.userAvatar, modifier = Modifier.size(48.dp).semantics { contentDescription = profileDescription },
-                    shape = CircleShape, onClick = { showProfileSheet = true },
-                )
+                IconButton(
+                    onClick = { navController.navigate(Screen.Setting) },
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Settings03,
+                        contentDescription = stringResource(R.string.settings),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
 
     if (showProfileSheet) {
         ModalBottomSheet(onDismissRequest = { showProfileSheet = false }, tonalElevation = 0.dp) {
-            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     UIAvatar(
                         name = userName, value = settings.displaySetting.userAvatar, modifier = Modifier.size(48.dp),
                         onUpdate = { avatar -> vm.updateSettings { it.copy(displaySetting = it.displaySetting.copy(userAvatar = avatar)) } },
                     )
                     Text(userName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.IconButton(onClick = { nicknameEditState.open(settings.displaySetting.userNickname) }) {
+                    IconButton(onClick = { nicknameEditState.open(settings.displaySetting.userNickname) }) {
                         Icon(HugeIcons.PencilEdit01, stringResource(R.string.chat_page_edit_nickname))
                     }
                 }
@@ -289,10 +352,12 @@ fun ChatDrawerContent(
                 )
                 DrawerEntry(HugeIcons.Settings03, stringResource(R.string.settings), { showProfileSheet = false; navController.navigate(Screen.Setting) })
                 DrawerEntry(HugeIcons.LookTop, stringResource(R.string.assistant_page_title), { showProfileSheet = false; navController.navigate(Screen.Assistant) })
-                DrawerEntry(HugeIcons.ChartColumn, stringResource(R.string.projeto_drawer_stats), { showProfileSheet = false; navController.navigate(Screen.Stats) })
+                DrawerEntry(HugeIcons.ImageToVideo, stringResource(R.string.projeto_drawer_media), { showProfileSheet = false; navController.navigate(Screen.MediaCreationSessions) })
                 DrawerEntry(HugeIcons.LanguageCircle, stringResource(R.string.chat_page_menu_ai_translator), { showProfileSheet = false; navController.navigate(Screen.Translator) })
+                DrawerEntry(HugeIcons.ChartColumn, stringResource(R.string.projeto_drawer_stats), { showProfileSheet = false; navController.navigate(Screen.Stats) })
                 DrawerEntry(HugeIcons.FolderAdd, stringResource(R.string.chat_page_create_folder), { showProfileSheet = false; showCreateFolderDialog = true })
                 DrawerEntry(HugeIcons.TransactionHistory, stringResource(R.string.projeto_drawer_backup), { showProfileSheet = false; navController.navigate(Screen.Backup) })
+                DrawerEntry(HugeIcons.Home01, stringResource(R.string.projeto_drawer_home), { showProfileSheet = false; navController.navigate(Screen.ProjetoHome) })
                 if (memoryDreaming) MemoryDreamingEntry { showProfileSheet = false; navController.navigate(Screen.AssistantMemory(settings.assistantId.toString())) }
             }
         }
@@ -320,9 +385,8 @@ fun ChatDrawerContent(
                 TextButton(
                     onClick = {
                         nicknameEditState.confirm()
-                    }
-                ,
-                    elevation = null,) {
+                    },
+                ) {
                     Text(stringResource(R.string.chat_page_save))
                 }
             },
@@ -330,9 +394,8 @@ fun ChatDrawerContent(
                 TextButton(
                     onClick = {
                         nicknameEditState.dismiss()
-                    }
-                ,
-                    elevation = null,) {
+                    },
+                ) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }
@@ -458,12 +521,11 @@ fun ChatDrawerContent(
                         drawerVm.createFolder(name)
                         showCreateFolderDialog = false
                     },
-                    enabled = name.isNotBlank()
-                ,
-                    elevation = null,) { Text(stringResource(R.string.chat_page_save)) }
+                    enabled = name.isNotBlank(),
+                ) { Text(stringResource(R.string.chat_page_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateFolderDialog = false }, elevation = null) {
+                TextButton(onClick = { showCreateFolderDialog = false }) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }
@@ -490,12 +552,11 @@ fun ChatDrawerContent(
                         drawerVm.renameFolder(folder.id, name)
                         folderToRename = null
                     },
-                    enabled = name.isNotBlank()
-                ,
-                    elevation = null,) { Text(stringResource(R.string.chat_page_save)) }
+                    enabled = name.isNotBlank(),
+                ) { Text(stringResource(R.string.chat_page_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { folderToRename = null }, elevation = null) {
+                TextButton(onClick = { folderToRename = null }) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }
@@ -517,12 +578,11 @@ fun ChatDrawerContent(
                         } else {
                             toaster.show(resources.getString(R.string.chat_page_delete_folder_generating), type = ToastType.Warning)
                         }
-                    }
-                ,
-                    elevation = null,) { Text(stringResource(R.string.chat_page_delete)) }
+                    },
+                ) { Text(stringResource(R.string.chat_page_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { folderToDelete = null }, elevation = null) {
+                TextButton(onClick = { folderToDelete = null }) {
                     Text(stringResource(R.string.chat_page_cancel))
                 }
             }
@@ -579,16 +639,11 @@ fun ChatDrawerContent(
 
 @Composable
 private fun DrawerActions(navController: Navigator) {
-    Column {
-        DrawerEntry(HugeIcons.Home01, stringResource(R.string.projeto_drawer_home), { navController.navigate(Screen.ProjetoHome) })
-        DrawerEntry(HugeIcons.ImageToVideo, stringResource(R.string.projeto_drawer_media), { navController.navigate(Screen.MediaCreationSessions) })
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         DrawerEntry(HugeIcons.Folder01, stringResource(R.string.projeto_drawer_projects), { navController.navigate(Screen.Workspaces) })
-        DrawerEntry(HugeIcons.Folder01, stringResource(R.string.projeto_repositories_title), { navController.navigate(Screen.Repositories) })
-        DrawerEntry(HugeIcons.ComputerTerminal01, stringResource(R.string.linux_page_title), { navController.navigate(Screen.SharedLinux) })
         DrawerEntry(HugeIcons.Codesandbox, stringResource(R.string.programming_title), { navController.navigate(Screen.Chat(Uuid.random().toString(), programmingSetup = true)) })
+        DrawerEntry(HugeIcons.Key01, stringResource(R.string.projeto_drawer_keys_router), { navController.navigate(Screen.Connections) })
         DrawerEntry(HugeIcons.InLove, stringResource(R.string.projeto_drawer_saved), { navController.navigate(Screen.Favorite) })
-        DrawerEntry(HugeIcons.Key01, stringResource(R.string.projeto_connections), { navController.navigate(Screen.Connections) })
-        DrawerEntry(HugeIcons.ArrowDataTransferHorizontal, stringResource(R.string.projeto_drawer_routing), { navController.navigate(Screen.FreeRouter) })
     }
 }
 
@@ -606,28 +661,30 @@ private fun DrawerEntry(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(14.dp),
         color = androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (trailingIcon != null) {
@@ -746,8 +803,6 @@ private fun FolderBar(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.chat_page_rename)) },
@@ -807,8 +862,6 @@ private fun ConversationSortButton(
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
         ) {
             ConversationSortOrder.entries.forEach { option ->
                 DropdownMenuItem(

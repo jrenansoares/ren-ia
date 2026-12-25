@@ -1,7 +1,5 @@
 package br.com.projetoia.app.ui.components.richtext
 
-import androidx.compose.ui.graphics.RectangleShape
-
 import android.content.ClipData
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
@@ -391,10 +389,10 @@ private fun HighlightCodeActions(
                 imageVector = HugeIcons.Download04,
                 contentDescription = stringResource(id = R.string.chat_page_save),
                 tint = iconTint,
-                modifier = Modifier
-                    .clip(RectangleShape)
-                    .onClick {
-                        val extension = when (language.lowercase()) {
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .onClick {
+                            val extension = when (language.lowercase()) {
                             "kotlin" -> "kt"
                             "java" -> "java"
                             "python" -> "py"
@@ -428,7 +426,7 @@ private fun HighlightCodeActions(
                 contentDescription = stringResource(id = R.string.code_block_copy),
                 tint = iconTint,
                 modifier = Modifier
-                    .clip(RectangleShape)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
                     .onClick {
                         scope.launch {
                             clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("code", code)))
@@ -445,7 +443,7 @@ private fun HighlightCodeActions(
                     contentDescription = if (previewMode) "Code" else stringResource(id = R.string.code_block_preview),
                     tint = iconTint,
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
                         .onClick {
                             onTogglePreviewMode()
                         }
@@ -460,7 +458,7 @@ private fun HighlightCodeActions(
                     contentDescription = stringResource(id = R.string.code_block_preview),
                     tint = iconTint,
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
                         .onClick {
                             val content = buildCodePreviewHtml(code = code, language = normalizedLanguage)
                             val contentId = WebViewContentCache.store(context.cacheDir, content)
@@ -494,7 +492,7 @@ private fun CodeBlockPreview(
 
     WebView(
         state = state,
-        modifier = modifier.clip(RectangleShape),
+        modifier = modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
     )
 }
 

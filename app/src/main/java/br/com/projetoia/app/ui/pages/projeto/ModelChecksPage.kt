@@ -16,19 +16,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +47,8 @@ import br.com.projetoia.app.data.ai.modelCheck
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.ui.components.nav.BackButton
 import br.com.projetoia.app.ui.components.ui.CardGroup
+import br.com.projetoia.app.ui.theme.CustomColors
+import br.com.projetoia.app.utils.plus
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import org.koin.compose.koinInject
@@ -79,18 +83,30 @@ fun ModelChecksPage() {
     val allCount = settings.providers.sumOf { it.models.size }
     val passed = settings.providers.sumOf { provider -> provider.models.count { model -> settings.modelCheck(provider, model)?.status == ModelCheckStatus.OK && settings.catalogAllows(provider, model) && (settings.routeHealth(provider, model)?.cooldownUntil ?: 0) <= System.currentTimeMillis() } }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.projeto_model_checks_title)) }, navigationIcon = { BackButton() })
+            LargeFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.projeto_model_checks_title)) },
+                navigationIcon = { BackButton() },
+                scrollBehavior = scrollBehavior,
+                colors = CustomColors.topBarColors,
+            )
         },
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = CustomColors.topBarColors.containerColor,
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = padding + PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Text(stringResource(R.string.projeto_model_checks_intro), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.projeto_model_checks_intro),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             item {
                 CardGroup {
@@ -103,7 +119,6 @@ fun ModelChecksPage() {
                     onClick = { manager.start(confirmedFreeOnly = true) },
                     enabled = !progress.running && pendingFreeModels > 0,
                     modifier = Modifier.fillMaxWidth(),
-                    elevation = null,
                 ) {
                     Text(stringResource(R.string.projeto_model_checks_batch))
                 }
@@ -118,7 +133,7 @@ fun ModelChecksPage() {
                                     val active = models.firstOrNull { it.second.id == activeId }
                                     if (active != null) Text(stringResource(R.string.projeto_model_checks_testing, active.second.displayName.ifBlank { active.second.modelId }))
                                 }
-                                Button(onClick = manager::cancel, elevation = null) { Text(stringResource(R.string.cancel)) }
+                                Button(onClick = manager::cancel) { Text(stringResource(R.string.cancel)) }
                             }
                         }
                     }
@@ -139,7 +154,7 @@ fun ModelChecksPage() {
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(R.string.ren_models_all, R.string.ren_models_ready, R.string.ren_models_tools, R.string.ren_models_vision).forEachIndexed { index, label ->
-                        FilterChip(selected = filter == index, onClick = { filter = index }, label = { Text(stringResource(label)) }, elevation = null)
+                        FilterChip(selected = filter == index, onClick = { filter = index }, label = { Text(stringResource(label)) })
                     }
                 }
             }
@@ -195,7 +210,6 @@ fun ModelChecksPage() {
                                         if (isFree) manager.start(provider.id, model.id, confirmedFreeOnly = true)
                                         else pendingPaidCheck = provider to model
                                     },
-                                    elevation = null,
                                 ) {
                                     Text(stringResource(if (result == null) R.string.projeto_model_checks_test else R.string.projeto_model_checks_retest))
                                 }
@@ -215,11 +229,10 @@ fun ModelChecksPage() {
                 TextButton(onClick = {
                     pendingPaidCheck = null
                     manager.start(provider.id, model.id, confirmedFreeOnly = false)
-                },
-                    elevation = null,) { Text(stringResource(R.string.projeto_model_checks_confirm)) }
+                }) { Text(stringResource(R.string.projeto_model_checks_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingPaidCheck = null }, elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { pendingPaidCheck = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

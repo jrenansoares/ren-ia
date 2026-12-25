@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.setting
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.annotation.StringRes
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
@@ -1329,7 +1328,7 @@ private fun ModelCard(
     Card(
         onClick = { dialogState.open(model.copy()) },
         modifier = modifier,
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = CustomColors.listItemColors.containerColor
         ),
@@ -1492,7 +1491,7 @@ private fun ProviderOverrideSettings(
         if (providerOverride != null) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RectangleShape,
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Column(

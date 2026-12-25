@@ -31,7 +31,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
@@ -308,7 +307,7 @@ private fun ImageGenScreen(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .clip(RectangleShape)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                             .clickable { showPreview = true },
                         contentScale = ContentScale.Crop
                     )
@@ -459,7 +458,7 @@ private fun InputBar(
                 },
                 enabled = isGenerating || canSend,
                 modifier = Modifier.size(40.dp),
-                shape = RectangleShape,
+                shape = androidx.compose.foundation.shape.CircleShape,
                 color = when {
                     isGenerating -> MaterialTheme.colorScheme.errorContainer
                     !canSend -> MaterialTheme.colorScheme.surfaceContainerHigh
@@ -500,7 +499,7 @@ private fun ReferenceImagesRow(
         images.forEach { image ->
             Surface(
                 modifier = Modifier.size(56.dp),
-                shape = RectangleShape,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
@@ -518,7 +517,7 @@ private fun ReferenceImagesRow(
                             .align(Alignment.TopEnd)
                             .padding(3.dp)
                             .size(20.dp),
-                        shape = RectangleShape,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
                     ) {
                         Box(contentAlignment = Alignment.Center) {

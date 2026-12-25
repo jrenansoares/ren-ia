@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.chat
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -651,7 +650,7 @@ private fun ExportedChatMessage(
                                     contentDescription = "Image",
                                     modifier = Modifier
                                         .sizeIn(maxHeight = 300.dp)
-                                        .clip(RectangleShape),
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                                 )
                             }
 

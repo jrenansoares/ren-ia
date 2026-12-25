@@ -39,7 +39,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -350,10 +349,10 @@ fun WorkspaceDetailPage(id: String) {
     state.exportResult?.let { result ->
         AlertDialog(
             onDismissRequest = vm::dismissExportResult,
-            title = { Text("导出结果") },
+            title = { Text(stringResource(R.string.workspace_export_result)) },
             text = { Text(result, modifier = Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
-                TextButton(onClick = vm::dismissExportResult, elevation = null) { Text(stringResource(R.string.common_confirm)) }
+                TextButton(onClick = vm::dismissExportResult) { Text(stringResource(R.string.common_confirm)) }
             },
         )
     }
@@ -572,7 +571,7 @@ private fun ShellStatusBadge(status: String?) {
         else -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
     }
     Surface(
-        shape = RectangleShape,
+        shape = androidx.compose.foundation.shape.CircleShape,
         color = containerColor,
         contentColor = contentColor,
     ) {
@@ -850,7 +849,7 @@ private fun WorkspaceFilesPage(
                 colors = CustomColors.floatingToolbarColors,
                 leadingContent = {
                     IconButton(onClick = { exitSelection() }) {
-                        Icon(HugeIcons.Cancel01, contentDescription = "取消多选")
+                        Icon(HugeIcons.Cancel01, contentDescription = stringResource(R.string.chat_page_clear_selection))
                     }
                 },
                 trailingContent = {
@@ -859,16 +858,13 @@ private fun WorkspaceFilesPage(
                             selectedPaths = if (allSelected) emptySet() else files.map { it.path }.toSet()
                         },
                     ) {
-                        Icon(HugeIcons.CheckList, contentDescription = if (allSelected) "取消全选" else "全选")
+                        Icon(HugeIcons.CheckList, contentDescription = stringResource(if (allSelected) R.string.chat_page_clear_selection else R.string.chat_page_select_all))
                     }
                 },
-                expandedShadowElevation = 0.dp,
-                collapsedShadowElevation = 0.dp,
             ) {
                 Button(
                     onClick = { onBatchExport(selectedFiles) },
                     enabled = selectedFiles.isNotEmpty() && !state.exporting,
-                    elevation = null,
                 ) {
                     Icon(
                         imageVector = HugeIcons.FileExport,
@@ -876,7 +872,7 @@ private fun WorkspaceFilesPage(
                         modifier = Modifier.size(ButtonDefaults.IconSize),
                     )
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text("导出 (${selectedFiles.size})")
+                    Text(stringResource(R.string.workspace_export_count, selectedFiles.size))
                 }
             }
         }
@@ -921,7 +917,7 @@ private fun WorkspacePathBar(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         color = CustomColors.listItemColors.containerColor,
     ) {
         Row(
@@ -956,7 +952,7 @@ private fun ExportProgressCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         color = CustomColors.listItemColors.containerColor,
     ) {
         Column(
@@ -964,7 +960,7 @@ private fun ExportProgressCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "正在导出 $completed/$total",
+                text = stringResource(R.string.workspace_exporting_progress, completed, total),
                 style = MaterialTheme.typography.bodyMedium,
             )
             LinearWavyProgressIndicator(
@@ -1018,6 +1014,7 @@ private fun WorkspaceFileItem(
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
     )
 
+    val selectFileLabel = stringResource(R.string.workspace_select_file)
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -1025,7 +1022,7 @@ private fun WorkspaceFileItem(
             .combinedClickable(
                 onClick = onOpen,
                 onLongClick = if (entry.isDirectory) null else onLongClick,
-                onLongClickLabel = if (entry.isDirectory) null else "选择文件",
+                onLongClickLabel = if (entry.isDirectory) null else selectFileLabel,
             ),
         shape = shape,
         color = containerColor,
@@ -1050,7 +1047,7 @@ private fun WorkspaceFileItem(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RectangleShape)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1171,7 +1168,7 @@ private fun WorkspaceFileItem(
 private fun ErrorCard(message: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {

@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -125,7 +124,7 @@ fun MediaCreationPage(id: String) {
     }
 
     Scaffold(
-        modifier = Modifier.heroContainer(mediaCreationHeroKey(id), RectangleShape),
+        modifier = Modifier.heroContainer(mediaCreationHeroKey(id), androidx.compose.foundation.shape.RoundedCornerShape(20.dp)),
         topBar = {
             TopAppBar(
                 title = {
@@ -142,7 +141,7 @@ fun MediaCreationPage(id: String) {
                         Surface(
                             onClick = { renaming = true },
                             enabled = current != null,
-                            shape = RectangleShape,
+                            shape = MaterialTheme.shapes.medium,
                             color = Color.Transparent,
                         ) {
                             Text(
@@ -357,7 +356,7 @@ private fun TimelineEmpty(
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerHighest
                     },
-                    shape = RectangleShape,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -387,8 +386,6 @@ private fun TimelineEmpty(
             )
             Button(
                 onClick = onOpenMediaSettings,
-                shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
-                elevation = null,
             ) {
                 Text(stringResource(R.string.media_creation_page_go_configure))
             }
@@ -433,8 +430,6 @@ private fun MediaCreationSelectionBar(
             }
             TextButton(
                 onClick = { if (allSelected) vm.clearSelection() else vm.selectAll() },
-                shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
-                elevation = null,
             ) {
                 Text(
                     stringResource(
@@ -455,9 +450,7 @@ private fun MediaCreationSelectionBar(
                     }
                 },
                 enabled = selectedCount > 0 && !saving,
-                shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                elevation = null,
             ) {
                 Icon(HugeIcons.Download01, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -468,7 +461,6 @@ private fun MediaCreationSelectionBar(
             Button(
                 onClick = onDelete,
                 enabled = selectedCount > 0 && !saving,
-                shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,

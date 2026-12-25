@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -198,14 +197,14 @@ private fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(24.dp)
-            .clip(RectangleShape)
+            .clip(androidx.compose.foundation.shape.CircleShape)
             .then(
                 if (selected) {
                     Modifier.background(MaterialTheme.colorScheme.primary)
                 } else {
                     Modifier
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .border(2.dp, MaterialTheme.colorScheme.outline, RectangleShape)
+                        .border(2.dp, MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.CircleShape)
                 }
             ),
         contentAlignment = Alignment.Center,
@@ -277,7 +276,7 @@ private fun InputThumbnail(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(RectangleShape)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
             .clickable { onPreview(MediaPreview(file, isVideo)) },
     ) {
         MediaThumbnail(
@@ -313,7 +312,7 @@ private fun RecordProgress(record: MediaCreationRecord) {
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -346,7 +345,7 @@ private fun RecordFailure(record: MediaCreationRecord) {
         } else {
             MaterialTheme.colorScheme.onErrorContainer
         },
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     ) {
         SelectionContainer {
@@ -425,7 +424,7 @@ private fun OutputTile(
     Box(
         modifier = modifier
             .aspectRatio(output.aspectRatio())
-            .clip(RectangleShape)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
             .clickable { onPreview(MediaPreview(file, output.isVideo)) },
     ) {
         MediaThumbnail(
@@ -442,7 +441,7 @@ private fun OutputTile(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.5f), RectangleShape)
+                    .background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
                     .padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
@@ -485,7 +484,7 @@ private fun OutputMenu(
             modifier = Modifier
                 .padding(6.dp)
                 .size(28.dp)
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(Color.Black.copy(alpha = 0.45f))
                 .clickable { expanded = true },
             contentAlignment = Alignment.Center,
@@ -497,7 +496,7 @@ private fun OutputMenu(
                 modifier = Modifier.size(16.dp),
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             if (output.isVideo) {
                 MenuItem(stringResource(R.string.media_creation_page_continue_video_long), HugeIcons.Video01) {
                     vm.continueVideo(output)
@@ -702,7 +701,7 @@ private fun VersionSwitcher(
             contentDescription = description,
             tint = color,
             modifier = Modifier
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.CircleShape)
                 .alpha(if (enabled) 1f else 0.5f)
                 .clickable(enabled = enabled) { onSwitch(offset) }
                 .padding(8.dp)
@@ -731,7 +730,6 @@ private fun ActionChip(text: String, icon: ImageVector, onClick: () -> Unit) {
     FilledTonalButton(
         onClick = onClick,
         // 按下时圆角收紧
-        shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
         modifier = Modifier.heightIn(min = height),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -760,7 +758,6 @@ private fun ActionIcon(
             FilledTonalIconButton(
                 onClick = onClick,
                 // 按下时圆角收紧
-                shapes = IconButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
                 modifier = Modifier.size(
                     IconButtonDefaults.extraSmallContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)
                 ),

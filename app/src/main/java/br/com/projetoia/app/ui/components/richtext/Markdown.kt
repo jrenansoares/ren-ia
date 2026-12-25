@@ -20,7 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
@@ -58,6 +60,7 @@ import kotlinx.datetime.toLocalDateTime
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Download04
+import br.com.projetoia.app.R
 import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.repository.WorkspaceRepository
 import br.com.projetoia.app.ui.context.LocalSettings
@@ -169,7 +172,7 @@ fun MarkdownBlock(
                     model = rememberWorkspaceImageUrl(image.url),
                     contentDescription = image.alt,
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(RoundedCornerShape(14.dp))
                         .widthIn(min = 120.dp)
                         .heightIn(min = 120.dp),
                 )
@@ -284,7 +287,7 @@ private fun citationWidget(link: MarkdownInline.Link, onClick: (String) -> Unit)
             modifier = Modifier
                 .clickable { onClick(id.trim()) }
                 .fillMaxSize()
-                .clip(RectangleShape)
+                .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.tertiaryContainer),
             contentAlignment = Alignment.Center,
         ) {
@@ -344,7 +347,7 @@ private fun TableCard(table: MarkdownBlock.Table) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "表格",
+                text = stringResource(R.string.markdown_table_title),
                 fontSize = 12.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -356,14 +359,14 @@ private fun TableCard(table: MarkdownBlock.Table) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val iconSize = 16.dp
-                val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
 
                 Icon(
                     imageVector = HugeIcons.Copy01,
-                    contentDescription = "Copy",
+                    contentDescription = stringResource(R.string.copy),
                     tint = iconTint,
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(CircleShape)
                         .onClick {
                             scope.launch {
                                 clipboardManager.setClipEntry(ClipEntry(ClipData.newPlainText("table", tableText)))
@@ -375,10 +378,10 @@ private fun TableCard(table: MarkdownBlock.Table) {
 
                 Icon(
                     imageVector = HugeIcons.Download04,
-                    contentDescription = "Download",
+                    contentDescription = stringResource(R.string.markdown_table_download),
                     tint = iconTint,
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(CircleShape)
                         .onClick {
                             createDocumentLauncher.launch(
                                 "table_${
@@ -394,7 +397,7 @@ private fun TableCard(table: MarkdownBlock.Table) {
         MarkdownDefaults.Table(
             table = table,
             outerBorder = null,
-            shape = RectangleShape,
+            shape = RoundedCornerShape(0.dp),
         )
     }
 }

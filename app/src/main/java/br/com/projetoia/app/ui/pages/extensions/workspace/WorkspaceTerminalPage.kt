@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.extensions.workspace
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import android.graphics.Typeface
 import androidx.compose.foundation.background
@@ -413,7 +412,7 @@ private fun TerminalExtraKey(
                 } else {
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
                 },
-                shape = RectangleShape,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),

@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,10 +72,6 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
-import me.rerere.hugeicons.stroke.File02
-import me.rerere.hugeicons.stroke.Code
-import me.rerere.hugeicons.stroke.Folder01
-import me.rerere.hugeicons.stroke.Message01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.LeftToRightListBullet
 import me.rerere.hugeicons.stroke.Menu03
@@ -316,12 +313,14 @@ private fun ChatPageContent(
     programmingSetup: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
     val toaster = LocalToaster.current
     val workspaceRepository: WorkspaceRepository = koinInject()
 
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val hazeState = rememberHazeState()
     var showFilesSheet by remember { mutableStateOf(false) }
+    var programmingOpenRequest by remember { mutableStateOf(0) }
     val allowAudioVideoAttachments =
         currentChatModel?.findProvider(setting.providers) is ProviderSetting.Google
     val attachmentPickerActions = rememberChatAttachmentPickerActions(
@@ -393,8 +392,9 @@ private fun ChatPageContent(
                     ProgrammingModePanel(
                         conversation = conversation,
                         settings = setting,
-                            executing = loadingJob != null || conversation.isAwaitingToolApproval || voiceState.isActive,
+                        executing = loadingJob != null || conversation.isAwaitingToolApproval || voiceState.isActive,
                         openInitially = programmingSetup,
+                        openRequestKey = programmingOpenRequest,
                     )
                     ChatInput(
                         onStartVoiceMode = onStartVoiceMode.takeIf { conversation.voiceModeAllowed },
@@ -419,7 +419,7 @@ private fun ChatPageContent(
                     },
                     onSendClick = {
                         if (currentChatModel == null && !setting.freeRouter.enabled && conversation.config?.programmingMode != true) {
-                            toaster.show("请先选择模型", type = ToastType.Error)
+                            toaster.show(resources.getString(R.string.chat_page_select_model_first), type = ToastType.Error)
                             return@ChatInput
                         }
                         if (inputState.isEditing()) {
@@ -456,9 +456,6 @@ private fun ChatPageContent(
                         showFilesSheet = true
                     },
                     )
-                    if (conversation.messageNodes.isEmpty() && loadingJob == null && !programmingSetup) {
-                        ChatHomeDock(navController)
-                    }
                 }
             },
             containerColor = Color.Transparent,
@@ -526,6 +523,9 @@ private fun ChatPageContent(
                 onConversationSystemPromptChange = { newPrompt ->
                     vm.updateConversationSystemPrompt(newPrompt)
                 },
+                onOpenProgramming = { programmingOpenRequest++ },
+                onOpenProjects = { navController.navigate(Screen.Workspaces) },
+                onOpenConnections = { navController.navigate(Screen.Connections) },
             )
         }
 
@@ -539,74 +539,12 @@ private fun ChatPageContent(
                 vm = vm,
                 attachmentPickerActions = attachmentPickerActions,
                 onStartVoiceMode = onStartVoiceMode,
+                onOpenProgramming = {
+                    showFilesSheet = false
+                    programmingOpenRequest++
+                },
                 onDismiss = { showFilesSheet = false },
             )
-        }
-    }
-}
-
-@Composable
-private fun ChatHomeDock(navController: Navigator) {
-    val items = listOf(
-        Triple(HugeIcons.Message01, R.string.projeto_chat_tab_chat) {
-            navController.navigate(Screen.Chat(Uuid.random().toString()))
-        },
-        Triple(HugeIcons.Folder01, R.string.projeto_chat_tab_projects) {
-            navController.navigate(Screen.Workspaces)
-        },
-        Triple(HugeIcons.Code, R.string.projeto_chat_tab_code) {
-            navController.navigate(Screen.Chat(Uuid.random().toString(), programmingSetup = true))
-        },
-        Triple(HugeIcons.File02, R.string.projeto_chat_tab_files) {
-            navController.navigate(Screen.SettingFiles)
-        },
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(top = 2.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.forEachIndexed { index, (icon, labelId, onClick) ->
-            val selected = index == 0
-            Surface(
-                onClick = onClick,
-                modifier = Modifier.weight(1f),
-                shape = CircleShape,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                border = if (selected) null else BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                ),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = stringResource(labelId),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }
@@ -621,6 +559,7 @@ private fun ChatFilesPickerSheet(
     vm: ChatVM,
     attachmentPickerActions: ChatAttachmentPickerActions,
     onStartVoiceMode: () -> Unit,
+    onOpenProgramming: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
@@ -682,6 +621,10 @@ private fun ChatFilesPickerSheet(
                     onStartVoiceMode()
                 }
             } else null,
+            onOpenProgramming = {
+                dismissAll()
+                onOpenProgramming()
+            },
         )
     }
 }
@@ -728,7 +671,7 @@ private fun TopBar(
                     androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = HugeIcons.Menu03,
-                            contentDescription = "Messages",
+                            contentDescription = stringResource(R.string.projeto_drawer_conversations),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -817,7 +760,7 @@ private fun TopBar(
                     ) {
                         Icon(
                             imageVector = HugeIcons.MessageAdd01,
-                            contentDescription = "New Message",
+                            contentDescription = stringResource(R.string.chat_page_new_chat),
                             modifier = Modifier.size(19.dp),
                         )
                     }
@@ -827,7 +770,7 @@ private fun TopBar(
                     ) {
                         Icon(
                             imageVector = if (previewMode) HugeIcons.Cancel01 else HugeIcons.LeftToRightListBullet,
-                            contentDescription = "Chat Options",
+                            contentDescription = stringResource(R.string.chat_page_options),
                             modifier = Modifier.size(19.dp),
                         )
                     }

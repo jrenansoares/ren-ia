@@ -154,7 +154,11 @@ fun ChatMessage(
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (!message.parts.isEmptyUIMessage()) {
+        val showUserHeader = message.role == MessageRole.USER && settings.showUserAvatar
+        val showAssistantHeader = message.role == MessageRole.ASSISTANT &&
+            (model != null || assistant?.useAssistantAvatar == true) &&
+            (settings.showModelIcon || settings.showModelName)
+        if (!message.parts.isEmptyUIMessage() && (showUserHeader || showAssistantHeader)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth(),

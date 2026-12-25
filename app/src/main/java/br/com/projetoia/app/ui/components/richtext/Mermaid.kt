@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.components.richtext
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -115,7 +114,7 @@ fun Mermaid(
         WebView(
             state = webViewState,
             modifier = Modifier
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                 .height(200.dp),
         )
 

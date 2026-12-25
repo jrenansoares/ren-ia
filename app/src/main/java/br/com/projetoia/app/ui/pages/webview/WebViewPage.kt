@@ -116,8 +116,6 @@ fun WebViewPage(url: String, contentId: String) {
                         DropdownMenu(
                             expanded = showDropdown,
                             onDismissRequest = { showDropdown = false },
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Open in Browser") },

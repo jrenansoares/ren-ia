@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.debug
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -403,7 +402,7 @@ private fun ColorsPage() {
 
 @Composable
 private fun ColorTokenItem(name: String, color: Color) {
-    val shape = RectangleShape
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -417,9 +416,9 @@ private fun ColorTokenItem(name: String, color: Color) {
             modifier = Modifier
                 .height(40.dp)
                 .weight(1f)
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                 .background(color)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RectangleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
         )
         Column(modifier = Modifier.weight(2f)) {
             Text(name, style = MaterialTheme.typography.bodyMedium)

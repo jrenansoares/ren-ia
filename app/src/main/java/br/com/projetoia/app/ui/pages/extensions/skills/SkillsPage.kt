@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -135,7 +134,7 @@ fun SkillsPage() {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showImportSheet = true }, shape = androidx.compose.ui.graphics.RectangleShape, elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) {
+            FloatingActionButton(onClick = { showImportSheet = true }) {
                 Icon(HugeIcons.Add01, contentDescription = null)
             }
         },
@@ -180,7 +179,7 @@ fun SkillsPage() {
                             }
                         },
                         singleLine = true,
-                        shape = RectangleShape,
+                        shape = androidx.compose.foundation.shape.CircleShape,
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
@@ -379,7 +378,7 @@ private fun SkillCard(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         color = CustomColors.listItemColors.containerColor,
     ) {
         Row(

@@ -1,6 +1,6 @@
 package br.com.projetoia.app.ui.pages.setting
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -134,11 +134,6 @@ fun SettingPage(vm: SettingVM = koinViewModel()) {
                             selected = colorMode,
                             onSelect = {
                                 colorMode = it
-                                navController.navigate(Screen.Setting) {
-                                    popUpTo(Screen.Setting) {
-                                        inclusive = true
-                                    }
-                                }
                             },
                         ) { mode, selected ->
                             ConnectedChoiceLabel(
@@ -336,7 +331,7 @@ private fun ProviderConfigWarningCard(onClick: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .background(MaterialTheme.colorScheme.error, RectangleShape),
+                        .background(MaterialTheme.colorScheme.error, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -367,7 +362,6 @@ private fun ProviderConfigWarningCard(onClick: () -> Unit) {
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
-                elevation = null,
             ) {
                 Text(stringResource(R.string.setting_page_config))
             }

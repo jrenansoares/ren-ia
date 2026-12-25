@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -241,7 +240,7 @@ internal fun MediaThumbnail(
                 tint = Color.White,
                 modifier = Modifier
                     .size(playIconSize + 12.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), RectangleShape)
+                    .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape)
                     .padding(6.dp),
             )
         }

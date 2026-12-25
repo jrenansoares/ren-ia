@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.setting
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -376,7 +375,7 @@ private fun FileItem(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         color = CustomColors.listItemColors.containerColor,
     ) {
         Column {
@@ -386,7 +385,7 @@ private fun FileItem(
                     .aspectRatio(4f / 3f)
                     .padding(FileItemPreviewInset)
                     // 预览图内缩一圈，圆角跟着减小，和卡片外沿保持同心
-                    .clip(RectangleShape)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             ) {
                 if (file.mimeType.startsWith("image/")) {
@@ -403,7 +402,7 @@ private fun FileItem(
                             .size(64.dp)
                             .background(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RectangleShape,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                             ),
                         contentAlignment = Alignment.Center
                     ) {

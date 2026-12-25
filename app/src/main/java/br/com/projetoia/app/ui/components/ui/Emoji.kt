@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.components.ui
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,7 +82,7 @@ fun EmojiPicker(
                     .height(height.dp)
                     .background(
                         MaterialTheme.colorScheme.surface,
-                        RectangleShape
+                        androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
                     )
                     .padding(8.dp)
             ) {
@@ -109,7 +108,7 @@ fun EmojiPicker(
                             onSearch = { /* Handle search */ }
                         ),
                         singleLine = true,
-                        shape = RectangleShape
+                        shape = androidx.compose.foundation.shape.CircleShape
                     )
                 }
 
@@ -132,7 +131,7 @@ fun EmojiPicker(
                                         lazyListState.animateScrollToItem(0)
                                     }
                                 }
-                                .clip(RectangleShape),
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isSelected) {
                                     MaterialTheme.colorScheme.primary
@@ -247,7 +246,7 @@ private fun EmojiItem(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .clip(RectangleShape)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
             .background(
                 MaterialTheme.colorScheme.surfaceVariant.copy(
                     alpha = if (hasVariants) 0.5f else 0.3f
@@ -281,9 +280,9 @@ private fun EmojiModifierPicker(
             modifier = Modifier
                 .wrapContentSize()
                 .padding(16.dp),
-            shape = RectangleShape,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 0.dp,
+            shadowElevation = 4.dp,
             tonalElevation = 0.dp
         ) {
             Column(
@@ -303,7 +302,7 @@ private fun EmojiModifierPicker(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clickable { onEmojiSelected(variant) }
-                                .clip(RectangleShape)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                             contentAlignment = Alignment.Center
                         ) {

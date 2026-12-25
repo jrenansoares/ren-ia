@@ -40,7 +40,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
@@ -414,7 +413,7 @@ private fun EditingBar(onStop: () -> Unit, modifier: Modifier = Modifier) {
             contentDescription = stringResource(R.string.media_creation_page_stop_editing),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.CircleShape)
                 .clickable(onClick = onStop)
                 .padding(4.dp)
                 .size(16.dp),
@@ -467,7 +466,6 @@ private fun ComposerChip(
     FilledTonalButton(
         onClick = onClick,
         // 按下时圆角收紧
-        shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
         modifier = modifier,
         contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight, hasStartIcon = true),
         elevation = null,
@@ -489,7 +487,6 @@ private fun GenerateButton(enabled: Boolean, onClick: () -> Unit) {
     // 页面上最主要的操作：比旁边的按钮宽一截，按下时圆角收紧
     FilledIconButton(
         onClick = onClick,
-        shapes = IconButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
         modifier = Modifier.size(
             IconButtonDefaults.smallContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide)
         ),
@@ -557,7 +554,7 @@ private fun AssetRow(
 }
 
 private val AssetTileSize = 60.dp
-private val AssetTileShape = RectangleShape
+private val AssetTileShape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
 
 @Composable
 private fun AssetTile(
@@ -589,7 +586,7 @@ private fun AssetTile(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .clip(RectangleShape)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
                     .background(Color.Black.copy(alpha = 0.5f))
                     .padding(vertical = 1.dp),
             )
@@ -599,7 +596,7 @@ private fun AssetTile(
                 .align(Alignment.TopEnd)
                 .padding(3.dp)
                 .size(20.dp)
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.CircleShape)
                 .background(Color.Black.copy(alpha = 0.55f))
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
@@ -611,7 +608,7 @@ private fun AssetTile(
                 modifier = Modifier.size(12.dp),
             )
         }
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
             roleOptions.forEach { role ->
                 DropdownMenuItem(
                     text = {
@@ -742,7 +739,7 @@ private fun AssetPickerSheet(
                         poster = item.output.posterPath?.let(resolve),
                         modifier = Modifier
                             .aspectRatio(1f)
-                            .clip(RectangleShape)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                             .clickable { onSelect(item.output) },
                     )
                 }
@@ -825,7 +822,7 @@ private fun ModelRow(
 ) {
     Surface(
         onClick = onClick,
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
     ) {
         Row(
@@ -1187,9 +1184,9 @@ private fun ToggleParam(
                         .weight(1f)
                         .semantics { role = Role.RadioButton },
                     shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
-                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
                     colors = ToggleButtonDefaults.colors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,

@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +41,7 @@ fun ChatMessageBranchSelector(
                 imageVector = HugeIcons.ArrowLeft01,
                 contentDescription = "Prev",
                 modifier = Modifier
-                    .clip(RectangleShape)
+                    .clip(CircleShape)
                     .alpha(if (node.selectIndex == 0) 0.5f else 1f)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -71,7 +71,7 @@ fun ChatMessageBranchSelector(
                 imageVector = HugeIcons.ArrowRight01,
                 contentDescription = "Next",
                 modifier = Modifier
-                    .clip(RectangleShape)
+                    .clip(CircleShape)
                     .alpha(if (node.selectIndex == node.messages.lastIndex) 0.5f else 1f)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

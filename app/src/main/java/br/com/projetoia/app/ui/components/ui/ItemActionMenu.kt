@@ -53,8 +53,6 @@ fun ItemActionMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
         ) {
             actions.forEach { action ->
                 DropdownMenuItem(

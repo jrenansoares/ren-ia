@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -83,8 +84,6 @@ fun ChatMessageNerdLine(
         tooltip = {
             RichTooltip(
                 title = { Text(stringResource(R.string.chat_message_usage_title)) },
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
             ) {
                 UsageDetails(stats, contextLength)
             }
@@ -99,7 +98,7 @@ fun ChatMessageNerdLine(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable { scope.launch { tooltipState.show() } }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
@@ -242,7 +241,7 @@ private fun ContextUsageBar(
                     Box(
                         modifier = Modifier
                             .size(6.dp)
-                            .background(segment.color, RectangleShape)
+                            .background(segment.color, CircleShape)
                     )
                     Text(
                         text = "${segment.label} ${segment.tokens.exact()}",

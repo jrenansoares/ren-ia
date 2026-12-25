@@ -791,7 +791,7 @@ private fun ModelItem(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "[${providerSetting.name.uppercase()}]",
+                        text = providerSetting.name,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,

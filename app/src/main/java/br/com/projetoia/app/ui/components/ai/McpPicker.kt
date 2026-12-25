@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.components.ai
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as AnimatedVisibility
@@ -289,7 +288,7 @@ fun McpPicker(
                         )
                     )
                 },
-                shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                shapes = ListItemDefaults.segmentedShapes(index = index, count = enabledServers.size),
                 colors = colors,
                 leadingContent = {
                     when (status) {

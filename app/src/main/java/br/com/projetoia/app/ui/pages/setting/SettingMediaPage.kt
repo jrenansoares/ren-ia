@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.setting
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -251,9 +250,8 @@ private fun MediaProviderItem(
     Card(
         onClick = onEdit,
         modifier = modifier,
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = CustomColors.listItemColors.containerColor),
-        elevation = androidx.compose.material3.CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),

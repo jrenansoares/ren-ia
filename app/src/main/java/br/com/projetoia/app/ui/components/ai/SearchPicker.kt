@@ -1,7 +1,5 @@
 package br.com.projetoia.app.ui.components.ai
 
-import androidx.compose.ui.graphics.RectangleShape
-
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as AnimatedVisibility
 import br.com.projetoia.app.ui.modifier.ImmediateFloatAsState as animateFloatAsState
@@ -251,15 +249,14 @@ private fun SearchPicker(
                         .heightIn(min = 52.dp)
                         .semantics { role = Role.RadioButton },
                     shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
-                        modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                     },
                     colors = ToggleButtonDefaults.colors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ),
                     contentPadding = PaddingValues(horizontal = 8.dp),
-                    elevation = null,
                 ) {
                     AnimatedVisibility(
                         visible = selected,
@@ -298,7 +295,7 @@ private fun SearchPicker(
         ) {
             SegmentedListItem(
                 onClick = onSelectProvider,
-                shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
                 modifier = Modifier.padding(top = 12.dp),
                 leadingContent = {
                     if (currentService != null) {
@@ -379,7 +376,7 @@ internal fun SearchProviderPicker(
                 SegmentedListItem(
                     selected = selected,
                     onClick = { onUpdateSearchService(index) },
-                    shapes = ListItemDefaults.shapes(shape = RectangleShape),
+                    shapes = ListItemDefaults.segmentedShapes(index = index, count = services.size),
                     leadingContent = {
                         AutoAIIcon(
                             name = service.displayName,

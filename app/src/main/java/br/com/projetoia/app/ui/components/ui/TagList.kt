@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
@@ -78,10 +77,10 @@ fun TagsInput(
 
         // 添加按钮
         Surface(
-            shape = RectangleShape,
-            tonalElevation = 0.dp,
+            shape = androidx.compose.foundation.shape.CircleShape,
+            tonalElevation = 1.dp,
             modifier = Modifier
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.CircleShape)
                 .clickable { showAddDialog = true }) {
             Icon(
                 imageVector = HugeIcons.Add01,

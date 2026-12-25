@@ -1,7 +1,5 @@
 package br.com.projetoia.app.ui.components.ai
 
-import androidx.compose.ui.graphics.RectangleShape
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -169,8 +167,6 @@ private fun AssistantPickerSheet(
                             },
                             label = { Text(tag.name) },
                             selected = tag.id in selectedTagIds,
-                            shape = RectangleShape,
-                            elevation = null,
                         )
                     }
                 }

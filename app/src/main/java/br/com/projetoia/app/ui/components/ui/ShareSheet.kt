@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.components.ui
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -85,7 +84,7 @@ fun ShareSheet(
                 QRCode(
                     value = state.currentProvider?.encodeForShare() ?: "",
                     modifier = Modifier
-                        .clip(RectangleShape)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                         .fillMaxWidth()
                         .aspectRatio(1f)
                 )

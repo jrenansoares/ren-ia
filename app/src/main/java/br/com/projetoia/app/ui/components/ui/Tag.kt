@@ -1,6 +1,6 @@
 package br.com.projetoia.app.ui.components.ui
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,7 +52,7 @@ fun Tag(
     ProvideTextStyle(MaterialTheme.typography.labelSmall.copy(color = textColor)) {
         Row(
             modifier = modifier
-                .clip(RectangleShape)
+                .clip(RoundedCornerShape(8.dp))
                 .background(background)
                 .let {
                     if (onClick != null) {

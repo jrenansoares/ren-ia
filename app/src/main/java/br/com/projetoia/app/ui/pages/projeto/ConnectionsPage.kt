@@ -14,13 +14,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,11 +29,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
@@ -54,7 +57,9 @@ import br.com.projetoia.app.ui.components.nav.BackButton
 import br.com.projetoia.app.ui.components.ui.CardGroup
 import br.com.projetoia.app.ui.components.ui.AutoAIIcon
 import br.com.projetoia.app.ui.context.LocalNavController
+import br.com.projetoia.app.ui.theme.CustomColors
 import br.com.projetoia.app.utils.openUrl
+import br.com.projetoia.app.utils.plus
 import org.koin.compose.koinInject
 
 @Composable
@@ -71,18 +76,33 @@ fun ConnectionsPage() {
     var selected by remember { mutableStateOf<ConnectionService?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.projeto_connections)) }, navigationIcon = { BackButton() })
-    }) { padding ->
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.projeto_connections)) },
+                navigationIcon = { BackButton() },
+                scrollBehavior = scrollBehavior,
+                colors = CustomColors.topBarColors,
+            )
+        },
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = CustomColors.topBarColors.containerColor,
+    ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = padding + PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                Text(stringResource(R.string.projeto_connections_intro), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.projeto_connections_intro),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             item {
-                Button(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(), elevation = null) {
+                Button(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.projeto_connection_add_button))
                 }
             }
@@ -91,7 +111,13 @@ fun ConnectionsPage() {
                     item(
                         onClick = { nav.navigate(Screen.ModelChecks) },
                         headlineContent = { Text(stringResource(R.string.projeto_model_checks_open)) },
-                        supportingContent = { Text(stringResource(R.string.projeto_model_checks_intro)) },
+                        supportingContent = {
+                            Text(
+                                stringResource(R.string.projeto_model_checks_intro),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                     )
                 }
             }
@@ -192,7 +218,7 @@ fun ConnectionsPage() {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(onClick = { context.openUrl(service.keyUrl) }, enabled = !busy, elevation = null) { Text(stringResource(R.string.projeto_connection_get_key)) }
+                    TextButton(onClick = { context.openUrl(service.keyUrl) }, enabled = !busy) { Text(stringResource(R.string.projeto_connection_get_key)) }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (busy) CircularProgressIndicator()
                 }
@@ -229,11 +255,10 @@ fun ConnectionsPage() {
                             busy = false
                         }
                     }
-                },
-                    elevation = null,) { Text(stringResource(R.string.projeto_connection_test_save)) }
+                }) { Text(stringResource(R.string.projeto_connection_test_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { selected = null }, enabled = !busy, elevation = null) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { selected = null }, enabled = !busy) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

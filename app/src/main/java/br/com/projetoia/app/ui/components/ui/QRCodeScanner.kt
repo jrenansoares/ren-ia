@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.components.ui
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -102,7 +101,7 @@ fun QRCodeScannerDialog(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(240.dp)
-                    .border(2.dp, Color.White.copy(alpha = 0.8f), RectangleShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.8f), androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
             )
             IconButton(
                 onClick = onDismissRequest,

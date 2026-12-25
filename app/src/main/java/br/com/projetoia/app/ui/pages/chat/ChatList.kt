@@ -6,7 +6,10 @@ import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.ArrowDownDouble
 import me.rerere.hugeicons.stroke.ArrowUpDouble
+import me.rerere.hugeicons.stroke.Codesandbox
 import me.rerere.hugeicons.stroke.CursorPointer01
+import me.rerere.hugeicons.stroke.Folder01
+import me.rerere.hugeicons.stroke.Key01
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Cancel01
 import br.com.projetoia.app.ui.modifier.ImmediateContent as MaterialAnimatedContent
@@ -29,6 +32,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -150,6 +155,9 @@ fun ChatList(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
+    onOpenProgramming: (() -> Unit)? = null,
+    onOpenProjects: (() -> Unit)? = null,
+    onOpenConnections: (() -> Unit)? = null,
 ) {
     AnimatedContent(
         targetState = previewMode,
@@ -192,6 +200,9 @@ fun ChatList(
                 onToolAnswer = onToolAnswer,
                 onToggleFavorite = onToggleFavorite,
                 onConversationSystemPromptChange = onConversationSystemPromptChange,
+                onOpenProgramming = onOpenProgramming,
+                onOpenProjects = onOpenProjects,
+                onOpenConnections = onOpenConnections,
             )
         }
     }
@@ -241,6 +252,9 @@ private fun ChatListNormal(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
+    onOpenProgramming: (() -> Unit)? = null,
+    onOpenProjects: (() -> Unit)? = null,
+    onOpenConnections: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
@@ -371,6 +385,46 @@ private fun ChatListNormal(
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center,
                         )
+                        val quickActions = buildList {
+                            onOpenProgramming?.let { add(Triple(HugeIcons.Codesandbox, R.string.programming_title, it)) }
+                            onOpenProjects?.let { add(Triple(HugeIcons.Folder01, R.string.projeto_drawer_projects, it)) }
+                            onOpenConnections?.let { add(Triple(HugeIcons.Key01, R.string.projeto_connections, it)) }
+                        }
+                        if (quickActions.isNotEmpty()) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                quickActions.forEach { (icon, labelRes, onClick) ->
+                                    Surface(
+                                        onClick = onClick,
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -507,7 +561,7 @@ private fun ChatListNormal(
                 ) {
                     Tooltip(
                         tooltip = {
-                            Text("Clear selection")
+                            Text(stringResource(R.string.chat_page_clear_selection))
                         }
                     ) {
                         IconButton(
@@ -521,7 +575,7 @@ private fun ChatListNormal(
                     }
                     Tooltip(
                         tooltip = {
-                            Text("Select all")
+                            Text(stringResource(R.string.chat_page_select_all))
                         }
                     ) {
                         IconButton(
@@ -538,7 +592,7 @@ private fun ChatListNormal(
                     }
                     Tooltip(
                         tooltip = {
-                            Text("Confirm")
+                            Text(stringResource(R.string.confirm))
                         }
                     ) {
                         FilledIconButton(
@@ -702,7 +756,7 @@ private fun ChatListPreview(
                     IconButton(onClick = { searchQuery = "" }) {
                         Icon(
                             imageVector = HugeIcons.Cancel01,
-                            contentDescription = "Clear",
+                            contentDescription = stringResource(R.string.chat_page_search_clear),
                             modifier = Modifier.size(20.dp)
                         )
                     }

@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.extensions
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.annotation.StringRes
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
@@ -309,7 +308,7 @@ private fun ModeInjectionCard(
     Card(
         onClick = onEdit,
         modifier = modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = CustomColors.listItemColors.containerColor
         ),
@@ -718,7 +717,7 @@ private fun LorebookCard(
     Card(
         onClick = onEdit,
         modifier = modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = CustomColors.listItemColors.containerColor
         ),

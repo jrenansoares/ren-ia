@@ -1,7 +1,5 @@
 package br.com.projetoia.app.ui.pages.extensions
 
-import androidx.compose.ui.graphics.RectangleShape
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,7 +67,7 @@ fun QuickMessagesPage(vm: QuickMessagesVM = koinViewModel()) {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }, shape = androidx.compose.ui.graphics.RectangleShape, elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) {
+            FloatingActionButton(onClick = { showAddDialog = true }) {
                 Icon(HugeIcons.Add01, contentDescription = null)
             }
         },
@@ -154,7 +152,7 @@ private fun QuickMessageCard(
     Surface(
         onClick = onEdit,
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         color = CustomColors.listItemColors.containerColor,
     ) {
         Row(

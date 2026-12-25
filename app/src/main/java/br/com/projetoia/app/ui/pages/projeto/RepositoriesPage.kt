@@ -13,12 +13,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +41,8 @@ import br.com.projetoia.app.data.repository.WorkspaceRepository
 import br.com.projetoia.app.ui.components.nav.BackButton
 import br.com.projetoia.app.ui.components.ui.CardGroup
 import br.com.projetoia.app.ui.context.LocalNavController
+import br.com.projetoia.app.ui.theme.CustomColors
+import br.com.projetoia.app.utils.plus
 import br.com.projetoia.app.Screen
 import org.koin.compose.koinInject
 import me.rerere.workspace.WorkspaceShellStatus
@@ -79,40 +83,47 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
 
     LaunchedEffect(repository) { refreshRepositories() }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
-            TopAppBar(
+            LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.projeto_repositories_title)) },
                 navigationIcon = { BackButton() },
                 actions = {
-                    TextButton(onClick = { scope.launch { refreshRepositories() } }, enabled = !scanning && !cloning, elevation = null) {
+                    TextButton(onClick = { scope.launch { refreshRepositories() } }, enabled = !scanning && !cloning) {
                         Text(stringResource(R.string.projeto_repositories_scan))
                     }
                 },
+                scrollBehavior = scrollBehavior,
+                colors = CustomColors.topBarColors,
             )
         },
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = CustomColors.topBarColors.containerColor,
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = padding + PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Text(stringResource(R.string.projeto_repositories_intro), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.projeto_repositories_intro),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             item {
                 CardGroup(title = { Text(stringResource(R.string.projeto_repositories_install)) }) {
                     formItem {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box {
-                                TextButton(onClick = { projectMenuExpanded = true }, enabled = !cloning, elevation = null) {
+                                TextButton(onClick = { projectMenuExpanded = true }, enabled = !cloning) {
                                     Text(selectedProject?.name ?: stringResource(R.string.projeto_repositories_project))
                                 }
                                 DropdownMenu(
                                     expanded = projectMenuExpanded,
                                     onDismissRequest = { projectMenuExpanded = false },
-                                    tonalElevation = 0.dp,
-                                    shadowElevation = 0.dp,
                                 ) {
                                     readyProjects.forEach { project ->
                                         DropdownMenuItem(
@@ -153,7 +164,7 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             if (readyProjects.isEmpty()) {
-                                TextButton(onClick = { nav.navigate(Screen.SharedLinux) }, elevation = null) {
+                                TextButton(onClick = { nav.navigate(Screen.SharedLinux) }) {
                                     Text(stringResource(R.string.linux_page_manage))
                                 }
                             }
@@ -194,7 +205,6 @@ fun RepositoriesPage(repository: WorkspaceRepository = koinInject()) {
                                 },
                                 enabled = !cloning && selectedProject != null && repositoryUrl.isNotBlank() && directoryName.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth(),
-                                elevation = null,
                             ) {
                                 if (cloning) {
                                     CircularProgressIndicator()

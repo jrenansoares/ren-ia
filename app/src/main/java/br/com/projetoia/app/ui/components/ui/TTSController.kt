@@ -6,7 +6,6 @@ import me.rerere.ui.toast.ToastType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -70,11 +69,11 @@ fun TTSController() {
         val playbackState by ttsState.playbackState.collectAsState()
         var expand by remember { mutableStateOf(false) }
         Surface(
-            shape = RectangleShape,
+            shape = androidx.compose.foundation.shape.CircleShape,
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+            tonalElevation = 2.dp,
             modifier = Modifier.padding(8.dp),
-            shadowElevation = 0.dp,
+            shadowElevation = 4.dp,
         ) {
             Row(
                 modifier = Modifier.padding(4.dp),

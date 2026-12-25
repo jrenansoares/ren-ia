@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.memory
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -159,7 +158,6 @@ fun MemoryFilePage(memoryId: String, path: String?) {
                     if (editing && !isNew) {
                         FilledTonalIconButton(
                             onClick = { editing = false },
-                            shapes = IconButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                 containerColor = CustomColors.listItemColors.containerColor
                             ),

@@ -1,7 +1,5 @@
 package br.com.projetoia.app.ui.components.ui
 
-import androidx.compose.ui.graphics.RectangleShape
-
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as AnimatedVisibility
 import br.com.projetoia.app.ui.modifier.ImmediateFloatAsState as animateFloatAsState
@@ -119,13 +117,12 @@ private fun <T> ConnectedButtons(
                     .heightIn(min = minHeight)
                     .semantics { this.role = role },
                 shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes(shape = RectangleShape, pressedShape = RectangleShape, checkedShape = RectangleShape)
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
                 colors = ToggleButtonDefaults.colors(containerColor = containerColor),
                 contentPadding = PaddingValues(horizontal = 8.dp),
-                elevation = null,
             ) {
                 content(option, selected)
             }

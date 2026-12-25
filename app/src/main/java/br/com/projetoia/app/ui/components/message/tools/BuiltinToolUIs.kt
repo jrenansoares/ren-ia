@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.components.message.tools
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -766,7 +765,7 @@ private fun SearchWebPreview(
                             else -> value.jsonPrimitiveOrNull?.contentOrNull ?: value.toString()
                         }
                         Surface(
-                            shape = RectangleShape,
+                            shape = androidx.compose.foundation.shape.CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
@@ -814,7 +813,7 @@ private fun SearchWebPreview(
                             modifier = Modifier
                                 .height(120.dp)
                                 .width(160.dp)
-                                .clip(RectangleShape)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                                 .clickable { context.openUrl(imageUrl) },
                         )
                     }

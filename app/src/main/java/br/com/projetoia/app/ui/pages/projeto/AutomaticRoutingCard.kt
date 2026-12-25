@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -17,13 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.projetoia.app.R
 import br.com.projetoia.app.data.ai.*
 import br.com.projetoia.app.data.datastore.SettingsStore
+import br.com.projetoia.app.ui.components.ui.CardGroup
 import kotlinx.coroutines.launch
 import me.rerere.ai.provider.ProviderSetting
 import org.koin.compose.koinInject
@@ -37,24 +36,35 @@ internal fun AutomaticRoutingCard() {
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     val configured = settings.providers.filter { p -> p.enabled && p is ProviderSetting.ApiKey && p.apiKey.isNotBlank() }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.ren_auto_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.ren_auto_description), style = MaterialTheme.typography.bodySmall)
-        if (progress.running) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Text(stringResource(R.string.ren_auto_progress, progress.completed, progress.total, progress.tested))
-            settings.providers.filter { it.id in progress.activeProviders }.forEach { Text(it.name, color = MaterialTheme.colorScheme.primary) }
-            TextButton(onClick = manager::cancel) { Text(stringResource(R.string.cancel)) }
-        } else {
-            Button(onClick = { confirm = true }, enabled = configured.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
-                shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape), elevation = null) {
-                Text(stringResource(R.string.ren_auto_start))
+    CardGroup(modifier = Modifier.fillMaxWidth()) {
+        formItem {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.ren_auto_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.ren_auto_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (progress.running) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.ren_auto_progress, progress.completed, progress.total, progress.tested))
+                    settings.providers.filter { it.id in progress.activeProviders }.forEach { Text(it.name, color = MaterialTheme.colorScheme.primary) }
+                    TextButton(onClick = manager::cancel) { Text(stringResource(R.string.cancel)) }
+                } else {
+                    Button(
+                        onClick = { confirm = true },
+                        enabled = configured.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.ren_auto_start))
+                    }
+                    if (settings.freeRouter.automaticManagement) TextButton(onClick = {
+                        scope.launch { manager.cancel(); store.update { it.copy(freeRouter = it.freeRouter.copy(automaticManagement = false)) } }
+                    }) { Text(stringResource(R.string.ren_auto_pause)) }
+                }
+                if (progress.failedToSave) Text(stringResource(R.string.projeto_model_checks_save_error), color = MaterialTheme.colorScheme.error)
             }
-            if (settings.freeRouter.automaticManagement) TextButton(onClick = {
-                scope.launch { manager.cancel(); store.update { it.copy(freeRouter = it.freeRouter.copy(automaticManagement = false)) } }
-            }) { Text(stringResource(R.string.ren_auto_pause)) }
         }
-        if (progress.failedToSave) Text(stringResource(R.string.projeto_model_checks_save_error), color = MaterialTheme.colorScheme.error)
     }
     if (confirm) {
         var selected by remember { mutableStateOf(configured.filter { settings.hasProviderRoutingAuthorization(it) }.map { it.id }.toSet()) }

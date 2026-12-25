@@ -164,6 +164,7 @@ fun ProgrammingModePanel(
     settings: Settings,
     executing: Boolean,
     openInitially: Boolean = false,
+    openRequestKey: Int = 0,
 ) {
     val vm: ProgrammingVM = koinViewModel(parameters = { parametersOf(conversation.id.toString()) })
     val state by vm.state.collectAsStateWithLifecycle()
@@ -179,6 +180,7 @@ fun ProgrammingModePanel(
     val approvedCount = settings.programmingRoutes().size
     val availableCount = settings.providers.sumOf { provider -> provider.models.count { isProgrammingRouteAllowed(provider, it) } }
 
+    LaunchedEffect(openRequestKey) { if (openRequestKey > 0) show = true }
     LaunchedEffect(show) { if (show) vm.refreshSharedLinux() }
     LaunchedEffect(show, sharedLinux.ready, sharedLinux.busy, state.selectedId, project?.shellStatus) {
         if (show && !sharedLinux.busy) vm.refreshProject()
@@ -190,39 +192,38 @@ fun ProgrammingModePanel(
         }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Surface(
-            onClick = { show = true },
-            shape = CircleShape,
-            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-            border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    if (active) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Surface(
+                onClick = { show = true },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
             ) {
-                Icon(
-                    imageVector = HugeIcons.Codesandbox,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = if (active && conversation.config?.programmingOpenCode == true) "OpenCode" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = HugeIcons.Codesandbox,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = if (conversation.config?.programmingOpenCode == true) "OpenCode" else stringResource(if (autoApprove) R.string.programming_title_auto else R.string.programming_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                    )
+                }
             }
-        }
-        if (attached != null || active) {
             Surface(
                 onClick = { show = true },
                 shape = CircleShape,

@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.components.ui.permission
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +51,7 @@ internal fun PermissionRationaleDialog(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            shape = RectangleShape,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),
@@ -180,8 +179,7 @@ private fun PermissionItem(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
         ),
-        shape = RectangleShape,
-        elevation = androidx.compose.material3.CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+        shape = MaterialTheme.shapes.large,
     ) {
         Column(
             modifier = Modifier
@@ -206,8 +204,7 @@ private fun PermissionItem(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer
                             ),
-                            shape = RectangleShape,
-                            elevation = androidx.compose.material3.CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                            shape = androidx.compose.foundation.shape.CircleShape,
                         ) {
                             Text(
                                 text = stringResource(R.string.permission_required),
@@ -223,8 +220,7 @@ private fun PermissionItem(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
                             ),
-                            shape = RectangleShape,
-                            elevation = androidx.compose.material3.CardDefaults.cardElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
+                            shape = androidx.compose.foundation.shape.CircleShape,
                         ) {
                             Text(
                                 text = stringResource(R.string.permission_permanently_denied),

@@ -1,6 +1,6 @@
 package br.com.projetoia.app.ui.components.ai
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -171,7 +171,7 @@ private fun <T> ExtensionList(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         itemsIndexed(items = items, key = itemKey) { index, item ->
-            itemContent(item, ListItemDefaults.shapes(shape = RectangleShape))
+            itemContent(item, ListItemDefaults.segmentedShapes(index = index, count = items.size))
         }
         if (onManage != null) {
             item {
@@ -223,7 +223,7 @@ private fun ManageButton(onClick: () -> Unit) {
             .padding(top = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        FilledTonalButton(onClick = onClick, elevation = null) {
+        FilledTonalButton(onClick = onClick) {
             Icon(
                 imageVector = HugeIcons.Settings03,
                 contentDescription = null,
@@ -255,7 +255,7 @@ fun ExtensionEmptyState(
                 .size(96.dp)
                 .background(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RectangleShape,
+                    shape = RoundedCornerShape(28.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {

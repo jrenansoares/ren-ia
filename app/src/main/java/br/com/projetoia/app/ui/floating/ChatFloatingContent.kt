@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -116,7 +115,7 @@ fun ChatFloatingBubble(state: FloatingChatUiState, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(52.dp)
-                .clip(RectangleShape)
+                .clip(androidx.compose.foundation.shape.CircleShape)
                 .clickable(onClick = onClick)
                 .drawAppLogo(logoLayers)
         )
@@ -135,9 +134,9 @@ private fun BoxScope.StatusBadge(icon: ImageVector, containerColor: Color, conte
         modifier = Modifier
             .align(Alignment.TopEnd)
             .size(20.dp)
-            .border(2.dp, MaterialTheme.colorScheme.surface, RectangleShape)
+            .border(2.dp, MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape)
             .padding(2.dp)
-            .clip(RectangleShape)
+            .clip(androidx.compose.foundation.shape.CircleShape)
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
@@ -235,7 +234,7 @@ private fun PanelHeader(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RectangleShape)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
                     .background(if (state.failed) colors.errorContainer else colors.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -406,7 +405,7 @@ private fun ReplyBar(
                 )
             },
             maxLines = 4,
-            shape = RectangleShape,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
             colors = TextFieldDefaults.colors(
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,

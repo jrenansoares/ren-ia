@@ -2048,4 +2048,17 @@
   <string name="settings_load_error_retry">Try again</string>
   <string name="programming_opencode_chat">Program with OpenCode</string>
   <string name="programming_opencode_chat_desc">Uses only the free models approved in the tool check. Keys stay in the app. Every edit and command asks for approval. The first use downloads OpenCode 1.19.6 (about 78 MB).</string>
+  <string name="chat_page_select_model_first">Please select a model first</string>
+  <string name="chat_page_stop_before_delete">Please stop generation before deleting a message</string>
+  <string name="markdown_table_title">Table</string>
+  <string name="markdown_table_download">Download</string>
+  <string name="chat_page_clear_selection">Clear selection</string>
+  <string name="chat_page_select_all">Select all</string>
+  <string name="chat_page_options">Chat options</string>
+  <string name="chat_page_search_clear">Clear</string>
+  <string name="projeto_drawer_keys_router">AI keys &amp; router</string>
+  <string name="workspace_export_result">Export result</string>
+  <string name="workspace_export_count">Export (%d)</string>
+  <string name="workspace_exporting_progress">Exporting %1$d/%2$d</string>
+  <string name="workspace_select_file">Select file</string>
 </resources>

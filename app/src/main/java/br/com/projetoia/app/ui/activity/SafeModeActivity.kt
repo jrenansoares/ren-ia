@@ -2,7 +2,6 @@ package br.com.projetoia.app.ui.activity
 
 import br.com.projetoia.app.ui.theme.JetbrainsMono
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -233,8 +232,6 @@ private fun AssistantPickerSheet(
                             },
                             label = { Text(tag.name) },
                             selected = tag.id in selectedTagIds,
-                            shape = RectangleShape,
-                            elevation = null,
                         )
                     }
                 }

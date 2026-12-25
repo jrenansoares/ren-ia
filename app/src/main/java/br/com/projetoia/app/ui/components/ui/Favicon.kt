@@ -2,7 +2,7 @@ package br.com.projetoia.app.ui.components.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -24,7 +24,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 fun Favicon(
     url: String,
     modifier: Modifier = Modifier,
-    shape: Shape = RectangleShape,
+    shape: Shape = CircleShape,
 ) {
     val faviconUrl = remember(url) {
         url.toHttpUrlOrNull()?.host?.let { host ->
@@ -62,7 +62,7 @@ fun FaviconRow(
                     modifier = Modifier
                         .zIndex(index.toFloat())
                         .size(size),
-                    shape = RectangleShape,
+                    shape = CircleShape,
                 )
             }
         }

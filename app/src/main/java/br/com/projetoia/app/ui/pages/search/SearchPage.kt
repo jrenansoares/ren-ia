@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.search
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Refresh01
@@ -141,7 +140,7 @@ fun SearchPage(vm: SearchVM = koinViewModel()) {
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .focusRequester(focusRequester),
                 placeholder = { Text(stringResource(R.string.search_page_placeholder)) },
-                shape = RectangleShape,
+                shape = androidx.compose.foundation.shape.CircleShape,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
@@ -267,8 +266,6 @@ private fun SortMenuButton(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
         ) {
             MessageSearchSort.entries.forEach { sort ->
                 DropdownMenuItem(

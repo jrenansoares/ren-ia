@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.mediacreation
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -93,8 +92,7 @@ fun MediaCreationSessionsPage(vm: MediaCreationSessionsVM = koinViewModel()) {
                 text = { Text(stringResource(R.string.media_creation_page_new_session)) },
                 icon = { Icon(HugeIcons.Add01, contentDescription = null) },
                 onClick = { vm.newSession(open) },
-                expanded = fabExpanded, shape = androidx.compose.ui.graphics.RectangleShape,
-                elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                expanded = fabExpanded,
             )
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -177,7 +175,7 @@ private fun EmptySessionsState(modifier: Modifier = Modifier) {
                 .size(128.dp)
                 .background(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RectangleShape,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -202,7 +200,7 @@ private fun EmptySessionsState(modifier: Modifier = Modifier) {
     }
 }
 
-private val SessionItemShape = RectangleShape
+private val SessionItemShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
 private val SessionLeadingSize = 48.dp
 
 @Composable
@@ -221,7 +219,7 @@ private fun SessionItem(
         modifier = modifier.heroContainer(mediaCreationHeroKey(session.id.toString()), SessionItemShape),
         colors = CustomColors.listItemColors,
         leadingContent = {
-            val shape = RectangleShape
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
             val cover = session.cover
             when {
                 // 有任务在生成时换成变形的加载指示器

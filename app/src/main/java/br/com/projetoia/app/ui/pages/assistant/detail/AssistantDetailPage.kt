@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -200,7 +199,7 @@ private fun AssistantHeader(
         UIAvatar(
             value = assistant.avatar,
             name = name,
-            shape = RectangleShape,
+            shape = androidx.compose.foundation.shape.CircleShape,
             onUpdate = null,
             modifier = Modifier
                 .size(136.dp)
@@ -248,7 +247,7 @@ private fun AssistantHeader(
 @Composable
 private fun HeaderChip(text: String) {
     Surface(
-        shape = RectangleShape,
+        shape = androidx.compose.foundation.shape.CircleShape,
         color = MaterialTheme.colorScheme.surfaceBright,
     ) {
         Text(

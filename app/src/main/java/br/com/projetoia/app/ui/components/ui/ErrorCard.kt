@@ -1,6 +1,7 @@
 package br.com.projetoia.app.ui.components.ui
 
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 import android.content.ClipData
 import br.com.projetoia.app.ui.modifier.ImmediateVisibility as MaterialAnimatedVisibility
@@ -70,8 +71,9 @@ fun ErrorCardsDisplay(
             if (errors.size > 1) {
                 Surface(
                     onClick = onClearAllErrors,
-                    shape = RectangleShape,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+                    shadowElevation = 2.dp,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -124,9 +126,9 @@ fun ErrorCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.errorContainer,
-        shadowElevation = 0.dp,
+        shadowElevation = 3.dp,
     ) {
         Row(
             modifier = Modifier

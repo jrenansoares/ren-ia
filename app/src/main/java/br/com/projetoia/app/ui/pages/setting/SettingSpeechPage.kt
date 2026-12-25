@@ -1,6 +1,5 @@
 package br.com.projetoia.app.ui.pages.setting
 
-import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.annotation.StringRes
 import br.com.projetoia.app.ui.modifier.ImmediateColorAsState as animateColorAsState
@@ -473,7 +472,7 @@ private fun SpeechProviderItem(
     Card(
         onClick = onEdit,
         modifier = modifier,
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = if (isSelected) {
@@ -563,7 +562,6 @@ private fun TTSTestButton() {
             }
         },
         // 按下时圆角收紧
-        shapes = ButtonDefaults.shapes(shape = RectangleShape, pressedShape = RectangleShape),
         modifier = Modifier.heightIn(min = height),
         colors = if (isSpeaking) {
             ButtonDefaults.buttonColors(

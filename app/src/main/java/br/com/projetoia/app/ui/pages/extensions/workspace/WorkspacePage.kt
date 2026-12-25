@@ -1,7 +1,5 @@
 package br.com.projetoia.app.ui.pages.extensions.workspace
 
-import androidx.compose.ui.graphics.RectangleShape
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,8 +40,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
 import me.rerere.hugeicons.stroke.CloudServer
+import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.FolderCode
+import me.rerere.hugeicons.stroke.GitFork
 import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.FileExport
 import br.com.projetoia.app.Screen
@@ -92,8 +92,8 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showTypeSheet = true }, shape = androidx.compose.ui.graphics.RectangleShape, elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)) {
-                Icon(HugeIcons.Add01, contentDescription = null)
+            FloatingActionButton(onClick = { showTypeSheet = true }) {
+                Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.workspace_page_create))
             }
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -108,8 +108,39 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
                 CardGroup {
                     item(
                         onClick = { navController.navigate(Screen.SharedLinux) },
+                        leadingContent = { CardGroupIcon(HugeIcons.ComputerTerminal01) },
                         headlineContent = { Text(stringResource(R.string.linux_page_title)) },
-                        supportingContent = { Text(stringResource(R.string.linux_page_intro)) },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(R.string.linux_page_intro),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                    item(
+                        onClick = { navController.navigate(Screen.Repositories) },
+                        leadingContent = { CardGroupIcon(HugeIcons.GitFork) },
+                        headlineContent = { Text(stringResource(R.string.projeto_repositories_title)) },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(R.string.projeto_repositories_intro),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                    item(
+                        leadingContent = { CardGroupIcon(HugeIcons.FileExport) },
+                        headlineContent = { Text(stringResource(R.string.project_archive_import)) },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(R.string.project_archive_desc),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        onClick = if (archive.busy) null else { { importArchive.launch(arrayOf("*/*")) } },
                     )
                 }
             }
@@ -119,16 +150,6 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
                         message = stringResource(R.string.workspace_page_empty),
                         description = stringResource(R.string.workspace_page_empty_desc),
                         icon = HugeIcons.FolderCode,
-                    )
-                }
-            }
-
-            item {
-                CardGroup {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.project_archive_import)) },
-                        supportingContent = { Text(stringResource(R.string.project_archive_desc)) },
-                        onClick = if (archive.busy) null else { { importArchive.launch(arrayOf("*/*")) } },
                     )
                 }
             }
@@ -166,7 +187,7 @@ fun WorkspacePage(vm: WorkspaceVM = koinViewModel()) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { if (archive.busy) vm.cancelArchive() else vm.dismissArchiveResult() }, elevation = null) { Text(stringResource(if (archive.busy) R.string.cancel else R.string.common_confirm)) } },
+            confirmButton = { TextButton(onClick = { if (archive.busy) vm.cancelArchive() else vm.dismissArchiveResult() }) { Text(stringResource(if (archive.busy) R.string.cancel else R.string.common_confirm)) } },
         )
     }
     if (showTypeSheet) {
@@ -251,7 +272,7 @@ private fun WorkspaceItem(
     Surface(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.large,
         color = CustomColors.listItemColors.containerColor,
     ) {
         Row(
@@ -333,13 +354,12 @@ private fun EditWorkspaceDialog(
             TextButton(
                 onClick = { onConfirm(trimmedName) },
                 enabled = name.isNotBlank() && !isDuplicate,
-                elevation = null,
             ) {
                 Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, elevation = null) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_cancel))
             }
         },

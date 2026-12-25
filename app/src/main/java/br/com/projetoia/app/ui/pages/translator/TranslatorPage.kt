@@ -414,7 +414,6 @@ private fun TranslateToolbar(
                         canTranslate -> onTranslate()
                     }
                 },
-                elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
             ) {
                 AnimatedContent(translating) { isTranslating ->
                     if (isTranslating) {
@@ -425,15 +424,12 @@ private fun TranslateToolbar(
                 }
             }
         },
-        expandedShadowElevation = 0.dp,
-        collapsedShadowElevation = 0.dp,
     ) {
         Box {
             TextButton(
                 onClick = { menuExpanded = true },
                 // 默认是 primary，在 vibrant 工具栏上看不清
                 colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
-                elevation = null,
             ) {
                 Icon(
                     imageVector = HugeIcons.LanguageCircle,
@@ -453,8 +449,6 @@ private fun TranslateToolbar(
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
             ) {
                 TranslationLanguages.forEach { language ->
                     DropdownMenuItem(

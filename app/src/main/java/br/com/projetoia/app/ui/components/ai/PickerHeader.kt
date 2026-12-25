@@ -5,7 +5,7 @@ import br.com.projetoia.app.ui.modifier.ImmediateContent as AnimatedContent
 import br.com.projetoia.app.ui.modifier.ImmediateColorAsState as animateColorAsState
 import br.com.projetoia.app.ui.modifier.ImmediateFloatAsState as animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,7 +119,7 @@ internal fun PickerHero(
     Box(
         modifier = modifier
             .size(72.dp)
-            .background(containerColor, RectangleShape),
+            .background(containerColor, RoundedCornerShape(22.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
