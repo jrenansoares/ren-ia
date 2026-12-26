@@ -4,17 +4,21 @@ import br.com.projetoia.app.data.ai.ConsentScope
 import br.com.projetoia.app.data.ai.grantConsentToCredentials
 import br.com.projetoia.app.data.ai.legacyModelCheckFingerprint
 import br.com.projetoia.app.data.ai.legacyProviderConnectionFingerprint
+import br.com.projetoia.app.data.ai.migrateLegacyHealthToTelemetry
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.providerConnectionFingerprint
 import br.com.projetoia.app.data.ai.resolvedCredentials
 
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
-    // Legacy consent proof compares the stored fingerprint against the
-    // configuration exactly as loaded, before defaults/context migration
-    // rewrite it.
-    withLegacyConsentsMigrated().withLegacyContextUnknown().withBuiltInDefaults()
-        .withoutInvalidReferences().withValuesInRange()
+    // Legacy consent and legacy health proof compare stored fingerprints against
+    // the configuration exactly as loaded, before defaults/context migration rewrite it.
+    withLegacyConsentsMigrated()
+        .withLegacyHealthTelemetryMigrated()
+        .withLegacyContextUnknown()
+        .withBuiltInDefaults()
+        .withoutInvalidReferences()
+        .withValuesInRange()
 
 /**
  * Legacy broad authorizations become scoped consents only when the stored
@@ -65,6 +69,49 @@ private fun Settings.withLegacyConsentsMigrated(): Settings {
             providerAuthorizations = emptyList(),
             costAcknowledgements = emptyList(),
             costAcknowledgedModelIds = emptyList(),
+        ),
+    )
+}
+
+/**
+ * One-time migration of legacy [ModelRouteHealth] reliability counts into
+ * low-weight [RouteTelemetryStats]. Legacy `responseMs` mixed TTFT and full
+ * non-streaming latency and is NEVER migrated into TTFT.
+ */
+private fun Settings.withLegacyHealthTelemetryMigrated(): Settings {
+    if (freeRouter.legacyHealthTelemetryMigrated) return this
+    if (freeRouter.routeHealth.isEmpty()) {
+        return copy(freeRouter = freeRouter.copy(legacyHealthTelemetryMigrated = true))
+    }
+    val existingKeys = freeRouter.routeTelemetry.mapTo(HashSet()) {
+        listOf(it.providerId, it.credentialId, it.modelId, it.mode, it.inputBucket)
+    }
+    val migratedStats = mutableListOf<br.com.projetoia.app.data.ai.RouteTelemetryStats>()
+    freeRouter.routeHealth.forEach { health ->
+        val provider = providers.firstOrNull { it.id == health.providerId } ?: return@forEach
+        val model = provider.models.firstOrNull { it.id == health.modelId } ?: return@forEach
+        val credentials = provider.resolvedCredentials()
+        val matched = when {
+            health.credentialId.isNotEmpty() -> credentials.firstOrNull { credential ->
+                credential.credentialId == health.credentialId &&
+                    health.fingerprint == modelCheckFingerprint(credential.provider, model)
+            }
+            credentials.size == 1 && health.fingerprint == legacyModelCheckFingerprint(provider, model) ->
+                credentials.single()
+            else -> null
+        } ?: return@forEach
+        val currentFingerprint = modelCheckFingerprint(matched.provider, model)
+        val migrated = migrateLegacyHealthToTelemetry(health, matched.credentialId, currentFingerprint)
+            ?: return@forEach
+        val key = listOf(migrated.providerId, migrated.credentialId, migrated.modelId, migrated.mode, migrated.inputBucket)
+        if (existingKeys.add(key)) {
+            migratedStats += migrated
+        }
+    }
+    return copy(
+        freeRouter = freeRouter.copy(
+            routeTelemetry = freeRouter.routeTelemetry + migratedStats,
+            legacyHealthTelemetryMigrated = true,
         ),
     )
 }
@@ -243,6 +290,11 @@ internal fun Settings.withoutInvalidReferences(): Settings {
                         (state.modelId == null || provider.models.any { it.id == state.modelId })
                 }
             }.distinctBy { Triple(it.providerId, it.credentialId, it.modelId) },
+            routeTelemetry = settings.freeRouter.routeTelemetry.filter { stats ->
+                settings.providers.any { provider ->
+                    provider.id == stats.providerId && provider.models.any { it.id == stats.modelId }
+                }
+            }.distinctBy { listOf(it.providerId, it.credentialId, it.modelId, it.mode, it.inputBucket) },
         ),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },

@@ -225,4 +225,7 @@ data class FreeRouterSettings(
     val legacyContextMigrationDone: Boolean = false,
     // Fase 1.1: structured quota and scoped cooldown metadata (never secrets or raw bodies).
     val quotaStates: List<br.com.projetoia.app.data.ai.RouteQuotaState> = emptyList(),
+    // Fase 1.2: exponentially-decayed telemetry per route, mode and input bucket.
+    val routeTelemetry: List<br.com.projetoia.app.data.ai.RouteTelemetryStats> = emptyList(),
+    val legacyHealthTelemetryMigrated: Boolean = false,
 )

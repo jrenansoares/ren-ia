@@ -137,6 +137,7 @@ class OpenCodeChatRunner(
                     status,
                     ::isAutomaticRouteCandidate,
                     observe = RoutingObserver(settingsStore)::record,
+                    mode = br.com.projetoia.app.data.ai.TelemetryMode.PROGRAMMING,
                 )
                 val result = router.generateText(
                     first.provider,

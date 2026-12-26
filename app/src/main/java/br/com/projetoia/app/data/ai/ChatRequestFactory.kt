@@ -241,8 +241,9 @@ class ChatRequestFactory(
                     )
                 }).filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == turn.model.id },
                 processingStatus,
-                allowed = ::isAutomaticRouteCandidate,
+                allowed = if (turn.programmingMode) ::isProgrammingRouteAllowed else ::isAutomaticRouteCandidate,
                 observe = routingObserver::record,
+                mode = if (turn.programmingMode) TelemetryMode.PROGRAMMING else TelemetryMode.CHAT,
             )
         } else {
             null
@@ -319,6 +320,7 @@ class ChatRequestFactory(
                     MutableStateFlow(null),
                     allowed = if (turn.programmingMode) ::isProgrammingRouteAllowed else ::isAutomaticRouteCandidate,
                     observe = routingObserver::record,
+                    mode = if (turn.programmingMode) TelemetryMode.PROGRAMMING else TelemetryMode.CHAT,
                 )
             } else {
                 usageRecorder.wrap(

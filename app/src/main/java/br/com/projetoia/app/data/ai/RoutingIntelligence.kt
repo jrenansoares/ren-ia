@@ -142,6 +142,18 @@ internal data class RouteObservation(
     val actualModel: String? = null,
     val failureClass: FailureClass? = null,
     val cooldownScope: CooldownScope? = null,
+    val mode: TelemetryMode = TelemetryMode.CHAT,
+    val inputBucket: InputSizeBucket = InputSizeBucket.SHORT,
+    /** Meaningful output TTFT (excludes metadata chunks and reasoning deltas). Null for non-streaming calls. */
+    val meaningfulTtftMs: Long? = null,
+    /** First reasoning token latency, kept separate from meaningful TTFT. */
+    val reasoningTtftMs: Long? = null,
+    /** Total request latency in ms. */
+    val totalLatencyMs: Long? = null,
+    val completionTokens: Int? = null,
+    val outputTokensPerSecond: Double? = null,
+    val observationWeight: Double = 1.0,
+    val emptyOutput: Boolean = false,
 )
 
 internal fun Settings.recordRouteObservation(route: FreeRoute, observation: RouteObservation, now: Long = System.currentTimeMillis()): Settings {
@@ -158,36 +170,69 @@ internal fun Settings.recordRouteObservation(route: FreeRoute, observation: Rout
     val effectiveHttpStatus = observation.httpStatus ?: observation.responseMetadata?.httpStatus
     val rateLimit = observation.responseMetadata?.rateLimit
     val effectiveRetryAfter = observation.retryAfterMs ?: rateLimit?.retryAfterMs
-    val classification = if (observation.succeeded) null else classifyRoutingFailure(
+    val semanticEmpty = observation.emptyOutput || observation.failureClass == FailureClass.EMPTY_OUTPUT
+    val effectiveSucceeded = observation.succeeded && !semanticEmpty && observation.failureClass != FailureClass.INVALID_TOOL_CALL
+    val effectiveSemanticClass = if (semanticEmpty) FailureClass.EMPTY_OUTPUT else observation.failureClass
+    val classification = if (effectiveSucceeded) null else classifyRoutingFailure(
         httpStatus = effectiveHttpStatus,
-        semanticFailure = observation.failureClass,
+        semanticFailure = effectiveSemanticClass,
         consecutiveFailures = previous.consecutiveFailures,
         retryAfterMs = effectiveRetryAfter,
         rateLimit = rateLimit,
     )
-    val effectiveScope = if (observation.succeeded) CooldownScope.NONE else (observation.cooldownScope ?: classification!!.cooldownScope)
-    val delay = if (observation.succeeded) 0L else classification!!.cooldownMs
+    val effectiveScope = if (effectiveSucceeded) CooldownScope.NONE else (observation.cooldownScope ?: classification!!.cooldownScope)
+    val delay = if (effectiveSucceeded) 0L else classification!!.cooldownMs
     val observedActualModel = sanitizeObservedModel(observation.actualModel ?: observation.responseMetadata?.actualModel)
     val next = previous.copy(
         fingerprint = fingerprint,
         credentialId = credential.credentialId,
-        successes = (previous.successes + if (observation.succeeded) 1 else 0).coerceAtMost(10_000),
-        failures = (previous.failures + if (observation.succeeded) 0 else 1).coerceAtMost(10_000),
-        responseMs = if (!observation.succeeded) previous.responseMs else if (previous.responseMs == 0L) observation.durationMs.coerceAtLeast(1) else (previous.responseMs * 3 + observation.durationMs.coerceAtLeast(1)) / 4,
-        consecutiveFailures = if (observation.succeeded) 0 else (previous.consecutiveFailures + 1).coerceAtMost(100),
+        successes = (previous.successes + if (effectiveSucceeded) 1 else 0).coerceAtMost(10_000),
+        failures = (previous.failures + if (effectiveSucceeded) 0 else 1).coerceAtMost(10_000),
+        responseMs = if (!effectiveSucceeded) previous.responseMs else if (previous.responseMs == 0L) observation.durationMs.coerceAtLeast(1) else (previous.responseMs * 3 + observation.durationMs.coerceAtLeast(1)) / 4,
+        consecutiveFailures = if (effectiveSucceeded) 0 else (previous.consecutiveFailures + 1).coerceAtMost(100),
         cooldownUntil = now + delay,
         lastHttpStatus = effectiveHttpStatus,
         updatedAt = now,
-        lastFailureClass = if (observation.succeeded) null else classification?.failureClass,
+        lastFailureClass = if (effectiveSucceeded) null else classification?.failureClass,
         lastCooldownScope = effectiveScope,
         lastActualModel = observedActualModel ?: previous.lastActualModel,
     )
 
+    val normalizedObservation = observation.copy(
+        succeeded = effectiveSucceeded,
+        failureClass = if (effectiveSucceeded) null else classification?.failureClass,
+        emptyOutput = semanticEmpty,
+        totalLatencyMs = observation.totalLatencyMs ?: observation.durationMs.takeIf { it > 0L },
+    )
+    val previousTelemetry = freeRouter.routeTelemetry.lastOrNull { stats ->
+        stats.providerId == provider.id &&
+            stats.credentialId == credential.credentialId &&
+            stats.modelId == model.id &&
+            stats.mode == observation.mode &&
+            stats.inputBucket == observation.inputBucket
+    }?.takeIf { it.fingerprint == fingerprint }
+        ?: RouteTelemetryStats(
+            providerId = provider.id,
+            credentialId = credential.credentialId,
+            modelId = model.id,
+            fingerprint = fingerprint,
+            mode = observation.mode,
+            inputBucket = observation.inputBucket,
+        )
+    val nextTelemetry = previousTelemetry.withObservation(normalizedObservation, now)
+    val updatedTelemetryList = freeRouter.routeTelemetry.filterNot { stats ->
+        stats.providerId == provider.id &&
+            stats.credentialId == credential.credentialId &&
+            stats.modelId == model.id &&
+            stats.mode == observation.mode &&
+            stats.inputBucket == observation.inputBucket
+    } + nextTelemetry
+
     var quotaStates = freeRouter.quotaStates
-    val retryAfterUntil = if (!observation.succeeded && effectiveRetryAfter != null) {
+    val retryAfterUntil = if (!effectiveSucceeded && effectiveRetryAfter != null) {
         now + effectiveRetryAfter.coerceIn(1_000L, 86_400_000L)
     } else null
-    if (rateLimit != null || retryAfterUntil != null || (!observation.succeeded && effectiveScope == CooldownScope.ROUTE && classification?.failureClass == FailureClass.RATE_LIMIT)) {
+    if (rateLimit != null || retryAfterUntil != null || (!effectiveSucceeded && effectiveScope == CooldownScope.ROUTE && classification?.failureClass == FailureClass.RATE_LIMIT)) {
         val prevRouteQuota = quotaStates.lastOrNull {
             it.providerId == provider.id && it.credentialId == credential.credentialId && it.modelId == model.id
         }
@@ -197,16 +242,16 @@ internal fun Settings.recordRouteObservation(route: FreeRoute, observation: Rout
             credentialId = credential.credentialId,
             modelId = model.id,
             rateLimit = rateLimit,
-            succeeded = observation.succeeded,
+            succeeded = effectiveSucceeded,
             retryAfterUntilMs = retryAfterUntil,
-            cooldownUntil = if (!observation.succeeded && effectiveScope == CooldownScope.ROUTE) now + delay else 0L,
+            cooldownUntil = if (!effectiveSucceeded && effectiveScope == CooldownScope.ROUTE) now + delay else 0L,
             failureClass = classification?.failureClass,
             now = now,
         )
         quotaStates = quotaStates.filterNot {
             it.providerId == provider.id && it.credentialId == credential.credentialId && it.modelId == model.id
         } + updatedRouteQuota
-    } else if (observation.succeeded) {
+    } else if (effectiveSucceeded) {
         // Clear any expired/active retry-after on route quota while preserving remaining counters if present.
         quotaStates = quotaStates.map { state ->
             if (state.providerId == provider.id && state.credentialId == credential.credentialId && state.modelId == model.id) {
@@ -215,7 +260,7 @@ internal fun Settings.recordRouteObservation(route: FreeRoute, observation: Rout
         }
     }
 
-    if (!observation.succeeded && effectiveScope == CooldownScope.CREDENTIAL) {
+    if (!effectiveSucceeded && effectiveScope == CooldownScope.CREDENTIAL) {
         val prevCredQuota = quotaStates.lastOrNull {
             it.providerId == provider.id && it.credentialId == credential.credentialId && it.modelId == null
         }
@@ -234,7 +279,7 @@ internal fun Settings.recordRouteObservation(route: FreeRoute, observation: Rout
         quotaStates = quotaStates.filterNot {
             it.providerId == provider.id && it.credentialId == credential.credentialId && it.modelId == null
         } + updatedCredQuota
-    } else if (observation.succeeded) {
+    } else if (effectiveSucceeded) {
         quotaStates = quotaStates.map { state ->
             if (state.providerId == provider.id && state.credentialId == credential.credentialId && state.modelId == null) {
                 state.copy(retryAfterUntilMs = null, cooldownUntil = 0L, lastFailureClass = null, updatedAt = now)
@@ -252,6 +297,7 @@ internal fun Settings.recordRouteObservation(route: FreeRoute, observation: Rout
     return copy(freeRouter = freeRouter.copy(
         catalogs = catalogs,
         quotaStates = quotaStates,
+        routeTelemetry = updatedTelemetryList,
         routeHealth = freeRouter.routeHealth.filterNot {
             it.providerId == provider.id && it.modelId == model.id && it.credentialId == credential.credentialId
         } + next,
