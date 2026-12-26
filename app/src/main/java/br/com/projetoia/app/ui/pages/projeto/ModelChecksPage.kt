@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.projetoia.app.R
 import br.com.projetoia.app.data.ai.hasCostAcknowledged
+import br.com.projetoia.app.data.ai.hasProbeConsent
 import br.com.projetoia.app.data.ai.catalogAllows
 import br.com.projetoia.app.data.ai.routeHealth
 import me.rerere.ai.provider.Modality

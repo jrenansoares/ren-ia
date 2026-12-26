@@ -42,6 +42,10 @@ internal data class FreeRoute(
  */
 internal fun isAutomaticRouteCandidate(provider: ProviderSetting, model: Model): Boolean {
     if (!canProbeModel(provider, model)) return false
+    val host = (provider as? ProviderSetting.ApiKey)?.let {
+        runCatching { java.net.URI(it.baseUrl).host?.lowercase(java.util.Locale.ROOT) }.getOrNull()
+    }
+    if (host == "openrouter.ai" && !isOfficialOpenRouterEndpoint(provider)) return false
     val pricing = model.pricing ?: return true
     // Any positive component blocks; an unreadable component might be a
     // positive charge in another shape, so it blocks too.

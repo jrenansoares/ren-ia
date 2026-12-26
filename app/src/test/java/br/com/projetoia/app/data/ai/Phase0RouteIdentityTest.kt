@@ -252,14 +252,14 @@ class Phase0RouteIdentityTest {
         val legacy = Settings(
             providers = listOf(provider.copy(models = listOf(model.copy(contextLength = 1_000_000)))),
         ).normalized()
-        assertEquals(null, legacy.providers.single().models.single().contextLength)
+        assertEquals(null, legacy.providers.single { it.id == provider.id }.models.single().contextLength)
         // One-time only: a genuine 1M window confirmed later survives.
         val confirmed = legacy.copy(
             providers = legacy.providers.map { p ->
                 p.copyProvider(models = p.models.map { it.copy(contextLength = 1_000_000) })
             },
         ).normalized()
-        assertEquals(1_000_000, confirmed.providers.single().models.single().contextLength)
+        assertEquals(1_000_000, confirmed.providers.single { it.id == provider.id }.models.single().contextLength)
     }
 
     @Test
