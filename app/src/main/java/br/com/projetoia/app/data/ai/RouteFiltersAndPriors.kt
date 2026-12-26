@@ -76,6 +76,10 @@ enum class RouteBlockReason {
     MISSING_TOOLS_CAPABILITY,
     UNKNOWN_CONTEXT_FOR_REQUIREMENT,
     INSUFFICIENT_CONTEXT,
+    INSUFFICIENT_OUTPUT_TOKENS,
+    INSUFFICIENT_TOOL_LEVEL,
+    TOOL_VERIFICATION_EXPIRED,
+    BELOW_CODE_QUALITY_FLOOR,
     POLLINATIONS_OR_OPAQUE_DISALLOWED,
 }
 
@@ -99,6 +103,10 @@ internal fun RouteBlockReason.readableFallbackDescription(): String = when (this
     RouteBlockReason.MISSING_TOOLS_CAPABILITY -> "Model does not support tools"
     RouteBlockReason.UNKNOWN_CONTEXT_FOR_REQUIREMENT -> "Unknown context window for requirement"
     RouteBlockReason.INSUFFICIENT_CONTEXT -> "Context window smaller than required"
+    RouteBlockReason.INSUFFICIENT_OUTPUT_TOKENS -> "Max output tokens smaller than required"
+    RouteBlockReason.INSUFFICIENT_TOOL_LEVEL -> "Agent tool verification required"
+    RouteBlockReason.TOOL_VERIFICATION_EXPIRED -> "Tool verification expired or invalidated"
+    RouteBlockReason.BELOW_CODE_QUALITY_FLOOR -> "Code quality below Programming floor"
     RouteBlockReason.POLLINATIONS_OR_OPAQUE_DISALLOWED -> "Disallowed in Programming mode"
 }
 

@@ -42,9 +42,15 @@ internal object OpenCodeConfig {
 
     fun permission(): String = permissionObject().toString()
 
-    fun content(gatewayBaseUrl: String, models: List<OpenCodeModel>): String {
+    fun content(
+        gatewayBaseUrl: String,
+        models: List<OpenCodeModel>,
+        smallModelId: String = models.firstOrNull()?.id.orEmpty(),
+    ): String {
         require(models.isNotEmpty()) { "No approved tool-capable model" }
         require(gatewayBaseUrl.startsWith("http://127.0.0.1:")) { "Gateway must be on loopback" }
+        val resolvedSmallModelId = smallModelId.ifBlank { models.first().id }
+        require(models.any { it.id == resolvedSmallModelId }) { "small_model must be in approved models" }
         return buildJsonObject {
             put("\$schema", "https://opencode.ai/config.json")
             put("autoupdate", false)
@@ -56,7 +62,7 @@ internal object OpenCodeConfig {
             put("plugin", buildJsonArray {})
             put("enabled_providers", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(PROVIDER_ID)) })
             put("model", "$PROVIDER_ID/${models.first().id}")
-            put("small_model", "$PROVIDER_ID/${models.first().id}")
+            put("small_model", "$PROVIDER_ID/$resolvedSmallModelId")
             put("provider", buildJsonObject {
                 put(PROVIDER_ID, buildJsonObject {
                     put("npm", "@ai-sdk/openai-compatible")

@@ -336,6 +336,10 @@
   <string name="ren_block_missing_tools">Sem suporte a ferramentas</string>
   <string name="ren_block_unknown_context">Contexto desconhecido</string>
   <string name="ren_block_insufficient_context">Contexto insuficiente</string>
+  <string name="ren_block_insufficient_output">Limite de saída insuficiente</string>
+  <string name="ren_block_insufficient_tool_level">Requer verificação agente de ferramentas</string>
+  <string name="ren_block_tool_verification_expired">Validação de ferramentas expirada</string>
+  <string name="ren_block_below_code_floor">Qualidade de código abaixo do piso</string>
   <string name="ren_block_programming_disallowed">Bloqueado em Programação</string>
   <string name="ren_key_catalog_ok">Catálogo acessível · uso dos modelos ainda depende de teste</string>
   <string name="ren_key_starter_ready">IA inicial pronta para uso · sem chave de API</string>

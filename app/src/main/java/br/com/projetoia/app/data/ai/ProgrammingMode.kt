@@ -27,15 +27,14 @@ internal fun Settings.programmingRoutes(
     task: String = "programação código",
     preferredModelId: Uuid? = null,
     now: Long = System.currentTimeMillis(),
-): List<FreeRoute> = automaticRoutes(task, preferredModelId, ConsentScope.PROGRAMMING, now)
-    .filter { route ->
-        isProgrammingRouteAllowed(route.provider, route.model) &&
-            hasAgentToolVerification(route.provider, route.model, now) &&
-            // Sending project code needs its own consent, even on a
-            // zero-price route. Legacy consent never covers Programming.
-            hasProgrammingConsent(route.provider, route.model) &&
-            costState(route.provider, route.model) != CostState.KEYLESS_LIMITED
-    }
+): List<FreeRoute> = rankProgrammingRoutes(
+    ProgrammingRankingRequest(
+        task = task,
+        preferredModelId = preferredModelId,
+        selectionMode = if (preferredModelId != null) ModelSelectionMode.PREFERRED else ModelSelectionMode.AUTO,
+        now = now,
+    ),
+).routes
 
 /**
  * Programming routes honoring the manual selection mode. PINNED means only
@@ -48,11 +47,27 @@ internal fun Settings.programmingRoutesForSelection(
     selectedModelId: Uuid?,
     now: Long = System.currentTimeMillis(),
 ): List<FreeRoute> = when (freeRouter.selectionMode) {
-    ModelSelectionMode.AUTO -> programmingRoutes(task, null, now)
-    ModelSelectionMode.PREFERRED -> programmingRoutes(task, selectedModelId, now)
+    ModelSelectionMode.AUTO -> rankProgrammingRoutes(
+        ProgrammingRankingRequest(task = task, selectionMode = ModelSelectionMode.AUTO, now = now),
+    ).routes
+    ModelSelectionMode.PREFERRED -> rankProgrammingRoutes(
+        ProgrammingRankingRequest(
+            task = task,
+            preferredModelId = selectedModelId,
+            selectionMode = ModelSelectionMode.PREFERRED,
+            now = now,
+        ),
+    ).routes
     ModelSelectionMode.PINNED ->
         if (selectedModelId == null) emptyList()
-        else programmingRoutes(task, selectedModelId, now).filter { it.model.id == selectedModelId }
+        else rankProgrammingRoutes(
+            ProgrammingRankingRequest(
+                task = task,
+                preferredModelId = selectedModelId,
+                selectionMode = ModelSelectionMode.PINNED,
+                now = now,
+            ),
+        ).routes
 }
 
 /** Keep user-wide assistant settings intact. Only the current conversation enters the mode. */

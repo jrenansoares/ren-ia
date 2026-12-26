@@ -2069,6 +2069,10 @@
   <string name="ren_block_missing_tools">No tool support</string>
   <string name="ren_block_unknown_context">Context window unknown</string>
   <string name="ren_block_insufficient_context">Context window too small</string>
+  <string name="ren_block_insufficient_output">Max output limit too small</string>
+  <string name="ren_block_insufficient_tool_level">Agent tool verification required</string>
+  <string name="ren_block_tool_verification_expired">Tool verification expired</string>
+  <string name="ren_block_below_code_floor">Code quality below Programming floor</string>
   <string name="ren_block_programming_disallowed">Disallowed in Programming</string>
   <string name="ren_key_catalog_ok">Catalog reachable · model access still requires a check</string>
   <string name="ren_key_starter_ready">Starter AI ready to use · no API key required</string>

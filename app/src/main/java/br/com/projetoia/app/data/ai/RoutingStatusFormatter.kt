@@ -50,6 +50,10 @@ internal fun Context.formatRouteBlockReason(reason: RouteBlockReason): String = 
         RouteBlockReason.MISSING_TOOLS_CAPABILITY -> R.string.ren_block_missing_tools
         RouteBlockReason.UNKNOWN_CONTEXT_FOR_REQUIREMENT -> R.string.ren_block_unknown_context
         RouteBlockReason.INSUFFICIENT_CONTEXT -> R.string.ren_block_insufficient_context
+        RouteBlockReason.INSUFFICIENT_OUTPUT_TOKENS -> R.string.ren_block_insufficient_output
+        RouteBlockReason.INSUFFICIENT_TOOL_LEVEL -> R.string.ren_block_insufficient_tool_level
+        RouteBlockReason.TOOL_VERIFICATION_EXPIRED -> R.string.ren_block_tool_verification_expired
+        RouteBlockReason.BELOW_CODE_QUALITY_FLOOR -> R.string.ren_block_below_code_floor
         RouteBlockReason.POLLINATIONS_OR_OPAQUE_DISALLOWED -> R.string.ren_block_programming_disallowed
     },
 )
