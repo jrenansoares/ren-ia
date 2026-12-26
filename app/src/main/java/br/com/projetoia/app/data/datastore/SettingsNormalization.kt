@@ -300,6 +300,21 @@ internal fun Settings.withoutInvalidReferences(): Settings {
                     settings.providers.any { it.id == record.providerId }
                 },
             ),
+            modelQualityOverrides = settings.freeRouter.modelQualityOverrides
+                .filter { override -> override.modelId in validModelIds }
+                .distinctBy { it.modelId }
+                .map { override ->
+                    override.copy(
+                        chatQuality = override.chatQuality?.coerceIn(
+                            br.com.projetoia.app.data.ai.QUALITY_SCORE_MIN,
+                            br.com.projetoia.app.data.ai.QUALITY_SCORE_MAX,
+                        ),
+                        codingQuality = override.codingQuality?.coerceIn(
+                            br.com.projetoia.app.data.ai.QUALITY_SCORE_MIN,
+                            br.com.projetoia.app.data.ai.QUALITY_SCORE_MAX,
+                        ),
+                    )
+                },
         ),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },

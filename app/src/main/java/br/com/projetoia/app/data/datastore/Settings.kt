@@ -231,4 +231,6 @@ data class FreeRouterSettings(
     // Fase 1.4: pause/resume state and rolling 24h probe budget (provider UUID + timestamp only).
     val probesPaused: Boolean = false,
     val probeBudget: br.com.projetoia.app.data.ai.ProbeBudgetState = br.com.projetoia.app.data.ai.ProbeBudgetState(),
+    // Fase 2.1: optional user quality overrides (0..100) per model UUID.
+    val modelQualityOverrides: List<br.com.projetoia.app.data.ai.ModelQualityOverride> = emptyList(),
 )
