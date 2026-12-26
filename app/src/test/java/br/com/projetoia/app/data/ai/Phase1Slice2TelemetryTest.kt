@@ -272,19 +272,22 @@ class Phase1Slice2TelemetryTest {
         assertTrue(observedStream[0].emptyOutput)
         assertNull(observedStream[0].meaningfulTtftMs)
 
-        // Non-streaming reasoning-only response also treated as EMPTY_OUTPUT and fails over.
+        // generateText reasoning-only response also treated as EMPTY_OUTPUT and fails over.
         val observedGen = mutableListOf<RouteObservation>()
         val genRouter = FreeRoutingProvider(
             resolve = { setting ->
                 object : Provider<ProviderSetting> {
                     override suspend fun listModels(providerSetting: ProviderSetting) = emptyList<Model>()
-                    override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = error("unused")
-                    override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) =
+                    override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = error("unused")
+                    override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = flow {
                         if (setting.id == emptyRoute.provider.id) {
-                            TextGenerationResult("id1", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Reasoning("only thought"))))
+                            emit(StreamChunk.ReasoningDelta("r1", "only thought"))
+                            emit(StreamChunk.Finish(finishReason = "stop"))
                         } else {
-                            TextGenerationResult("id2", backupModel.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text("ok"))))
+                            emit(StreamChunk.TextDelta("t1", "ok"))
+                            emit(StreamChunk.Finish(finishReason = "stop"))
                         }
+                    }
                 }
             },
             candidates = listOf(emptyRoute, backupRoute),
@@ -296,9 +299,9 @@ class Phase1Slice2TelemetryTest {
         assertEquals(2, observedGen.size)
         assertFalse(observedGen[0].succeeded)
         assertEquals(FailureClass.EMPTY_OUTPUT, observedGen[0].failureClass)
-        // Non-streaming success must never invent TTFT.
+        // generateText collects the upstream stream, so its TTFT is measured, not invented.
         assertTrue(observedGen[1].succeeded)
-        assertNull(observedGen[1].meaningfulTtftMs)
+        assertTrue(observedGen[1].meaningfulTtftMs != null)
 
         // Persisting an empty output observation increments empty failures and never successes.
         val persisted = Settings(providers = listOf(provider)).recordRouteObservation(

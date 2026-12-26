@@ -11,7 +11,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import me.rerere.ai.core.InputSchema
-import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.TokenUsage
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.Model
@@ -20,7 +19,6 @@ import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderHttpException
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
-import me.rerere.ai.provider.TextGenerationResult
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -332,33 +330,26 @@ class Phase2Slice3FailoverTest {
         assertEquals(FailureClass.INVALID_TOOL_CALL, observations[1].second.failureClass)
         assertTrue(observations[2].second.succeeded)
 
-        // Non-streaming generateText also rejects missing required tool argument and fails over.
+        // generateText (which collects the upstream stream for TTFT) also
+        // rejects missing required tool argument and fails over.
         val genObs = mutableListOf<RouteObservation>()
         val genRouter = FreeRoutingProvider(
             resolve = { setting ->
                 object : Provider<ProviderSetting> {
                     override suspend fun listModels(providerSetting: ProviderSetting) = emptyList<Model>()
-                    override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = error("unused")
-                    override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) =
+                    override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = error("unused")
+                    override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = flow<StreamChunk> {
                         if (setting.id == rUnknownTool.provider.id) {
-                            TextGenerationResult(
-                                "id1",
-                                rUnknownTool.model.modelId,
-                                UIMessage(
-                                    role = MessageRole.ASSISTANT,
-                                    parts = listOf(UIMessagePart.Tool("c1", "calc", "{}")), // missing required "x"
-                                ),
-                            )
+                            emit(StreamChunk.ToolCallStart("c1", "calc"))
+                            emit(StreamChunk.ToolCallDelta("c1", inputDelta = "{}")) // missing required "x"
+                            emit(StreamChunk.ToolCallEnd("c1"))
                         } else {
-                            TextGenerationResult(
-                                "id2",
-                                rValid.model.modelId,
-                                UIMessage(
-                                    role = MessageRole.ASSISTANT,
-                                    parts = listOf(UIMessagePart.Tool("c2", "calc", """{"x":7}""")),
-                                ),
-                            )
+                            emit(StreamChunk.ToolCallStart("c2", "calc"))
+                            emit(StreamChunk.ToolCallDelta("c2", inputDelta = """{"x":7}"""))
+                            emit(StreamChunk.ToolCallEnd("c2"))
                         }
+                        emit(StreamChunk.Finish(finishReason = "tool_calls"))
+                    }
                 }
             },
             candidates = listOf(rUnknownTool, rValid),

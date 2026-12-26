@@ -29,8 +29,10 @@ import kotlin.uuid.Uuid
 
 class ProgrammingModeTest {
     private val free = Model(
-        modelId = "qwen/coder:free", chatSupported = true, abilities = listOf(ModelAbility.TOOL),
-        contextLength = 131_072, pricing = ModelPricing(prompt = "0", completion = "0"),
+        // Evidenced coder family: a generic qwen*coder name no longer clears
+        // the programming quality floor on name pattern alone.
+        modelId = "qwen/qwen3-coder:free", chatSupported = true, abilities = listOf(ModelAbility.TOOL),
+        contextLength = 131_072, maxOutputTokens = 8_192, pricing = ModelPricing(prompt = "0", completion = "0"),
     )
     private val provider = ProviderSetting.OpenAI(baseUrl = "https://openrouter.ai/api/v1", apiKey = "fake-test-key", models = listOf(free))
 
@@ -87,7 +89,7 @@ class ProgrammingModeTest {
 
     @Test fun explicitlyConsentedModelsKeepCostConsentAndVerifiedToolSupport() {
         val now = System.currentTimeMillis()
-        val paid = Model(modelId = "llama-3.3-70b-versatile", chatSupported = true, contextLength = 131_072)
+        val paid = Model(modelId = "llama-3.3-70b-versatile", chatSupported = true, contextLength = 131_072, maxOutputTokens = 8_192)
         val groq = ProviderSetting.OpenAI(
             baseUrl = "https://api.groq.com/openai/v1",
             apiKey = "fake-test-key",
@@ -218,11 +220,18 @@ class ProgrammingModeTest {
                 toolsVerified = true, toolLevel = ToolCapabilityLevel.AGENT, toolVerifiedAt = now,
             ),
         )
-        assertEquals(listOf(free.id), settings.programmingRoutesForSelection(selectedModelId = free.id, now = now).map { it.model.id })
+        fun pinnedRoutes(s: Settings, selected: Uuid?) = s.rankProgrammingRoutes(
+            ProgrammingRankingRequest(
+                preferredModelId = selected,
+                selectionMode = ModelSelectionMode.PINNED,
+                now = now,
+            ),
+        ).routes
+        assertEquals(listOf(free.id), pinnedRoutes(settings, free.id).map { it.model.id })
         // Pinned model without PROGRAMMING consent: empty, never the other model.
         val revoked = settings.revokeConsent(p, free, ConsentScope.PROGRAMMING)
-        assertTrue(revoked.programmingRoutesForSelection(selectedModelId = free.id, now = now).isEmpty())
-        assertTrue(settings.programmingRoutesForSelection(selectedModelId = null, now = now).isEmpty())
+        assertTrue(pinnedRoutes(revoked, free.id).isEmpty())
+        assertTrue(pinnedRoutes(settings, null).isEmpty())
     }
 
     @Test fun auxiliaryAssistantSettingsAreNotInheritedByProgramming() {

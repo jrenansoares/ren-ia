@@ -21,7 +21,6 @@ internal data class ProgrammingRankingRequest(
     val requireVision: Boolean = false,
     val requiredContextTokens: Int = PROGRAMMING_MIN_CONTEXT_TOKENS,
     val requiredOutputTokens: Int = PROGRAMMING_MIN_OUTPUT_TOKENS,
-    val enforceCodeQualityFloor: Boolean = selectionMode != ModelSelectionMode.PINNED,
     val now: Long = System.currentTimeMillis(),
 )
 
@@ -75,6 +74,11 @@ internal fun Settings.evaluateProgrammingRouteBlockReason(
 
     val effectiveMinContext = maxOf(PROGRAMMING_MIN_CONTEXT_TOKENS, request.requiredContextTokens)
     val pinnedId = if (request.selectionMode == ModelSelectionMode.PINNED) request.preferredModelId else null
+    // PINNED without a selected model pins nothing: it must never degrade
+    // into automatic selection of some other model.
+    if (request.selectionMode == ModelSelectionMode.PINNED && pinnedId == null) {
+        return RouteBlockReason.NOT_PINNED_MODEL
+    }
 
     val baseReason = evaluateRouteBlockReason(
         fullProvider = fullProvider,
@@ -91,9 +95,22 @@ internal fun Settings.evaluateProgrammingRouteBlockReason(
     )
     if (baseReason != null) return baseReason
 
-    // Sufficient output capacity when declared by the provider catalog.
+    // Explicit cost state required: PROGRAMMING consent (sending project code)
+    // is not by itself a cost authorization. Unknown cost only enters with a
+    // confirmed zero price, a declared free tier, or the explicit cost
+    // acknowledgment behind PROBE/CHAT consent. Positive or unreadable
+    // catalog prices already blocked above and stay blocked.
+    val cost = costState(credProvider, model)
+    val explicitCost = cost == CostState.ZERO_PRICE_CONFIRMED ||
+        cost == CostState.FREE_TIER_USER_AUTHORIZED ||
+        hasCostAcknowledged(credProvider, model)
+    if (!explicitCost) return RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED
+
+    // Output capacity must be known: an undeclared limit is never treated as
+    // sufficient (and never announced to OpenCode as an invented number).
     val declaredMaxOutput = model.maxOutputTokens
-    if (declaredMaxOutput != null && declaredMaxOutput < request.requiredOutputTokens) {
+        ?: return RouteBlockReason.UNKNOWN_OUTPUT_TOKENS
+    if (declaredMaxOutput < request.requiredOutputTokens) {
         return RouteBlockReason.INSUFFICIENT_OUTPUT_TOKENS
     }
 
@@ -109,11 +126,12 @@ internal fun Settings.evaluateProgrammingRouteBlockReason(
         }
     }
 
-    if (request.enforceCodeQualityFloor) {
-        val prior = effectiveQualityPrior(credProvider, model)
-        if (prior.codingScore < PROGRAMMING_MIN_CODE_QUALITY) {
-            return RouteBlockReason.BELOW_CODE_QUALITY_FLOOR
-        }
+    // Code quality floor 60 applies in every selection mode, PINNED included:
+    // native Programming and OpenCode treat a pinned model the same way, so
+    // pinning never smuggles a below-floor model into a coding step.
+    val prior = effectiveQualityPrior(credProvider, model)
+    if (prior.codingScore < PROGRAMMING_MIN_CODE_QUALITY) {
+        return RouteBlockReason.BELOW_CODE_QUALITY_FLOOR
     }
 
     return null
@@ -279,21 +297,28 @@ internal fun Settings.rankProgrammingRoutes(
 
     // Separate small_model selection from the SAME eligible, consented, AGENT, >=32k pool.
     // In PINNED mode, small_model MUST stay on the pinned model (never silently switch).
-    val smallModel = if (request.selectionMode == ModelSelectionMode.PINNED || scored.size == 1) {
+    // Otherwise small_model is guaranteed distinct from the primary whenever
+    // another eligible model exists; it only falls back to the primary when
+    // the primary is the sole eligible model.
+    val smallModel = if (request.selectionMode == ModelSelectionMode.PINNED) {
         rankedMain.firstOrNull()
     } else {
         val primaryId = rankedMain.first().route.model.id
-        val smallChoice = scored.maxWithOrNull(
-            compareBy<Triple<FreeRoute, ProgrammingScoreBreakdown, Double>> { (route, breakdown, latencyMs) ->
-                val speedPts = 40.0 / (1.0 + (latencyMs / 1_200.0))
-                val reliabilityPts = breakdown.reliability * 20.0
-                val qualityPts = breakdown.qualityPrior.codingScore * 0.15
-                val distinctLightBonus = if (route.model.id != primaryId) 2.0 else 0.0
-                speedPts + reliabilityPts + qualityPts - breakdown.quotaPressurePenalty + distinctLightBonus
-            }.thenByDescending { it.second.totalScore },
-        )
-        smallChoice?.let { (route, breakdown, _) ->
-            RankedProgrammingRoute(route = route, breakdown = breakdown)
+        val distinctCandidates = scored.filter { it.first.model.id != primaryId }
+        if (distinctCandidates.isEmpty()) {
+            rankedMain.firstOrNull()
+        } else {
+            val smallChoice = distinctCandidates.maxWithOrNull(
+                compareBy<Triple<FreeRoute, ProgrammingScoreBreakdown, Double>> { (_, breakdown, latencyMs) ->
+                    val speedPts = 40.0 / (1.0 + (latencyMs / 1_200.0))
+                    val reliabilityPts = breakdown.reliability * 20.0
+                    val qualityPts = breakdown.qualityPrior.codingScore * 0.15
+                    speedPts + reliabilityPts + qualityPts - breakdown.quotaPressurePenalty
+                }.thenByDescending { it.second.totalScore },
+            )
+            smallChoice?.let { (route, breakdown, _) ->
+                RankedProgrammingRoute(route = route, breakdown = breakdown)
+            } ?: rankedMain.firstOrNull()
         }
     }
 

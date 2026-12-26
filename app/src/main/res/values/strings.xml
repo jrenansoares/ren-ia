@@ -1797,6 +1797,7 @@
   <string name="projeto_router_enable_desc">For regular chat and Programming</string>
   <string name="projeto_router_terms">Only models that passed a response check and that you selected can be used. The automatic batch only checks confirmed free OpenRouter routes. Other providers require explicit cost acknowledgement because an API key does not reveal your account tier or billing settings.</string>
   <string name="projeto_router_empty">No configured compatible models are available. Connect a provider, load its models, and run a response check.</string>
+  <string name="projeto_router_no_consent">The selected model has no credential authorized for this mode, so it was not run and no other model was substituted. Authorize one of its credentials in Automatic AI routing, or choose another model.</string>
   <string name="projeto_router_resume">Replies and tool calls already started are not repeated automatically. You can resume the conversation after an interruption.</string>
   <string name="projeto_connections_intro">Choose a service, paste your key and load compatible models. Your key is hidden on screen.</string>
   <string name="projeto_connection_saved">Key saved · %1$d chat models</string>
@@ -1826,7 +1827,7 @@
   <string name="projeto_router_mode_pinned">Pinned</string>
   <string name="projeto_router_mode_pinned_desc">Only the selected model is used. It is never silently switched or replaced.</string>
   <string name="projeto_router_programming_consent">Allow in Programming</string>
-  <string name="projeto_router_programming_consent_desc">Project code and context will be sent to this provider. Separate from chat consent.</string>
+  <string name="projeto_router_programming_consent_desc">Project code and context will be sent to this provider. Separate from chat consent. Cost: allowing Programming alone does not authorize possible charges. If this model's price is not confirmed free, it only runs in Programming after you also acknowledge possible quota or credit use through the probe/chat authorization, or declare a free tier; a known paid price stays blocked.</string>
   <string name="projeto_chat_welcome">What would you like to create?</string>
   <string name="projeto_chat_welcome_desc">Ask a question, attach a file or start a project.</string>
   <string name="projeto_chat_suggestion_code">Help me understand some code</string>
@@ -2050,6 +2051,9 @@
   <string name="ren_auto_reason_exploration">Quick check of alternative route</string>
   <string name="ren_auto_reason_fallback">Fallback after previous failure</string>
   <string name="ren_auto_reason_best_available">Best available route</string>
+  <string name="ren_auto_reason_unknown_context">Unknown context window — only route available</string>
+  <string name="ren_auto_context_unknown">unknown context (small requests only)</string>
+  <string name="ren_auto_context_prior">estimated context (prior)</string>
   <string name="ren_block_provider_disabled">Provider disabled</string>
   <string name="ren_block_missing_credential">Missing API key</string>
   <string name="ren_block_unsupported">Model is not conversational</string>
@@ -2072,6 +2076,8 @@
   <string name="ren_block_insufficient_output">Max output limit too small</string>
   <string name="ren_block_insufficient_tool_level">Agent tool verification required</string>
   <string name="ren_block_tool_verification_expired">Tool verification expired</string>
+  <string name="ren_block_unknown_output">Max output limit unknown</string>
+  <string name="ren_block_unknown_cost">Unknown cost not authorized</string>
   <string name="ren_block_below_code_floor">Code quality below Programming floor</string>
   <string name="ren_block_programming_disallowed">Disallowed in Programming</string>
   <string name="ren_key_catalog_ok">Catalog reachable · model access still requires a check</string>

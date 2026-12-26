@@ -75,6 +75,7 @@ class MemoryConsolidator(
     private val conversationRepo: ConversationRepository,
     private val consolidationDao: MemoryConsolidationDAO,
     private val settingsStore: SettingsStore,
+    private val inferenceLimiter: InferenceActivityLimiter? = null,
 ) : MemoryConsolidationWorker {
 
     override suspend fun pendingOf(conversation: Conversation): PendingMemoryConversation? =
@@ -200,10 +201,14 @@ class MemoryConsolidator(
 
         val finished = runAgent(
             request = AgentRequest(
+                // Auxiliary inference holds the shared lease so background
+                // probes never run during it nor inside its quiet window.
                 provider = usageRecorder.wrap(
                     providerManager.getProviderByType(providerSetting),
                     UsageTag(UsageSource.MEMORY),
-                ),
+                ).let { wrapped ->
+                    inferenceLimiter?.let { InferenceTrackingProvider(wrapped, it) } ?: wrapped
+                },
                 providerSetting = providerSetting,
                 messages = listOf(
                     UIMessage.user(
@@ -309,7 +314,17 @@ internal fun Settings.consolidationRoute(
     conversation: Conversation?,
     assistant: Assistant,
 ): ConsolidationRoute? {
+    // Transcript is capped at MAX_TRANSCRIPT_LENGTH chars; rank/check with
+    // that real ceiling instead of pretending consolidation is context-free.
+    val minContext = requiredContextTokens((MAX_TRANSCRIPT_LENGTH + 3L) / 4L, 2_048)
     fun routeFor(model: Model, reasoningLevel: ReasoningLevel): ConsolidationRoute? {
+        if (freeRouter.enabled) {
+            val ctx = model.contextLength
+            val fits = (ctx != null && ctx >= minContext) ||
+                ((ctx == null || model.contextLengthIsPrior) &&
+                    minContext <= UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS)
+            if (!fits) return null
+        }
         val provider = model.findProvider(providers) ?: return null
         val credential = if (!freeRouter.enabled) {
             provider.resolvedCredentials().firstOrNull()
@@ -325,7 +340,7 @@ internal fun Settings.consolidationRoute(
         ?: toolRoute(fastModelId, fastModelReasoningLevel)
         ?: (conversation?.let { getChatModelOf(it) } ?: findModelById(assistant.chatModelId ?: chatModelId))
             ?.let { routeFor(it, fastModelReasoningLevel) }
-        ?: resolveAuxiliaryRoute(memoryModelId ?: fastModelId, enforceFreePolicy = freeRouter.enabled, requireTools = true)
+        ?: resolveAuxiliaryRoute(memoryModelId ?: fastModelId, enforceFreePolicy = freeRouter.enabled, requireTools = true, minContextTokens = minContext)
             ?.let { (provider, model) ->
                 ConsolidationRoute(provider, model.copy(tools = emptySet()), fastModelReasoningLevel)
             }

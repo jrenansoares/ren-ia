@@ -18,11 +18,19 @@ class ConversationMetaGenerator(
     private val context: Context,
     private val providerManager: ProviderManager,
     private val usageRecorder: UsageRecorder,
+    private val inferenceLimiter: InferenceActivityLimiter? = null,
 ) {
     /** 快速模型或它的提供商找不到时抛出异常，提示用户检查设置 */
     suspend fun generateTitle(settings: Settings, conversation: Conversation): String {
         val enforceFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
-        val (provider, model) = settings.resolveAuxiliaryRoute(settings.fastModelId, enforceFreePolicy = enforceFree)
+        val (provider, model) = settings.resolveAuxiliaryRoute(
+            settings.fastModelId,
+            enforceFreePolicy = enforceFree,
+            // Title input: prompt + up to 4 messages summarized at 500 chars.
+            minContextTokens = requiredContextTokens(
+                (settings.titlePrompt.length + 4L * 500L + 3L) / 4L, 512,
+            ),
+        )
             ?: throw IllegalStateException(
                 if (enforceFree) context.getString(R.string.projeto_router_empty)
                 else context.getString(R.string.error_fast_model_not_found)
@@ -42,7 +50,14 @@ class ConversationMetaGenerator(
     /** 没有配置快速模型时返回 null */
     suspend fun generateSuggestions(settings: Settings, conversation: Conversation): List<String>? {
         val enforceFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
-        val (provider, model) = settings.resolveAuxiliaryRoute(settings.fastModelId, enforceFreePolicy = enforceFree)
+        val (provider, model) = settings.resolveAuxiliaryRoute(
+            settings.fastModelId,
+            enforceFreePolicy = enforceFree,
+            // Suggestion input: prompt + up to 8 messages summarized at 500 chars.
+            minContextTokens = requiredContextTokens(
+                (settings.suggestionPrompt.length + 8L * 500L + 3L) / 4L, 512,
+            ),
+        )
             ?: return null
         return generate(
             settings,
@@ -68,10 +83,15 @@ class ConversationMetaGenerator(
         recentMessages: Int,
         source: UsageSource,
     ): String {
-        val result = usageRecorder.wrap(
+        // Auxiliary inference holds the shared lease so background probes
+        // never run during it nor inside its quiet window.
+        val trackedProvider = usageRecorder.wrap(
             providerManager.getProviderByType(provider),
             UsageTag(source, conversation.assistantId, conversation.id),
-        ).generateText(
+        ).let { wrapped ->
+            inferenceLimiter?.let { InferenceTrackingProvider(wrapped, it) } ?: wrapped
+        }
+        val result = trackedProvider.generateText(
             providerSetting = provider,
             messages = listOf(
                 UIMessage.user(

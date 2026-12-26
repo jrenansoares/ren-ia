@@ -41,6 +41,7 @@ val appModule = module {
             providerManager = get(),
             workspaceRepository = get(),
             updateChecker = get(),
+            probeScheduler = get(),
         )
     }
 

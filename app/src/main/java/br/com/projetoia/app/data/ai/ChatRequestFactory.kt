@@ -26,6 +26,7 @@ import br.com.projetoia.app.data.ai.transformers.Base64ImageToLocalFileTransform
 import br.com.projetoia.app.data.ai.transformers.DocumentAsPromptTransformer
 import br.com.projetoia.app.data.ai.transformers.InputMessageTransformer
 import br.com.projetoia.app.data.ai.transformers.OcrTransformer
+import br.com.projetoia.app.data.ai.transformers.collectInjections
 import br.com.projetoia.app.data.ai.transformers.OutputMessageTransformer
 import br.com.projetoia.app.data.ai.transformers.PlaceholderTransformer
 import br.com.projetoia.app.data.ai.transformers.PromptInjectionTransformer
@@ -76,6 +77,10 @@ class ChatTurnContext(
     val programmingMode: Boolean = false,
     val programmingAutoApprove: Boolean = false,
     val openCode: Boolean = false,
+    /** Proven minimum context window estimated for this turn (input with margin + reserved output). */
+    val requiredContextTokens: Int = 0,
+    val needsTools: Boolean = false,
+    val needsVision: Boolean = false,
 ) {
     /** Ranked chat routes computed once for this turn (preserving exploration/hysteresis consistency). */
     internal var automaticChatRoutes: List<FreeRoute> = emptyList()
@@ -142,8 +147,62 @@ class ChatRequestFactory(
         val needsVision = !openCode && conversation.currentMessages.any { message ->
             message.parts.any { it is me.rerere.ai.ui.UIMessagePart.Image }
         }
-        val needsTools =
-            assistant.workspaceId != null || assistant.mcpServers.isNotEmpty() || assistant.localTools.isNotEmpty()
+        // Every source ChatToolFactory turns into declared tools counts:
+        // memory, web search and skills included, not only workspace/MCP/local.
+        val needsTools = chatTurnNeedsTools(
+            enableMemory = assistant.enableMemory,
+            enableWebSearch = assistant.enableWebSearch,
+            localToolCount = assistant.localTools.size,
+            enableRecentChatsReference = assistant.enableRecentChatsReference,
+            hasWorkspace = assistant.workspaceId != null,
+            enabledSkillCount = assistant.enabledSkills.size,
+            mcpServerCount = assistant.mcpServers.size,
+        )
+        val memories = if (assistant.enableMemory) {
+            memoryRepository.getFiles(assistant.memoryId)
+        } else {
+            emptyList()
+        }
+        // Estimated input for ranking: limited history (attachments included)
+        // + effective system prompt + memory prompt + programming prompt +
+        // tool-definition/injection allowances, chars/4 with safety margin,
+        // plus the reserved output. Automatic ranking receives this as a
+        // proven minimum: a known window that does not fit is blocked and an
+        // unknown window never wins (Phase 0); pin/manual never ranks.
+        val effectiveSystemPrompt =
+            if (assistant.allowConversationSystemPrompt && !conversation.customSystemPrompt.isNullOrBlank()) {
+                conversation.customSystemPrompt
+            } else {
+                assistant.systemPrompt
+            }
+        val systemChars = effectiveSystemPrompt.length +
+            (if (assistant.enableMemory) buildMemoryPrompt(memories).length else 0) +
+            (if (programming) programmingSystemPrompt(autoApprove).length else 0)
+        // Measure the real lorebook/mode-injection content that will be
+        // injected for this turn, not a flat per-injection allowance.
+        val injectionContentChars = collectInjections(
+            messages = conversation.currentMessages.limitContext(assistant.contextMessageLimit),
+            assistant = assistant,
+            modeInjections = settings.modeInjections,
+            lorebooks = settings.lorebooks,
+        ).sumOf { it.content.length.toLong() }
+        val rawInputTokens = estimateMessageTokensRaw(
+            conversation.currentMessages.limitContext(assistant.contextMessageLimit),
+        ) + (systemChars + 3L) / 4L + estimatedToolAndInjectionAllowanceTokens(
+            enableMemory = assistant.enableMemory,
+            enableWebSearch = assistant.enableWebSearch,
+            localToolCount = assistant.localTools.size,
+            enableRecentChatsReference = assistant.enableRecentChatsReference,
+            hasWorkspace = assistant.workspaceId != null,
+            enabledSkillCount = assistant.enabledSkills.size,
+            mcpServerCount = assistant.mcpServers.size,
+            promptInjectionCount = assistant.modeInjectionIds.size + assistant.lorebookIds.size,
+            promptInjectionContentChars = injectionContentChars,
+        )
+        val requiredContext = requiredContextTokens(
+            rawInputTokens,
+            assistant.maxTokens ?: DEFAULT_RESERVED_OUTPUT_TOKENS,
+        )
         val selectionMode = settings.freeRouter.selectionMode
         val preferredModelId = when (selectionMode) {
             ModelSelectionMode.AUTO -> null
@@ -166,6 +225,7 @@ class ChatRequestFactory(
                     isNewConversation = isNewConversation,
                     requireVision = needsVision,
                     requireTools = needsTools,
+                    minContextTokens = requiredContext,
                 ),
             ).routes
         } else {
@@ -175,7 +235,7 @@ class ChatRequestFactory(
             (programming || selectionMode != ModelSelectionMode.PINNED)
         ) {
             if (programming) {
-                settings.programmingRoutes(task, preferredModelId)
+                settings.programmingRoutes(task, preferredModelId, requiredContextTokens = requiredContext)
                     .filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == selectedModel?.id }
                     .firstOrNull {
                         (!needsVision || me.rerere.ai.provider.Modality.IMAGE in it.model.inputModalities) &&
@@ -184,13 +244,14 @@ class ChatRequestFactory(
             } else {
                 rankedChatRoutes.firstOrNull()?.model
             }
-                ?: error(
-                    context.getString(
-                        if (programming) R.string.programming_route_required else R.string.projeto_router_empty
-                    )
-                )
         } else {
             null
+        }
+        // Programming has no starter: an empty pool is a visible error.
+        // Chat must reach the starter/selected fallback below instead of
+        // dying here with a dry router-empty error.
+        if (programming && automatic == null) {
+            error(context.getString(R.string.programming_route_required))
         }
         val selectedProvider = selectedModel?.findProvider(settings.providers)
         val selectedUsable = selectedModel != null && selectedProvider != null && selectedProvider.enabled &&
@@ -213,13 +274,17 @@ class ChatRequestFactory(
             error(context.getString(R.string.projeto_router_empty))
         }
         val fullProvider = model.findProvider(settings.providers) ?: error("Provider not found")
-        // Manual/pinned execution uses one explicit credential copy
-        // (consented+verified when available), never the multi-key field.
+        // Manual/pinned execution uses the consented credential copy, never
+        // the multi-key field and never silently the first key. With the
+        // free router enabled (or in Programming) a pin without a consented
+        // credential fails closed with a visible error; the model is never
+        // silently swapped either.
         val provider = settings.explicitProviderCopy(
             fullProvider,
             model,
             if (programming) ConsentScope.PROGRAMMING else ConsentScope.CHAT,
-        )
+            requireConsent = programming || settings.freeRouter.enabled,
+        ) ?: error(context.getString(R.string.projeto_router_no_consent))
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -228,7 +293,7 @@ class ChatRequestFactory(
             conversationId = conversation.id,
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
-            memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
+            memories = memories,
             tools = if (openCode) emptyList() else chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
@@ -240,6 +305,9 @@ class ChatRequestFactory(
             programmingMode = programming,
             programmingAutoApprove = autoApprove,
             openCode = openCode,
+            requiredContextTokens = requiredContext,
+            needsTools = needsTools,
+            needsVision = needsVision,
         ).apply {
             automaticChatRoutes = rankedChatRoutes
         }
@@ -259,20 +327,55 @@ class ChatRequestFactory(
         val router = if ((turn.settings.freeRouter.enabled || turn.programmingMode) &&
             (turn.programmingMode || selectionMode != ModelSelectionMode.PINNED)
         ) {
+            // Re-ranking here must keep the turn's proven context minimum
+            // (grown by the actual messages/tool definitions when larger).
+            val agentRequiredContext = maxOf(
+                turn.requiredContextTokens,
+                requiredContextTokens(
+                    estimateMessageTokensRaw(messages) + estimateToolDefinitionTokensRaw(turn.tools) +
+                        estimateToolSystemPromptTokensRaw(turn.tools, turn.model, messages),
+                    turn.assistant.maxTokens ?: DEFAULT_RESERVED_OUTPUT_TOKENS,
+                ),
+            )
             val candidates = if (turn.programmingMode) {
                 turn.settings.programmingRoutes(
                     messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
                     if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
+                    requiredContextTokens = agentRequiredContext,
                 )
+            } else if (turn.automaticChatRoutes.isNotEmpty()) {
+                // Normal path: real tool definitions/system prompts may have
+                // grown the requirement past the ranking estimate, so the
+                // ranked pool is re-filtered, never trusted as-is. If that
+                // empties it, re-rank with the real requirement (which may
+                // yield the labelled unknown last resort).
+                filterChatRoutesForRequiredContext(turn.automaticChatRoutes, agentRequiredContext)
+                    .ifEmpty {
+                        turn.settings.automaticRoutes(
+                            messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
+                            if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
+                            minContextTokens = agentRequiredContext,
+                            requireTools = turn.needsTools,
+                            requireVision = turn.needsVision,
+                            messages = messages,
+                        )
+                    }
             } else {
-                turn.automaticChatRoutes.ifEmpty {
-                    turn.settings.automaticRoutes(
-                        messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
-                        if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
-                    )
-                }
+                turn.settings.automaticRoutes(
+                    messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
+                    if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
+                    minContextTokens = agentRequiredContext,
+                    requireTools = turn.needsTools,
+                    requireVision = turn.needsVision,
+                    messages = messages,
+                )
             }.filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == turn.model.id }
-            FreeRoutingProvider(
+            // Empty chat pool with no ranked routes means createContext fell
+            // back to the selected/starter model: run it directly (consent
+            // already checked) instead of an empty router killing it.
+            if (candidates.isEmpty() && !turn.programmingMode && turn.automaticChatRoutes.isEmpty()) {
+                null
+            } else FreeRoutingProvider(
                 { setting -> usageRecorder.wrap(providerManager.getProviderByType(setting), usageTag) },
                 candidates,
                 processingStatus,
@@ -281,6 +384,7 @@ class ChatRequestFactory(
                 mode = if (turn.programmingMode) TelemetryMode.PROGRAMMING else TelemetryMode.CHAT,
                 inferenceLimiter = inferenceLimiter,
                 statusFormatter = { route, reason -> context.formatAutoRouteStatus(route, reason) },
+                requiredContextTokens = agentRequiredContext,
             )
         } else {
             null
@@ -334,6 +438,20 @@ class ChatRequestFactory(
         compressPrompt: String,
     ): String {
         val (requestMessages, params) = buildStep(turn, messages)
+        // Rank with the real context to compress (system + history +
+        // attachments + instruction + tool definitions), not as a
+        // context-free SIMPLE request: routes that cannot fit the whole
+        // request, or whose window is unknown, are blocked. A chat pin
+        // stays explicit/manual below and never ranks; a programming pin
+        // that does not fit fails visibly instead of swapping silently.
+        val compressionRequiredContext = compressionRequiredContextTokens(
+            requestMessages = requestMessages,
+            compressPrompt = compressPrompt,
+            tools = turn.tools,
+        )
+        val compressionNeedsVision = requestMessages.any { message ->
+            message.parts.any { it is me.rerere.ai.ui.UIMessagePart.Image }
+        }
         // 压缩指令不经过输入转换器，模板转换器会把其中的花括号当成模板语法
         val result = withRetry(
             policy = turn.settings.retryPolicy(),
@@ -350,9 +468,19 @@ class ChatRequestFactory(
                         )
                     },
                     (if (turn.programmingMode) {
-                        turn.settings.programmingRoutes(preferredModelId = turn.model.id)
+                        turn.settings.programmingRoutes(
+                            preferredModelId = turn.model.id,
+                            requiredContextTokens = compressionRequiredContext,
+                        )
                     } else {
-                        turn.settings.automaticRoutes(task = "", preferredModelId = turn.model.id)
+                        turn.settings.automaticRoutes(
+                            task = "",
+                            preferredModelId = turn.model.id,
+                            minContextTokens = compressionRequiredContext,
+                            requireTools = turn.tools.isNotEmpty(),
+                            requireVision = compressionNeedsVision,
+                            messages = requestMessages,
+                        )
                     }).filter {
                         turn.settings.freeRouter.selectionMode != ModelSelectionMode.PINNED ||
                             it.model.id == turn.model.id
@@ -362,6 +490,7 @@ class ChatRequestFactory(
                     observe = routingObserver::record,
                     mode = if (turn.programmingMode) TelemetryMode.PROGRAMMING else TelemetryMode.CHAT,
                     inferenceLimiter = inferenceLimiter,
+                    requiredContextTokens = compressionRequiredContext,
                 )
             } else {
                 InferenceTrackingProvider(

@@ -121,6 +121,16 @@ data class ModelCheck(
     val agentToolStatus: ModelCheckStatus? = null,
     val agentToolHttpStatus: Int? = null,
     val agentToolFailureType: String? = null,
+    /** Structured Retry-After from a failed BASIC tool stage, if present. */
+    val toolRetryAfterMs: Long? = null,
+    /** Structured Retry-After from a failed AGENT continuation stage, if present. */
+    val agentRetryAfterMs: Long? = null,
+    /**
+     * Last reasoning-only inconclusive recheck that was merged into this OK
+     * record instead of replacing it. Freshness for re-probe purposes counts
+     * from here too, so an inconclusive result never forces a paid re-probe.
+     */
+    val lastInconclusiveAt: Long = 0L,
 ) {
     fun rawToolLevel(): ToolCapabilityLevel =
         toolLevel ?: if (toolsVerified) ToolCapabilityLevel.BASIC else ToolCapabilityLevel.NONE
@@ -179,6 +189,17 @@ internal fun Settings.modelCheck(provider: ProviderSetting, model: Model): Model
 
 internal fun Settings.hasPassedModelCheck(provider: ProviderSetting, model: Model): Boolean =
     modelCheck(provider, model)?.status == ModelCheckStatus.OK
+
+/**
+ * Whether this OK check is fresh enough to skip a re-probe. A reasoning-only
+ * inconclusive recheck merged into the record also counts: inconclusive is
+ * no evidence against the route and must not force another paid probe.
+ */
+internal fun ModelCheck.hasFreshOkCheck(now: Long): Boolean =
+    status == ModelCheckStatus.OK && (
+        now - checkedAt in 0L until CHECK_VALIDITY_MS ||
+            (lastInconclusiveAt > 0L && now - lastInconclusiveAt in 0L until CHECK_VALIDITY_MS)
+        )
 
 /**
  * Effective verified tool level for [provider] + [model] at [now].
@@ -259,11 +280,71 @@ internal fun modelCheckFailure(error: Throwable): ModelCheckStatus = when (routi
     else -> if (error is java.net.SocketTimeoutException) ModelCheckStatus.TIMEOUT else if (error is IOException) ModelCheckStatus.NETWORK else ModelCheckStatus.ERROR
 }
 
+/** Auth/quota failure from a tool stage, which must never read as success. */
+internal data class ToolStageAuthQuotaFailure(
+    val httpStatus: Int?,
+    val retryAfterMs: Long?,
+    val failureClass: FailureClass,
+)
+
+/**
+ * 401/403/402/429 on the BASIC or AGENT tool stage. The chat stage may have
+ * passed (check status stays OK for chat eligibility), but the credential
+ * signal is real: it must persist a per-credential cooldown and must never
+ * clear an existing one.
+ */
+internal fun ModelCheck.toolAuthOrQuotaFailure(): ToolStageAuthQuotaFailure? {
+    val stages = listOf(
+        Triple(toolStatus, toolHttpStatus, toolRetryAfterMs),
+        Triple(agentToolStatus, agentToolHttpStatus, agentRetryAfterMs),
+    )
+    for ((stageStatus, stageHttpStatus, stageRetryAfterMs) in stages) {
+        val failureClass = when {
+            stageHttpStatus == 401 || stageHttpStatus == 403 ||
+                stageStatus == ModelCheckStatus.AUTH_ERROR -> FailureClass.AUTH
+            stageHttpStatus == 402 -> FailureClass.BILLING_OR_CREDITS
+            stageHttpStatus == 429 || stageStatus == ModelCheckStatus.QUOTA ->
+                FailureClass.RATE_LIMIT
+            else -> null
+        }
+        if (failureClass != null) {
+            return ToolStageAuthQuotaFailure(stageHttpStatus, stageRetryAfterMs, failureClass)
+        }
+    }
+    return null
+}
+
 /**
  * Converts a [ModelCheck] into a passive [RouteObservation].
  * Inconclusive (reasoning-only), blocked, or configuration checks return null so they NEVER punish health.
+ * A tool-stage 401/429 converts to a failure observation even when the chat
+ * stage passed, so the cooldown persists per credential across restarts.
  */
 internal fun probeObservationOrNull(check: ModelCheck): RouteObservation? {
+    check.toolAuthOrQuotaFailure()?.let { toolFailure ->
+        return RouteObservation(
+            succeeded = false,
+            durationMs = check.durationMs.coerceAtLeast(1L),
+            httpStatus = toolFailure.httpStatus,
+            retryAfterMs = toolFailure.retryAfterMs ?: check.rateLimit?.retryAfterMs,
+            responseMetadata = if (toolFailure.httpStatus != null || check.rateLimit != null) {
+                ProviderResponseMetadata(
+                    httpStatus = toolFailure.httpStatus,
+                    actualModel = check.actualModel,
+                    rateLimit = check.rateLimit,
+                )
+            } else {
+                null
+            },
+            actualModel = check.actualModel,
+            failureClass = toolFailure.failureClass,
+            mode = TelemetryMode.CHAT,
+            inputBucket = InputSizeBucket.SHORT,
+            reasoningTtftMs = check.reasoningTtftMs,
+            totalLatencyMs = check.durationMs.takeIf { it > 0L },
+            observationWeight = PROBE_OBSERVATION_WEIGHT,
+        )
+    }
     if (check.status in setOf(
             ModelCheckStatus.INCONCLUSIVE,
             ModelCheckStatus.BLOCKED_AUTH,
@@ -316,6 +397,13 @@ internal fun probeObservationOrNull(check: ModelCheck): RouteObservation? {
  * - reasoning without text is [ModelCheckStatus.INCONCLUSIVE] and never punishes route health;
  * - tool probe runs ONLY for Programming candidates (and only after chat probe passes).
  */
+/** Each stage is one real HTTP call and must be budgeted as such. */
+internal enum class ProbeCallStage {
+    CHAT,
+    TOOL_BASIC,
+    TOOL_AGENT,
+}
+
 internal class ModelProbe(
     private val resolve: (ProviderSetting) -> Provider<ProviderSetting>,
     private val timeoutMs: Long = CHAT_PROBE_TIMEOUT_MS,
@@ -326,11 +414,21 @@ internal class ModelProbe(
     private fun elapsedMsSince(startNanos: Long): Long =
         ((clockNanos() - startNanos) / 1_000_000L).coerceAtLeast(1L)
 
+    /**
+     * [beforeCall] is invoked immediately before EVERY real HTTP call
+     * (chat stream, BASIC tool call, AGENT continuation). Returning false
+     * means the call must not happen: a denied chat stage yields an
+     * inconclusive placeholder the scheduler discards, a denied tool stage
+     * keeps the chat result with `toolStatus == null` (not attempted).
+     * The scheduler uses it to persist the budget spend before the call,
+     * so process death mid-call cannot erase the count.
+     */
     suspend fun check(
         provider: ProviderSetting,
         model: Model,
         includeToolProbe: Boolean = isProgrammingRouteAllowed(provider, model),
         includeAgentToolProbe: Boolean = includeToolProbe,
+        beforeCall: suspend (ProbeCallStage) -> Boolean = { true },
     ): ModelCheck {
         val startedNanos = clockNanos()
         fun sanitizeFailureType(value: String?): String? =
@@ -355,6 +453,8 @@ internal class ModelProbe(
             agentToolStatus: ModelCheckStatus? = null,
             agentToolHttpStatus: Int? = null,
             agentToolFailureType: String? = null,
+            toolRetryAfterMs: Long? = null,
+            agentRetryAfterMs: Long? = null,
         ) = ModelCheck(
             providerId = provider.id,
             modelId = model.id,
@@ -379,9 +479,25 @@ internal class ModelProbe(
             agentToolStatus = agentToolStatus,
             agentToolHttpStatus = agentToolHttpStatus,
             agentToolFailureType = sanitizeFailureType(agentToolFailureType),
+            toolRetryAfterMs = toolRetryAfterMs,
+            agentRetryAfterMs = agentRetryAfterMs,
         )
 
+        // A gate failure (e.g. persisting the budget reservation) is not
+        // provider evidence: capture it as a denial instead of letting it
+        // abort the check/drain. Chat stage -> inconclusive placeholder the
+        // scheduler discards; tool stage -> not attempted, chat result
+        // stands. Cancellation still propagates.
+        suspend fun gateAllows(stage: ProbeCallStage): Boolean = try {
+            beforeCall(stage)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+
         if (!canProbeModel(provider, model)) return result(ModelCheckStatus.CONFIGURATION, durationMs = 0L)
+        if (!gateAllows(ProbeCallStage.CHAT)) return result(ModelCheckStatus.INCONCLUSIVE, durationMs = 0L)
 
         var responseMeta: ProviderResponseMetadata? = null
         var actualModel: String? = null
@@ -523,8 +639,26 @@ internal class ModelProbe(
             val basicPrompt = "Call connection_probe exactly once with token '$token', sum equal to $a + $b, " +
                 "options {\"mode\":\"verify\",\"strict\":true}, and tags [\"probe\",\"v2\"]. Do not write text."
 
+            if (!gateAllows(ProbeCallStage.TOOL_BASIC)) {
+                // Tool stage not attempted (budget/consent/quiet gate):
+                // chat eligibility stands, no tool evidence is claimed.
+                return result(
+                    status = ModelCheckStatus.OK,
+                    durationMs = chatTtftMs,
+                    tools = false,
+                    toolStatus = null,
+                    meaningfulTtftMs = chatTtftMs,
+                    reasoningTtftMs = reasoningTtftMs,
+                    actualModel = mergedMeta?.actualModel,
+                    rateLimit = mergedMeta?.rateLimit,
+                    toolLevel = ToolCapabilityLevel.NONE,
+                    toolVerifiedAt = 0L,
+                )
+            }
+
             var toolHttpStatus: Int? = null
             var toolFailureType: String? = null
+            var toolRetryAfterMs: Long? = null
             var validBasicToolCall: UIMessagePart.Tool? = null
             val toolStatus = try {
                 val toolReply = withTimeoutOrNull(timeoutMs) {
@@ -567,6 +701,8 @@ internal class ModelProbe(
                 currentCoroutineContext().ensureActive()
                 toolHttpStatus = routingFailureCode(failure)
                 toolFailureType = failure.javaClass.simpleName
+                toolRetryAfterMs = (failure as? ProviderHttpException)?.retryAfterMs
+                    ?: (failure as? ProviderHttpException)?.metadata?.rateLimit?.retryAfterMs
                 modelCheckFailure(failure)
             }
 
@@ -579,6 +715,7 @@ internal class ModelProbe(
                     toolStatus = toolStatus,
                     toolHttpStatus = toolHttpStatus,
                     toolFailureType = toolFailureType,
+                    toolRetryAfterMs = toolRetryAfterMs,
                     meaningfulTtftMs = chatTtftMs,
                     reasoningTtftMs = reasoningTtftMs,
                     actualModel = mergedMeta?.actualModel,
@@ -621,8 +758,26 @@ internal class ModelProbe(
                 toolResultMessage,
                 UIMessage.user("Tool execution finished. Reply with ACK:$receipt and do not call any tool."),
             )
+            if (!gateAllows(ProbeCallStage.TOOL_AGENT)) {
+                // Continuation not attempted: BASIC evidence stands.
+                return result(
+                    status = ModelCheckStatus.OK,
+                    durationMs = chatTtftMs,
+                    tools = true,
+                    toolStatus = ModelCheckStatus.OK,
+                    meaningfulTtftMs = chatTtftMs,
+                    reasoningTtftMs = reasoningTtftMs,
+                    actualModel = mergedMeta?.actualModel,
+                    rateLimit = mergedMeta?.rateLimit,
+                    toolLevel = ToolCapabilityLevel.BASIC,
+                    toolVerifiedAt = now(),
+                    agentToolStatus = null,
+                )
+            }
+
             var agentHttpStatus: Int? = null
             var agentFailureType: String? = null
+            var agentRetryAfterMs: Long? = null
             val agentStatus = try {
                 val agentReply = withTimeoutOrNull(timeoutMs) {
                     providerClient.generateText(
@@ -651,6 +806,8 @@ internal class ModelProbe(
                 currentCoroutineContext().ensureActive()
                 agentHttpStatus = routingFailureCode(failure)
                 agentFailureType = failure.javaClass.simpleName
+                agentRetryAfterMs = (failure as? ProviderHttpException)?.retryAfterMs
+                    ?: (failure as? ProviderHttpException)?.metadata?.rateLimit?.retryAfterMs
                 modelCheckFailure(failure)
             }
 
@@ -675,6 +832,7 @@ internal class ModelProbe(
                 agentToolStatus = agentStatus,
                 agentToolHttpStatus = agentHttpStatus,
                 agentToolFailureType = agentFailureType,
+                agentRetryAfterMs = agentRetryAfterMs,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -709,13 +867,75 @@ internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
         (check.credentialId.isEmpty() && allCredentials.size == 1 &&
             check.fingerprint == legacyModelCheckFingerprint(provider, model))
     if (!fingerprintMatches) return this
-    val verifiedModel = if (check.status == ModelCheckStatus.OK) model.copy(
+    // A chat-only recheck (tool stage not attempted: toolStatus == null) is
+    // no evidence against a previously verified tool level for the exact
+    // same credential/fingerprint, so the earlier verification stands
+    // until its own TTL expires instead of being silently erased.
+    val previousCheck = freeRouter.modelChecks.lastOrNull {
+        it.providerId == provider.id && it.modelId == model.id && it.credentialId == credential.credentialId
+    }
+    // Reasoning-only inconclusive is no evidence against a previously OK
+    // route: keep the OK record (status, tool level, verification times)
+    // and only stamp the inconclusive attempt, which also keeps the route
+    // fresh for re-probe purposes instead of forcing a paid re-probe.
+    if (check.status == ModelCheckStatus.INCONCLUSIVE &&
+        previousCheck != null && previousCheck.status == ModelCheckStatus.OK &&
+        previousCheck.fingerprint == modelCheckFingerprint(credential.provider, model)
+    ) {
+        return copy(
+            freeRouter = freeRouter.copy(
+                modelChecks = freeRouter.modelChecks.map { existing ->
+                    if (existing.providerId == provider.id && existing.modelId == model.id &&
+                        existing.credentialId == credential.credentialId
+                    ) {
+                        existing.copy(lastInconclusiveAt = check.checkedAt)
+                    } else {
+                        existing
+                    }
+                },
+            ),
+        )
+    }
+    val effectiveCheck = if (
+        check.status == ModelCheckStatus.OK && check.toolStatus == null &&
+        previousCheck != null && previousCheck.status == ModelCheckStatus.OK &&
+        previousCheck.rawToolLevel() != ToolCapabilityLevel.NONE &&
+        previousCheck.fingerprint == modelCheckFingerprint(credential.provider, model)
+    ) {
+        // Preserve the whole tool-stage evidence coherently: agent fields
+        // without the BASIC stage they followed (toolStatus/toolHttpStatus)
+        // made the recorded check internally inconsistent. A stale agent
+        // auth/quota failure is dropped instead of preserved: the fresh
+        // chat OK supersedes it, and keeping it would brand every later
+        // chat-only recheck with a toolAuthOrQuotaFailure that no longer
+        // describes the credential. BASIC evidence still stands.
+        val staleAgentAuthQuota = previousCheck.agentToolStatus in setOf(
+            ModelCheckStatus.AUTH_ERROR,
+            ModelCheckStatus.QUOTA,
+        ) || previousCheck.agentToolHttpStatus in setOf(401, 402, 403, 429)
+        check.copy(
+            toolsVerified = previousCheck.toolsVerified,
+            toolStatus = previousCheck.toolStatus,
+            toolHttpStatus = previousCheck.toolHttpStatus,
+            toolFailureType = previousCheck.toolFailureType,
+            toolLevel = previousCheck.toolLevel,
+            toolVerifiedAt = previousCheck.toolVerifiedAt,
+            agentToolStatus = if (staleAgentAuthQuota) null else previousCheck.agentToolStatus,
+            agentToolHttpStatus = if (staleAgentAuthQuota) null else previousCheck.agentToolHttpStatus,
+            agentToolFailureType = if (staleAgentAuthQuota) null else previousCheck.agentToolFailureType,
+            toolRetryAfterMs = previousCheck.toolRetryAfterMs,
+            agentRetryAfterMs = if (staleAgentAuthQuota) null else previousCheck.agentRetryAfterMs,
+        )
+    } else {
+        check
+    }
+    val verifiedModel = if (effectiveCheck.status == ModelCheckStatus.OK) model.copy(
         chatSupported = true,
-        abilities = if (check.toolsVerified) (model.abilities + ModelAbility.TOOL).distinct() else model.abilities,
+        abilities = if (effectiveCheck.toolsVerified) (model.abilities + ModelAbility.TOOL).distinct() else model.abilities,
     ) else model
     val updatedProvider = provider.editModel(verifiedModel)
     val checkedFingerprint = modelCheckFingerprint(credential.provider, verifiedModel)
-    val recorded = check.copy(fingerprint = checkedFingerprint, credentialId = credential.credentialId)
+    val recorded = effectiveCheck.copy(fingerprint = checkedFingerprint, credentialId = credential.credentialId)
     val previousCatalog = catalogState(provider)
     val catalogs = if (allCredentials.size == 1 && check.httpStatus in setOf(401, 402)) {
         freeRouter.catalogs.filterNot { it.providerId == provider.id } + ProviderCatalogState(provider.id,
@@ -723,7 +943,11 @@ internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
             status = if (check.httpStatus == 401) ModelCheckStatus.AUTH_ERROR else ModelCheckStatus.QUOTA,
             httpStatus = check.httpStatus, missingModelIds = previousCatalog?.missingModelIds.orEmpty(), modelCount = previousCatalog?.modelCount ?: 0)
     } else freeRouter.catalogs.map { catalog ->
-        if (catalog.providerId == provider.id && check.status == ModelCheckStatus.OK && catalog.httpStatus in setOf(401, 402))
+        // A tool-stage 401/402 must not clear catalog auth state just
+        // because the chat stage passed.
+        if (catalog.providerId == provider.id && check.status == ModelCheckStatus.OK &&
+            check.toolAuthOrQuotaFailure() == null && catalog.httpStatus in setOf(401, 402)
+        )
             catalog.copy(status = ModelCheckStatus.OK, httpStatus = null, attemptedAt = check.checkedAt)
         else catalog
     }
@@ -735,8 +959,10 @@ internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
             } + recorded,
             catalogs = catalogs,
             routeHealth = freeRouter.routeHealth.map { health ->
+                // Chat OK with a tool-stage 401/429 never clears cooldown.
                 if (health.providerId == provider.id && health.modelId == model.id &&
-                    health.credentialId == credential.credentialId && check.status == ModelCheckStatus.OK
+                    health.credentialId == credential.credentialId && check.status == ModelCheckStatus.OK &&
+                    check.toolAuthOrQuotaFailure() == null
                 ) {
                     health.copy(fingerprint = checkedFingerprint, cooldownUntil = 0, consecutiveFailures = 0, lastHttpStatus = null)
                 } else health

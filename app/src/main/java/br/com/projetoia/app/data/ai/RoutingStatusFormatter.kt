@@ -18,6 +18,7 @@ internal fun Context.formatAutoSelectionReason(
     AutoSelectionReason.EXPLORATION -> getString(R.string.ren_auto_reason_exploration)
     AutoSelectionReason.FALLBACK_AFTER_FAILURE -> getString(R.string.ren_auto_reason_fallback)
     AutoSelectionReason.BEST_AVAILABLE -> getString(R.string.ren_auto_reason_best_available)
+    AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT -> getString(R.string.ren_auto_reason_unknown_context)
 }
 
 internal fun Context.formatAutoRouteStatus(
@@ -51,6 +52,8 @@ internal fun Context.formatRouteBlockReason(reason: RouteBlockReason): String = 
         RouteBlockReason.UNKNOWN_CONTEXT_FOR_REQUIREMENT -> R.string.ren_block_unknown_context
         RouteBlockReason.INSUFFICIENT_CONTEXT -> R.string.ren_block_insufficient_context
         RouteBlockReason.INSUFFICIENT_OUTPUT_TOKENS -> R.string.ren_block_insufficient_output
+        RouteBlockReason.UNKNOWN_OUTPUT_TOKENS -> R.string.ren_block_unknown_output
+        RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED -> R.string.ren_block_unknown_cost
         RouteBlockReason.INSUFFICIENT_TOOL_LEVEL -> R.string.ren_block_insufficient_tool_level
         RouteBlockReason.TOOL_VERIFICATION_EXPIRED -> R.string.ren_block_tool_verification_expired
         RouteBlockReason.BELOW_CODE_QUALITY_FLOOR -> R.string.ren_block_below_code_floor

@@ -3,9 +3,10 @@ package br.com.projetoia.app.data.ai.tools.local
 import br.com.projetoia.app.BuildConfig
 import br.com.projetoia.app.data.ai.ConnectionService
 import br.com.projetoia.app.data.ai.ModelCheckStatus
-import br.com.projetoia.app.data.ai.ModelProbe
-import br.com.projetoia.app.data.ai.RouteObservation
-import br.com.projetoia.app.data.ai.FreeRoute
+import br.com.projetoia.app.data.ai.ProbePriority
+import br.com.projetoia.app.data.ai.ProbeScheduler
+import br.com.projetoia.app.data.ai.ProbeSkipReason
+import br.com.projetoia.app.data.ai.ProbeTask
 import br.com.projetoia.app.data.ai.catalogAllows
 import br.com.projetoia.app.data.ai.catalogState
 import br.com.projetoia.app.data.ai.hasChatConsent
@@ -18,10 +19,9 @@ import br.com.projetoia.app.data.ai.isCostPolicyAllowed
 import br.com.projetoia.app.data.ai.isPollinationsAnonymousProvider
 import br.com.projetoia.app.data.ai.mergeProviderCatalog
 import br.com.projetoia.app.data.ai.modelCheck
+import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.providerProbeCandidates
 import br.com.projetoia.app.data.ai.recordCatalogFailure
-import br.com.projetoia.app.data.ai.recordModelCheck
-import br.com.projetoia.app.data.ai.recordRouteObservation
 import br.com.projetoia.app.data.datastore.DEFAULT_STARTER_MODEL_ID
 import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.datastore.SettingsStore
@@ -207,10 +207,12 @@ internal fun buildListProvidersTool(settingsStore: SettingsStore): Tool = Tool(
 internal fun buildRefreshProviderTool(
     settingsStore: SettingsStore,
     providerManager: ProviderManager,
+    probeScheduler: ProbeScheduler? = null,
 ): Tool = Tool(
     name = REN_REFRESH_PROVIDER_TOOL_NAME,
     description = """
         Refresh the live /models catalog for a configured AI provider and optionally test confirmed-free or user-authorized models.
+        Probes run only through the budgeted probe scheduler (queue, per-call budget, cooldown, quiet window) and may be deferred until after the current inference; check probes_deferred in the result.
         Never probes unauthorized paid/unknown-cost providers without explicit user authorization.
     """.trimIndent().replace("\n", " "),
     parameters = {
@@ -277,6 +279,8 @@ internal fun buildRefreshProviderTool(
         val refreshedProvider = refreshedSettings.providers.firstOrNull { it.id == provider.id } ?: provider
         val probeResults = mutableListOf<Pair<Model, ModelCheckStatus>>()
         var needsAuthorization = false
+        var probesDeferred = 0
+        var probesSkipped = 0
 
         if (shouldProbe) {
             val candidates = refreshedSettings.providerProbeCandidates(
@@ -289,49 +293,81 @@ internal fun buildRefreshProviderTool(
             if (candidates.isEmpty() && refreshedProvider.models.any { !refreshedSettings.isConfirmedFreeProbe(refreshedProvider, it) && !refreshedSettings.hasProbeConsent(refreshedProvider, it) }) {
                 needsAuthorization = true
             }
-            val probe = ModelProbe({ providerManager.getProviderByType(it) })
-            for (model in candidates) {
-              for (credential in refreshedProvider.resolvedCredentials()) {
-                // Recheck per credential against the latest settings right
-                // before probing: candidate selection is provider-level, but
-                // consent and zero-price evidence belong to one exact key.
-                // A key without PROBE consent (and no confirmed zero price)
-                // is never probed.
-                val latest = settingsStore.awaitLoaded()
-                val currentProvider = latest.providers.firstOrNull { it.id == refreshedProvider.id }
-                val currentCredential = currentProvider?.resolvedCredentials()
-                    ?.firstOrNull { it.credentialId == credential.credentialId }
-                val currentModel = currentProvider?.models?.firstOrNull { it.id == model.id }
-                if (currentCredential == null || currentModel == null ||
-                    (!latest.isConfirmedFreeProbe(currentCredential.provider, currentModel) &&
-                        !latest.hasProbeConsent(currentCredential.provider, currentModel))
-                ) {
-                    needsAuthorization = true
-                    continue
-                }
-                val check = probe.check(currentCredential.provider, currentModel)
-                probeResults += model to check.status
-                settingsStore.update { current ->
-                    var updated = current.recordModelCheck(check)
-                    val p = updated.providers.firstOrNull { it.id == refreshedProvider.id }
-                    val m = p?.models?.firstOrNull { it.id == model.id }
-                    if (p != null && m != null) {
-                        updated = updated.recordRouteObservation(
-                            FreeRoute(credential.provider, m, credentialId = credential.credentialId),
-                            RouteObservation(check.status == ModelCheckStatus.OK, check.durationMs, check.httpStatus),
-                        )
-                        if (check.status == ModelCheckStatus.OK && (updated.isConfirmedFreeProbe(credential.provider, m) || updated.hasChatConsent(credential.provider, m))) {
-                            updated = updated.copy(
-                                freeRouter = updated.freeRouter.copy(
-                                    approvedModelIds = (updated.freeRouter.approvedModelIds + m.id).distinct()
-                                )
+            val scheduler = probeScheduler
+            if (scheduler == null) {
+                // No probe ever runs outside the scheduler: without it the
+                // catalog refresh stands and probing is skipped, not direct.
+                probesSkipped += candidates.size
+            } else {
+                // Route through the single scheduler queue with the same
+                // locks as every other probe: per-call budget, cooldown,
+                // quota reserve, limiter and the post-inference quiet
+                // window. This tool runs inside a real inference turn, so
+                // tasks normally defer and execute after the quiet window
+                // via scheduleDrain instead of probing mid-inference.
+                // Consent/zero-price evidence belongs to one exact key, so
+                // only consented/confirmed credentials are enqueued; the
+                // scheduler rechecks again immediately before each call.
+                val tasks = mutableListOf<ProbeTask>()
+                for (model in candidates) {
+                    for (credential in refreshedProvider.resolvedCredentials()) {
+                        if (refreshedSettings.isConfirmedFreeProbe(credential.provider, model) ||
+                            refreshedSettings.hasProbeConsent(credential.provider, model)
+                        ) {
+                            tasks += ProbeTask(
+                                providerId = refreshedProvider.id,
+                                credentialId = credential.credentialId,
+                                modelId = model.id,
+                                expectedFingerprint = modelCheckFingerprint(credential.provider, model),
+                                priority = ProbePriority.ONBOARDING,
+                                force = false,
                             )
+                        } else {
+                            needsAuthorization = true
                         }
                     }
-                    updated
                 }
-                if (check.status in setOf(ModelCheckStatus.AUTH_ERROR, ModelCheckStatus.QUOTA)) break
-              }
+                val modelById = candidates.associateBy { it.id }
+                // Enqueue dedups by key: a task may already be queued as
+                // MANUAL (explicit user check). That task bypasses the
+                // quiet window and must not execute inside this inference
+                // turn, so it is excluded from the drain below and counted
+                // as deferred instead of silently vanishing from the count.
+                val queuedTasks = scheduler.enqueueAll(tasks)
+                probesDeferred += queuedTasks.count {
+                    it.priority == ProbePriority.MANUAL_EXPLICIT
+                }
+                val taskKeys = queuedTasks
+                    .filter { it.priority != ProbePriority.MANUAL_EXPLICIT }
+                    .mapTo(HashSet()) { Triple(it.providerId, it.credentialId, it.modelId) }
+                // Drain only this tool's tasks, and never wait behind
+                // another drain already in progress.
+                val report = scheduler.drainOnce(
+                    onItemFinished = { task, check, skipReason ->
+                        if (Triple(task.providerId, task.credentialId, task.modelId) in taskKeys) {
+                            when {
+                                check != null -> modelById[task.modelId]?.let { probeResults += it to check.status }
+                                skipReason == ProbeSkipReason.PAUSED ||
+                                    skipReason == ProbeSkipReason.INFERENCE_ACTIVE_OR_QUIET -> probesDeferred++
+                                else -> probesSkipped++
+                            }
+                        }
+                    },
+                    onlyTaskKeys = taskKeys,
+                    tryLockOnly = true,
+                )
+                // Tasks the callback never saw (drain mutex busy, deduped
+                // task already in flight in another drain) are deferred,
+                // never silently zero: they run via scheduleDrain below.
+                val accounted = probeResults.size + probesDeferred + probesSkipped
+                if (accounted < tasks.size) {
+                    probesDeferred += tasks.size - accounted
+                } else if (report.deferredCount > probesDeferred) {
+                    probesDeferred = report.deferredCount
+                }
+                if (probesDeferred > 0) {
+                    scheduler.scheduleDrain()
+                }
             }
         }
 
@@ -340,6 +376,8 @@ internal fun buildRefreshProviderTool(
             put("provider", refreshedProvider.name)
             put("models_discovered", refreshedProvider.models.size)
             put("needs_user_cost_authorization", needsAuthorization)
+            put("probes_deferred", probesDeferred)
+            put("probes_skipped", probesSkipped)
             putJsonArray("probed") {
                 probeResults.forEach { (m, status) ->
                     add(buildJsonObject {

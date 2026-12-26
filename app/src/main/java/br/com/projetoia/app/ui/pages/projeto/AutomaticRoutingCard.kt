@@ -46,6 +46,10 @@ internal fun AutomaticRoutingCard() {
                 selectionMode = settings.freeRouter.selectionMode,
                 preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) null else settings.chatModelId,
                 isNewConversation = false,
+                // Preview a small chat request: unknown-context routes are
+                // eligible only under this floor and ranked below known
+                // routes, exactly as chat would treat them.
+                minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
                 explorationRoll = 1.0,
             ),
         ).selected
@@ -66,7 +70,7 @@ internal fun AutomaticRoutingCard() {
                         pick.breakdown.predictedTtftP75Ms.takeIf { pick.breakdown.ttftMeasured },
                     )
                     Text(
-                        stringResource(R.string.ren_auto_current_chat, pick.route.provider.name, modelName, shortReason),
+                        stringResource(R.string.ren_auto_current_chat, pick.route.provider.name, modelName, shortReason) + if (pick.route.contextTier >= 2) " · " + stringResource(R.string.ren_auto_context_unknown) else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )

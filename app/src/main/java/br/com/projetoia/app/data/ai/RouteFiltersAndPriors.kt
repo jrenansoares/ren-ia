@@ -27,9 +27,10 @@ data class QualityPriorCatalogMetadata(
 )
 
 internal val QUALITY_PRIOR_CATALOG_METADATA = QualityPriorCatalogMetadata(
-    version = "2026.12.26-v1",
+    version = "2026.12.26-v2",
     updatedDate = "2026-12-26",
-    source = "Ren local model-family prior catalog (public model tiers, offline static table)",
+    source = "Ren local model-family prior catalog (public model tiers, offline static table; " +
+        "v2: unevidenced name patterns qwen*coder, gemini-3*, distill demoted below quality floors)",
 )
 
 /**
@@ -77,6 +78,8 @@ enum class RouteBlockReason {
     UNKNOWN_CONTEXT_FOR_REQUIREMENT,
     INSUFFICIENT_CONTEXT,
     INSUFFICIENT_OUTPUT_TOKENS,
+    UNKNOWN_OUTPUT_TOKENS,
+    UNKNOWN_COST_NOT_AUTHORIZED,
     INSUFFICIENT_TOOL_LEVEL,
     TOOL_VERIFICATION_EXPIRED,
     BELOW_CODE_QUALITY_FLOOR,
@@ -104,6 +107,8 @@ internal fun RouteBlockReason.readableFallbackDescription(): String = when (this
     RouteBlockReason.UNKNOWN_CONTEXT_FOR_REQUIREMENT -> "Unknown context window for requirement"
     RouteBlockReason.INSUFFICIENT_CONTEXT -> "Context window smaller than required"
     RouteBlockReason.INSUFFICIENT_OUTPUT_TOKENS -> "Max output tokens smaller than required"
+    RouteBlockReason.UNKNOWN_OUTPUT_TOKENS -> "Max output tokens unknown"
+    RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED -> "Unknown cost not explicitly authorized"
     RouteBlockReason.INSUFFICIENT_TOOL_LEVEL -> "Agent tool verification required"
     RouteBlockReason.TOOL_VERIFICATION_EXPIRED -> "Tool verification expired or invalidated"
     RouteBlockReason.BELOW_CODE_QUALITY_FLOOR -> "Code quality below Programming floor"
@@ -205,10 +210,41 @@ internal fun Settings.evaluateRouteBlockReason(
         return RouteBlockReason.MISSING_TOOLS_CAPABILITY
     }
     if (spec.minContextTokens != null) {
-        val ctx = model.contextLength ?: return RouteBlockReason.UNKNOWN_CONTEXT_FOR_REQUIREMENT
-        if (ctx < spec.minContextTokens) return RouteBlockReason.INSUFFICIENT_CONTEXT
+        val required = spec.minContextTokens
+        val ctx = model.contextLength
+        // Small chat request: unknown/prior-only window is eligible but
+        // tier-ranked below every catalog-known route that fits (see
+        // contextEvidenceTier). Programming (32k catalog proof) and any
+        // request above the small floor keep unknown blocked.
+        val smallChatRequest = spec.scope == ConsentScope.CHAT &&
+            required <= UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
+        if (ctx == null || (model.contextLengthIsPrior && spec.scope == ConsentScope.PROGRAMMING)) {
+            if (!smallChatRequest) return RouteBlockReason.UNKNOWN_CONTEXT_FOR_REQUIREMENT
+        } else if (ctx < required) {
+            // A prior below the requirement may understate this endpoint;
+            // for a small chat request it degrades to the unknown tier
+            // instead of a hard block. Catalog-known too small always blocks.
+            if (!(smallChatRequest && model.contextLengthIsPrior)) {
+                return RouteBlockReason.INSUFFICIENT_CONTEXT
+            }
+        }
     }
     return null
+}
+
+/**
+ * Context-evidence tier for ranking: 0 = catalog-known window that fits,
+ * 1 = models.dev prior that fits, 2 = unknown/prior-only admitted only by
+ * the small-request floor, 3 = unknown last resort (pool empty only for
+ * unknown context; assigned by chat ranking, never here). Lower ranks first,
+ * so an unknown route never beats a known route that fits.
+ */
+internal fun contextEvidenceTier(model: Model, minContextTokens: Int?): Int {
+    val ctx = model.contextLength ?: return 2
+    if (model.contextLengthIsPrior) {
+        return if (minContextTokens == null || ctx >= minContextTokens) 1 else 2
+    }
+    return 0
 }
 
 /**
@@ -233,6 +269,7 @@ internal fun Settings.evaluateAutomaticRoutes(
                         toolsVerified = level != ToolCapabilityLevel.NONE,
                         credentialId = credential.credentialId,
                         toolLevel = level,
+                        contextTier = contextEvidenceTier(model, spec.minContextTokens),
                     )
                 } else {
                     blocked += BlockedRoute(
@@ -270,6 +307,31 @@ private val FAMILY_PRIOR_RULES: List<FamilyPriorRule> = listOf(
         "8b-instant" in name || "gpt-4o-mini" in name || "gpt-4.1-mini" in name || "gpt-5-mini" in name ||
             "o1-mini" in name || "o3-mini" in name
     },
+    // Unknown small-variant suffix (mini/lite/nano/micro/tiny/small/air):
+    // a variant name must never inherit the flagship family prior by
+    // substring (qwen3-coder-mini, gemini-3-pro-mini, claude-sonnet-lite).
+    // Evidenced small models matched above keep their catalog scores; this
+    // weak prior stays below the moderate/complex/programming floors.
+    FamilyPriorRule("unknown-small-variant", chatScore = 54, codingScore = 52) { name ->
+        Regex("(^|[^a-z0-9])(mini|lite|nano|micro|tiny|small|air)([^a-z0-9]|$)").containsMatchIn(name)
+    },
+    // Name-pattern guesses without tier/size evidence stay weak priors below
+    // the moderate/complex/programming floors: a wildcard name must never
+    // clear a quality floor on its own. Evidenced families below keep their
+    // versioned catalog scores.
+    FamilyPriorRule("distill-generic", chatScore = 54, codingScore = 52) { name ->
+        "distill" in name
+    },
+    FamilyPriorRule("gemini-3-generic", chatScore = 54, codingScore = 52) { name ->
+        // Includes gemini-3-flash: not an evidenced tier in this catalog, so
+        // it stays a weak prior instead of clearing complex/programming.
+        ("gemini-3" in name || "gemini 3" in name) && "pro" !in name
+    },
+    FamilyPriorRule("qwen-coder-generic", chatScore = 54, codingScore = 56) { name ->
+        "qwen" in name && "coder" in name &&
+            "qwen3-coder" !in name && "qwen3 coder" !in name &&
+            listOf("30b", "32b", "72b", "235b", "480b", "a35b").none { it in name }
+    },
     // Frontier / flagship coding & reasoning models.
     FamilyPriorRule("claude-opus-sonnet", chatScore = 90, codingScore = 92) { name ->
         "claude" in name && ("opus" in name || "sonnet" in name)
@@ -284,7 +346,8 @@ private val FAMILY_PRIOR_RULES: List<FamilyPriorRule> = listOf(
         Regex("(^|[^a-z0-9])(o3|o4)([^a-z0-9]|$)").containsMatchIn(name)
     },
     FamilyPriorRule("gemini-pro-flagship", chatScore = 88, codingScore = 88) { name ->
-        "gemini" in name && ("2.5-pro" in name || "2.5 pro" in name || "gemini-3" in name || "gemini 3" in name)
+        "gemini" in name && ("2.5-pro" in name || "2.5 pro" in name ||
+            (("gemini-3" in name || "gemini 3" in name) && "pro" in name))
     },
     FamilyPriorRule("deepseek-r1-v3", chatScore = 85, codingScore = 86) { name ->
         "deepseek" in name && ("r1" in name || "v3" in name || "reasoner" in name || "chat" in name)
@@ -313,7 +376,10 @@ private val FAMILY_PRIOR_RULES: List<FamilyPriorRule> = listOf(
         "llama" in name && "70b" in name
     },
     FamilyPriorRule("gemini-flash", chatScore = 73, codingScore = 68) { name ->
-        "gemini" in name && "flash" in name
+        // Only the evidenced flash generations; an unknown flash variant
+        // (gemini-3-flash, gemini-flash-latest) stays a weak/unknown prior.
+        "gemini" in name && ("2.5-flash" in name || "2.5 flash" in name ||
+            "2.0-flash" in name || "2.0 flash" in name)
     },
     FamilyPriorRule("claude-haiku-gpt4o", chatScore = 74, codingScore = 72) { name ->
         ("claude" in name && "haiku" in name) || "gpt-4o" in name

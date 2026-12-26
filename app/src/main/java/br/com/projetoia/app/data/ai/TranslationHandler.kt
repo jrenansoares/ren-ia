@@ -23,6 +23,7 @@ import java.util.Locale
 class TranslationHandler(
     private val providerManager: ProviderManager,
     private val usageRecorder: UsageRecorder,
+    private val inferenceLimiter: InferenceActivityLimiter? = null,
 ) {
     fun translateText(
         settings: Settings,
@@ -30,13 +31,24 @@ class TranslationHandler(
         targetLanguage: Locale,
         onStreamUpdate: ((String) -> Unit)? = null,
     ): Flow<String> = flow {
-        val (provider, model) = settings.resolveAuxiliaryRoute(settings.translateModeId)
+        val (provider, model) = settings.resolveAuxiliaryRoute(
+            settings.translateModeId,
+            // Prompt + source in, roughly source-sized translation out.
+            minContextTokens = requiredContextTokens(
+                (settings.translatePrompt.length + sourceText.length + 3L) / 4L,
+                ((sourceText.length + 3) / 4 + 256).coerceAtLeast(512),
+            ),
+        )
             ?: error("Translation model not found")
 
+        // Auxiliary inference holds the shared lease so background probes
+        // never run during it nor inside its quiet window.
         val providerHandler = usageRecorder.wrap(
             providerManager.getProviderByType(provider),
             UsageTag(UsageSource.TRANSLATION),
-        )
+        ).let { wrapped ->
+            inferenceLimiter?.let { InferenceTrackingProvider(wrapped, it) } ?: wrapped
+        }
 
         if (!ModelRegistry.QWEN_MT.match(model.modelId)) {
             // Use regular translation with prompt

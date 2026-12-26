@@ -143,6 +143,7 @@ val dataSourceModule = module {
             conversationRepo = get(),
             consolidationDao = get(),
             settingsStore = get(),
+            inferenceLimiter = get(),
         )
     }
 
@@ -156,11 +157,16 @@ val dataSourceModule = module {
     }
 
     single {
-        TranslationHandler(providerManager = get(), usageRecorder = get())
+        TranslationHandler(providerManager = get(), usageRecorder = get(), inferenceLimiter = get())
     }
 
     single {
-        ConversationMetaGenerator(context = get(), providerManager = get(), usageRecorder = get())
+        ConversationMetaGenerator(
+            context = get(),
+            providerManager = get(),
+            usageRecorder = get(),
+            inferenceLimiter = get(),
+        )
     }
 
     single<OkHttpClient> {

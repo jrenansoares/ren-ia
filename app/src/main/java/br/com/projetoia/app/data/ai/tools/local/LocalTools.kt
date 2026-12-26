@@ -3,13 +3,14 @@ package br.com.projetoia.app.data.ai.tools.local
 import android.content.Context
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.ProviderManager
+import br.com.projetoia.app.data.ai.ProbeScheduler
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.data.event.AppEventBus
 import br.com.projetoia.app.data.repository.WorkspaceRepository
 import br.com.projetoia.app.utils.UpdateChecker
 import me.rerere.tts.provider.TTSManager
 
-class LocalTools(
+class LocalTools internal constructor(
     private val context: Context,
     private val eventBus: AppEventBus,
     private val ttsManager: TTSManager,
@@ -17,6 +18,7 @@ class LocalTools(
     private val providerManager: ProviderManager? = null,
     private val workspaceRepository: WorkspaceRepository? = null,
     private val updateChecker: UpdateChecker? = null,
+    private val probeScheduler: ProbeScheduler? = null,
 ) {
     val javascriptTool by lazy { buildJavascriptTool() }
 
@@ -40,7 +42,9 @@ class LocalTools(
 
     val listProvidersTool by lazy { buildListProvidersTool(settingsStore) }
 
-    val refreshProviderTool by lazy { providerManager?.let { buildRefreshProviderTool(settingsStore, it) } }
+    val refreshProviderTool by lazy {
+        providerManager?.let { buildRefreshProviderTool(settingsStore, it, probeScheduler) }
+    }
 
     val selectActiveModelTool by lazy { buildSelectActiveModelTool(settingsStore) }
 

@@ -167,4 +167,17 @@ class OpenAIProviderCatalogTest {
         assertEquals(32768, models.single().contextLength)
         assertTrue(ModelAbility.TOOL in models.single().abilities)
     }
+
+    @Test
+    fun parsesMaxContextLength() = runBlocking {
+        val body = """
+            {"data": [{"id": "mistral-large-latest", "max_context_length": 262144}]}
+        """.trimIndent()
+        val provider = OpenAIProvider(clientReturning(body))
+        val models = provider.listModels(
+            ProviderSetting.OpenAI(baseUrl = "https://api.mistral.ai/v1", apiKey = "fake")
+        )
+        assertEquals(262144, models.single().contextLength)
+        assertEquals(false, models.single().contextLengthIsPrior)
+    }
 }

@@ -122,8 +122,10 @@ class OpenAIProvider(
                 val contextLength = positiveInt(
                     modelObj["context_length"],
                     modelObj["context_window"],
+                    modelObj["max_context_length"],
                     modelObj["max_model_len"],
                     topProvider?.get("context_length"),
+                    topProvider?.get("max_context_length"),
                 )
                 val maxOutputTokens = positiveInt(
                     modelObj["max_completion_tokens"],

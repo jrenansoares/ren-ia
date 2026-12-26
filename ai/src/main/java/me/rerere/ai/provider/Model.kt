@@ -21,6 +21,11 @@ data class Model(
     val providerOverwrite: ProviderSetting? = null,
     // Context window in tokens. Null means unknown: never invent a value.
     val contextLength: Int? = null,
+    // True when contextLength came from the models.dev/registry prior, not
+    // from this provider's catalog. A prior may rank chat routes, but it is
+    // NOT catalog proof: Programming's known >=32k gate rejects it (spec:
+    // "contexto de entrada conhecido >= 32_768"; absence stays absence).
+    val contextLengthIsPrior: Boolean = false,
     // Maximum output tokens when the catalog reports it. Null means unknown.
     val maxOutputTokens: Int? = null,
     // Catalog pricing evidence, when the provider reports it. Null means unknown.

@@ -34,19 +34,22 @@ internal fun Settings.mergeProviderCatalog(provider: ProviderSetting, catalog: L
     val updatedModels = current.models.map { old ->
         val fresh = byName[old.modelId]
         // Preserve verified capabilities and UUIDs. Explicit provider deactivation still wins.
-        if (fresh == null) old else old.copy(
+        if (fresh == null) old else run {
+            val (contextLength, contextIsPrior) = mergedContextLength(fresh, old)
+            old.copy(
             chatSupported = if (fresh.chatSupported == false) false else old.chatSupported ?: fresh.chatSupported,
             abilities = (old.abilities + fresh.abilities).distinct(),
-            // Limits are evidence from this catalog fetch, replaced wholesale
-            // like pricing: if the fresh catalog omits the context, the old
-            // value is unconfirmed and must not be announced (Programming
-            // requires context confirmed in the current merge).
-            contextLength = fresh.contextLength,
+            // Catalog context is proof and replaces wholesale; omission
+            // falls back to the marked models.dev prior (surviving merges),
+            // which Programming's 32k gate rejects as not catalog-known.
+            contextLength = contextLength,
+            contextLengthIsPrior = contextIsPrior,
             maxOutputTokens = fresh.maxOutputTokens,
             // Pricing evidence is replaced wholesale: if the catalog stops
             // reporting zero price, the old confirmation must not survive.
             pricing = fresh.pricing,
-        )
+            )
+        }
     } + discovered.filter { it.modelId !in oldIds }
     val missing = current.models.filter { it.modelId !in byName && it.modelId != "openrouter/free" }.map { it.modelId }
     val state = ProviderCatalogState(current.id, providerCatalogFingerprint(current), now, now, ModelCheckStatus.OK,
@@ -77,7 +80,7 @@ internal fun Settings.providerProbeCandidates(
         model.id !in freeRouter.excludedModelIds && canProbeModel(provider, model) && catalogAllows(provider, model) &&
             (isConfirmedFreeProbe(provider, model) || hasProbeConsent(provider, model)) &&
             (routeHealth(provider, model)?.cooldownUntil ?: 0) <= now &&
-            (force || modelCheck(provider, model)?.let { it.status == ModelCheckStatus.OK && now - it.checkedAt < CHECK_VALIDITY_MS } != true)
+            (force || modelCheck(provider, model)?.hasFreshOkCheck(now) != true)
     }.sortedWith(compareByDescending<Model> { routeScore(it, "programação código análise") + routeLearningScore(routeHealth(provider, it)) }
         .thenBy { it.modelId })
         .take(limit)

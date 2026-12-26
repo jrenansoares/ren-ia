@@ -260,7 +260,12 @@ internal fun Settings.recordRouteObservation(route: FreeRoute, observation: Rout
         }
     }
 
-    if (!effectiveSucceeded && effectiveScope == CooldownScope.CREDENTIAL) {
+    // 429/Retry-After and 401 cooldowns persist per credential (modelId ==
+    // null) so they survive restart and bind every route on that key, not
+    // only the model that happened to be probed.
+    if (!effectiveSucceeded && (effectiveScope == CooldownScope.CREDENTIAL ||
+            classification?.failureClass == FailureClass.RATE_LIMIT)
+    ) {
         val prevCredQuota = quotaStates.lastOrNull {
             it.providerId == provider.id && it.credentialId == credential.credentialId && it.modelId == null
         }

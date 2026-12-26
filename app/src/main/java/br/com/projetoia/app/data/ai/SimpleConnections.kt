@@ -89,11 +89,31 @@ internal enum class ConnectionService(val title: String, val endpoint: String, v
     }
 }
 
+/**
+ * Context for a merged model: the fresh catalog value is proof
+ * (contextLengthIsPrior=false); when the catalog omits it, the
+ * models.dev/registry prior fills the gap marked as prior, and a prior
+ * already stored survives a catalog that omits the field. A prior is
+ * never catalog proof and never satisfies Programming's 32k gate.
+ */
+internal fun mergedContextLength(fresh: Model, old: Model?): Pair<Int?, Boolean> {
+    fresh.contextLength?.takeIf { it > 0 }?.let { return it to fresh.contextLengthIsPrior }
+    ModelRegistry.MODEL_CONTEXT_LENGTH.getData(fresh.modelId)
+        ?.takeIf { it > 0 }?.let { return it to true }
+    if (old != null && old.contextLengthIsPrior) {
+        old.contextLength?.takeIf { it > 0 }?.let { return it to true }
+    }
+    return null to false
+}
+
 internal fun conversationalCatalog(models: List<Model>): List<Model> = models
     .filter { it.chatSupported != false && it.copy(chatSupported = true).supportsConversation() }
     .distinctBy { it.modelId }
     .map { model ->
+        val (contextLength, contextIsPrior) = mergedContextLength(model, old = null)
         model.copy(
+            contextLength = contextLength,
+            contextLengthIsPrior = contextIsPrior,
             abilities = (model.abilities + ModelRegistry.MODEL_ABILITIES.getData(model.modelId)).distinct(),
             inputModalities = (model.inputModalities + ModelRegistry.MODEL_INPUT_MODALITIES.getData(
                 model.modelId
@@ -110,12 +130,14 @@ internal fun Settings.saveConnection(service: ConnectionService, key: String, ca
     val oldModels = configured.models
     val merged = oldModels.map { old ->
         refreshed[old.modelId]?.let { fresh ->
+            val (contextLength, contextIsPrior) = mergedContextLength(fresh, old)
             old.copy(
                 chatSupported = fresh.chatSupported,
                 abilities = (old.abilities + fresh.abilities).distinct(),
-                // Same wholesale-evidence rule as mergeProviderCatalog:
-                // unconfirmed limits/pricing do not survive a fresh catalog.
-                contextLength = fresh.contextLength,
+                // Catalog value is proof; omission falls back to the marked
+                // prior (kept across merges), never to an unmarked old value.
+                contextLength = contextLength,
+                contextLengthIsPrior = contextIsPrior,
                 maxOutputTokens = fresh.maxOutputTokens,
                 pricing = fresh.pricing,
             )

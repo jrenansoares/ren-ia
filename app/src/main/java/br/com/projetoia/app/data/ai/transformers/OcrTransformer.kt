@@ -15,9 +15,13 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.cache.LruCache
 import me.rerere.common.cache.SingleFileCacheStore
+import br.com.projetoia.app.data.ai.InferenceActivityLimiter
+import br.com.projetoia.app.data.ai.InferenceTrackingProvider
 import br.com.projetoia.app.data.ai.UsageRecorder
 import br.com.projetoia.app.data.ai.UsageSource
 import br.com.projetoia.app.data.ai.UsageTag
+import br.com.projetoia.app.data.ai.imageAttachmentTokens
+import br.com.projetoia.app.data.ai.requiredContextTokens
 import br.com.projetoia.app.data.ai.resolveAuxiliaryRoute
 import br.com.projetoia.app.data.datastore.SettingsStore
 import org.koin.core.component.KoinComponent
@@ -89,11 +93,23 @@ object OcrTransformer : InputMessageTransformer, KoinComponent {
         }
 
         val settings = get<SettingsStore>().settingsFlow.value
-        val (providerSetting, model) = settings.resolveAuxiliaryRoute(settings.ocrModelId, requireVision = true)
+        val (providerSetting, model) = settings.resolveAuxiliaryRoute(
+            settings.ocrModelId,
+            requireVision = true,
+            minContextTokens = requiredContextTokens(
+                (settings.ocrPrompt.length + 3L) / 4L + imageAttachmentTokens(part.url),
+                1_024,
+            ),
+        )
             ?: return "[Image]"
-        val provider = get<UsageRecorder>().wrap(
-            get<ProviderManager>().getProviderByType(providerSetting),
-            UsageTag(UsageSource.OCR),
+        // Auxiliary inference holds the shared lease so background probes
+        // never run during it nor inside its quiet window.
+        val provider = InferenceTrackingProvider(
+            get<UsageRecorder>().wrap(
+                get<ProviderManager>().getProviderByType(providerSetting),
+                UsageTag(UsageSource.OCR),
+            ),
+            get<InferenceActivityLimiter>(),
         )
         val result = provider.generateText(
             providerSetting = providerSetting,

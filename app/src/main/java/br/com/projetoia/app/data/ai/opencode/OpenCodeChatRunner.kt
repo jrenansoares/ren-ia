@@ -2,16 +2,12 @@ package br.com.projetoia.app.data.ai.opencode
 
 import br.com.projetoia.app.data.ai.ChatTurnContext
 import br.com.projetoia.app.data.ai.FreeRoute
-import br.com.projetoia.app.data.ai.FreeRoutingProvider
 import br.com.projetoia.app.data.ai.RoutingObserver
 import br.com.projetoia.app.data.ai.UsageRecorder
 import br.com.projetoia.app.data.ai.UsageSource
 import br.com.projetoia.app.data.ai.UsageTag
 import br.com.projetoia.app.data.ai.agent.AgentApprovals
 import br.com.projetoia.app.data.ai.agent.AgentProcessTransport
-import br.com.projetoia.app.data.ai.isAutomaticRouteCandidate
-import br.com.projetoia.app.data.ai.programmingRoutes
-import br.com.projetoia.app.data.ai.programmingRoutesForSelection
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.data.repository.WorkspaceRepository
 import kotlinx.coroutines.Dispatchers

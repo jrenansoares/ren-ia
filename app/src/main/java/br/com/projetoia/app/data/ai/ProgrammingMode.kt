@@ -21,54 +21,24 @@ internal fun isProgrammingRouteAllowed(provider: ProviderSetting, model: Model):
     isAutomaticRouteCandidate(provider, model) &&
         !isPollinationsAnonymousProvider(provider) &&
         !isOpaqueAlias(provider, model) &&
+        // Prior (models.dev) is not catalog proof for the 32k gate.
+        !model.contextLengthIsPrior &&
         (model.contextLength ?: 0) >= PROGRAMMING_MIN_CONTEXT_TOKENS
 
 internal fun Settings.programmingRoutes(
     task: String = "programação código",
     preferredModelId: Uuid? = null,
     now: Long = System.currentTimeMillis(),
+    requiredContextTokens: Int = PROGRAMMING_MIN_CONTEXT_TOKENS,
 ): List<FreeRoute> = rankProgrammingRoutes(
     ProgrammingRankingRequest(
         task = task,
         preferredModelId = preferredModelId,
         selectionMode = if (preferredModelId != null) ModelSelectionMode.PREFERRED else ModelSelectionMode.AUTO,
+        requiredContextTokens = requiredContextTokens,
         now = now,
     ),
 ).routes
-
-/**
- * Programming routes honoring the manual selection mode. PINNED means only
- * the pinned model, and only if it is eligible and PROGRAMMING-consented;
- * callers must surface an empty result as a visible error, never fall back
- * to another model silently. AUTO gives the selected model no preference.
- */
-internal fun Settings.programmingRoutesForSelection(
-    task: String = "programação código",
-    selectedModelId: Uuid?,
-    now: Long = System.currentTimeMillis(),
-): List<FreeRoute> = when (freeRouter.selectionMode) {
-    ModelSelectionMode.AUTO -> rankProgrammingRoutes(
-        ProgrammingRankingRequest(task = task, selectionMode = ModelSelectionMode.AUTO, now = now),
-    ).routes
-    ModelSelectionMode.PREFERRED -> rankProgrammingRoutes(
-        ProgrammingRankingRequest(
-            task = task,
-            preferredModelId = selectedModelId,
-            selectionMode = ModelSelectionMode.PREFERRED,
-            now = now,
-        ),
-    ).routes
-    ModelSelectionMode.PINNED ->
-        if (selectedModelId == null) emptyList()
-        else rankProgrammingRoutes(
-            ProgrammingRankingRequest(
-                task = task,
-                preferredModelId = selectedModelId,
-                selectionMode = ModelSelectionMode.PINNED,
-                now = now,
-            ),
-        ).routes
-}
 
 /** Keep user-wide assistant settings intact. Only the current conversation enters the mode. */
 internal fun Conversation.withProgrammingProject(settings: Settings, workspaceId: Uuid?): Conversation {

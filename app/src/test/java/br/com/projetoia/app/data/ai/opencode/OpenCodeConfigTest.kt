@@ -14,7 +14,7 @@ import org.junit.Test
 
 class OpenCodeConfigTest {
     private val models = listOf(
-        OpenCodeModel(id = "m-known", name = "Known", contextLength = 131072),
+        OpenCodeModel(id = "m-known", name = "Known", contextLength = 131072, maxOutputTokens = 8192),
         OpenCodeModel(id = "m-small", name = "Small", contextLength = 32768, maxOutputTokens = 4096),
     )
 
@@ -74,7 +74,11 @@ class OpenCodeConfigTest {
         assertThrows(IllegalArgumentException::class.java) { OpenCodeConfig.content("http://10.0.0.2:1/v1", models) }
         // Unknown context is refused instead of being announced as an invented number.
         assertThrows(IllegalArgumentException::class.java) {
-            OpenCodeConfig.content("http://127.0.0.1:1/v1", listOf(OpenCodeModel("m-x", "X", null)))
+            OpenCodeConfig.content("http://127.0.0.1:1/v1", listOf(OpenCodeModel("m-x", "X", null, maxOutputTokens = 8192)))
+        }
+        // Unknown output limit is refused too: never announced as invented 8192.
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenCodeConfig.content("http://127.0.0.1:1/v1", listOf(OpenCodeModel("m-x", "X", 131072, maxOutputTokens = null)))
         }
     }
 }

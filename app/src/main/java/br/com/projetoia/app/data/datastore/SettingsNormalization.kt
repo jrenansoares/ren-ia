@@ -125,7 +125,7 @@ private fun Settings.withLegacyContextUnknown(): Settings {
     return copy(
         providers = providers.map { provider ->
             provider.copyProvider(models = provider.models.map { model ->
-                if (model.contextLength == 1_000_000) model.copy(contextLength = null) else model
+                if (model.contextLength == 1_000_000 && !model.contextLengthIsPrior) model.copy(contextLength = null) else model
             })
         },
         freeRouter = freeRouter.copy(legacyContextMigrationDone = true),

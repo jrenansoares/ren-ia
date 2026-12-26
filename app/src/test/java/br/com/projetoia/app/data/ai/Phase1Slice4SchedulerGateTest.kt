@@ -15,9 +15,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.*
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.uuid.Uuid
@@ -43,12 +45,14 @@ class Phase1Slice4SchedulerGateTest {
         baseUrl: String = "https://$name.example.test/v1",
         modelCount: Int = 5,
         pricing: ModelPricing? = null,
+        contextLength: Int? = null,
     ): ProviderSetting.OpenAI {
         val models = (1..modelCount).map { idx ->
             Model(
                 modelId = "$name/model-$idx",
                 chatSupported = true,
                 pricing = pricing,
+                contextLength = contextLength,
             )
         }
         return ProviderSetting.OpenAI(
@@ -74,6 +78,73 @@ class Phase1Slice4SchedulerGateTest {
             messages: List<UIMessage>,
             params: TextGenerationParams,
         ): Flow<StreamChunk> = onStream(providerSetting, params)
+    }
+
+    /**
+     * Tool-capable fake: chat stream + BASIC tool call + AGENT continuation
+     * all succeed. Counts every HTTP call and, when [repo] is given, records
+     * how many budget records were already persisted at call time (spend
+     * must be recorded BEFORE the call, never after).
+     */
+    private fun fakeToolProbeProvider(
+        httpCalls: AtomicInteger,
+        repo: InMemoryProbeRepo? = null,
+        budgetSizesAtCall: MutableList<Int>? = null,
+    ): Provider<ProviderSetting> = object : Provider<ProviderSetting> {
+        private fun noteCall() {
+            httpCalls.incrementAndGet()
+            if (repo != null && budgetSizesAtCall != null) {
+                budgetSizesAtCall += repo.current.freeRouter.probeBudget.records.size
+            }
+        }
+
+        override suspend fun listModels(providerSetting: ProviderSetting) = emptyList<Model>()
+
+        override suspend fun streamText(
+            providerSetting: ProviderSetting,
+            messages: List<UIMessage>,
+            params: TextGenerationParams,
+        ): Flow<StreamChunk> = flow {
+            noteCall()
+            emit(StreamChunk.TextDelta("t1", "OK"))
+        }
+
+        override suspend fun generateText(
+            providerSetting: ProviderSetting,
+            messages: List<UIMessage>,
+            params: TextGenerationParams,
+        ): TextGenerationResult {
+            noteCall()
+            return if (messages.size == 1) {
+                val prompt = messages.single().toText()
+                val token = Regex("token '([^']+)'").find(prompt)!!.groupValues[1]
+                val operands = Regex("equal to (\\d+) \\+ (\\d+)").find(prompt)!!
+                val sum = operands.groupValues[1].toInt() + operands.groupValues[2].toInt()
+                val part = UIMessagePart.Tool(
+                    "call-1",
+                    "connection_probe",
+                    """{"token":"$token","sum":$sum,"options":{"mode":"verify","strict":true},"tags":["probe","v2"]}""",
+                )
+                TextGenerationResult(
+                    "g1",
+                    params.model.modelId,
+                    UIMessage(role = MessageRole.ASSISTANT, parts = listOf(part)),
+                )
+            } else {
+                val toolPart = messages.flatMap { it.getTools() }.single()
+                val toolOutputText = toolPart.output.filterIsInstance<UIMessagePart.Text>()
+                    .joinToString("") { it.text }
+                val receipt = Regex("\"receipt\":\"([^\"]+)\"").find(toolOutputText)!!.groupValues[1]
+                TextGenerationResult(
+                    "g2",
+                    params.model.modelId,
+                    UIMessage(
+                        role = MessageRole.ASSISTANT,
+                        parts = listOf(UIMessagePart.Text("ACK:$receipt")),
+                    ),
+                )
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -682,5 +753,155 @@ class Phase1Slice4SchedulerGateTest {
         assertEquals(0, calls.get())
         assertEquals(0, report.executed)
         assertEquals(2, report.skippedByReason[ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED])
+    }
+
+    // -------------------------------------------------------------------------
+    // GATE 6: Tool/agent probe calls count per HTTP call against the budget,
+    // spend persisted BEFORE each call (models WITH contextLength so the
+    // tool probe actually runs in this gate).
+    // -------------------------------------------------------------------------
+    @Test
+    fun gateToolProbeCallsCountPerHttpCallAndSpendIsRecordedBeforeEachCall() = runBlocking {
+        val nowMs = 90_000_000L
+        val provider = openAiProvider("toolbudget", modelCount = 4, contextLength = 131_072)
+        val settings = Settings(
+            providers = listOf(provider),
+            freeRouter = FreeRouterSettings(automaticManagement = true),
+        ).grantConsent(
+            provider,
+            provider.models,
+            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
+        )
+        val repo = InMemoryProbeRepo(settings)
+        val httpCalls = AtomicInteger(0)
+        val budgetSizesAtCall = mutableListOf<Int>()
+        val fake = fakeToolProbeProvider(httpCalls, repo, budgetSizesAtCall)
+        val scheduler = ProbeScheduler(
+            settingsRepo = repo,
+            probe = ModelProbe({ fake }, now = { nowMs }),
+            limiter = InferenceActivityLimiter(now = { nowMs }),
+            scope = testScope(),
+            now = { nowMs },
+        )
+        val cred = provider.resolvedCredentials().single()
+        provider.models.forEach { model ->
+            scheduler.enqueue(
+                ProbeTask(
+                    providerId = provider.id,
+                    credentialId = cred.credentialId,
+                    modelId = model.id,
+                    expectedFingerprint = modelCheckFingerprint(cred.provider, model),
+                    priority = ProbePriority.STEADY_STATE,
+                ),
+            )
+        }
+
+        val report = scheduler.drainOnce()
+        // Provider cap is 4 HTTP calls/day: task 1 spends 3 (chat + BASIC +
+        // AGENT), task 2 spends the last 1 on chat only (tool stage denied
+        // by budget), tasks 3-4 never reach the network.
+        assertEquals(4, httpCalls.get())
+        assertEquals(2, report.executed)
+        assertEquals(2, report.skippedByReason[ProbeSkipReason.BUDGET_EXHAUSTED])
+        assertEquals(4, report.callsByProvider[provider.id])
+        assertEquals(4, repo.current.freeRouter.probeBudget.records.size)
+        // Spend was already persisted when each call started.
+        assertEquals(listOf(1, 2, 3, 4), budgetSizesAtCall)
+
+        val firstCheck = repo.current.modelCheck(cred.provider, provider.models[0])!!
+        assertEquals(ModelCheckStatus.OK, firstCheck.status)
+        assertEquals(ToolCapabilityLevel.AGENT, firstCheck.toolLevel)
+        val secondCheck = repo.current.modelCheck(cred.provider, provider.models[1])!!
+        assertEquals(ModelCheckStatus.OK, secondCheck.status)
+        assertNull("tool stage denied by budget must not claim tool evidence", secondCheck.toolStatus)
+        assertEquals(ToolCapabilityLevel.NONE, secondCheck.toolLevel)
+    }
+
+    @Test
+    fun gateOnboardingToolProbeCallsAlsoCountPerHttpCall() = runBlocking {
+        val nowMs = 95_000_000L
+        val provider = openAiProvider("toolonboard", modelCount = 4, contextLength = 131_072)
+        val settings = Settings(
+            providers = listOf(provider),
+            freeRouter = FreeRouterSettings(automaticManagement = true),
+        ).grantConsent(
+            provider,
+            provider.models,
+            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
+        )
+        val repo = InMemoryProbeRepo(settings)
+        val httpCalls = AtomicInteger(0)
+        val fake = fakeToolProbeProvider(httpCalls)
+        val scheduler = ProbeScheduler(
+            settingsRepo = repo,
+            probe = ModelProbe({ fake }, now = { nowMs }),
+            limiter = InferenceActivityLimiter(now = { nowMs }),
+            scope = testScope(),
+            now = { nowMs },
+        )
+        val cred = provider.resolvedCredentials().single()
+        provider.models.forEach { model ->
+            scheduler.enqueue(
+                ProbeTask(
+                    providerId = provider.id,
+                    credentialId = cred.credentialId,
+                    modelId = model.id,
+                    expectedFingerprint = modelCheckFingerprint(cred.provider, model),
+                    priority = ProbePriority.ONBOARDING,
+                ),
+            )
+        }
+
+        val report = scheduler.drainOnce()
+        // 3 calls for the first AGENT pass + 1 chat call for the second
+        // pass = onboarding/provider cap of 4 HTTP calls; the remaining
+        // tasks stop at the 2-pass target without any call.
+        assertEquals(4, httpCalls.get())
+        assertEquals(2, report.executed)
+        assertEquals(2, report.passed)
+        assertEquals(4, repo.current.freeRouter.probeBudget.records.size)
+        assertTrue(repo.current.freeRouter.probeBudget.records.all { it.onboarding })
+    }
+
+    @Test
+    fun gateToolProbeRequiresProgrammingConsentNotJustStructuralGate() = runBlocking {
+        val nowMs = 98_000_000L
+        // contextLength present: structural Programming gate passes, but
+        // only PROBE+CHAT consent exists, so no tool call may happen.
+        val provider = openAiProvider("toolconsent", modelCount = 1, contextLength = 131_072)
+        val settings = Settings(
+            providers = listOf(provider),
+            freeRouter = FreeRouterSettings(automaticManagement = true),
+        ).authorizeProviderRouting(provider)
+        val repo = InMemoryProbeRepo(settings)
+        val httpCalls = AtomicInteger(0)
+        val fake = fakeToolProbeProvider(httpCalls)
+        val scheduler = ProbeScheduler(
+            settingsRepo = repo,
+            probe = ModelProbe({ fake }, now = { nowMs }),
+            limiter = InferenceActivityLimiter(now = { nowMs }),
+            scope = testScope(),
+            now = { nowMs },
+        )
+        val cred = provider.resolvedCredentials().single()
+        val model = provider.models.single()
+        scheduler.enqueue(
+            ProbeTask(
+                providerId = provider.id,
+                credentialId = cred.credentialId,
+                modelId = model.id,
+                expectedFingerprint = modelCheckFingerprint(cred.provider, model),
+                priority = ProbePriority.STEADY_STATE,
+                includeToolProbe = true,
+            ),
+        )
+
+        val report = scheduler.drainOnce()
+        assertEquals(1, report.executed)
+        assertEquals("chat probe only; tool probe needs PROGRAMMING consent", 1, httpCalls.get())
+        assertEquals(1, repo.current.freeRouter.probeBudget.records.size)
+        val check = repo.current.modelCheck(cred.provider, model)!!
+        assertEquals(ModelCheckStatus.OK, check.status)
+        assertEquals(ToolCapabilityLevel.NONE, check.toolLevel)
     }
 }

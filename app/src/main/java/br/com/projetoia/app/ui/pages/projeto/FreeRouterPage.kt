@@ -43,6 +43,7 @@ import br.com.projetoia.app.data.ai.grantConsent
 import br.com.projetoia.app.data.ai.hasChatConsent
 import br.com.projetoia.app.data.ai.hasProgrammingConsent
 import br.com.projetoia.app.data.ai.isProgrammingRouteAllowed
+import br.com.projetoia.app.data.ai.UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
 import br.com.projetoia.app.data.ai.rankChatRoutes
 import br.com.projetoia.app.data.ai.revokeConsent
 import br.com.projetoia.app.data.ai.hasPassedModelCheck
@@ -75,6 +76,10 @@ fun FreeRouterPage() {
                 selectionMode = settings.freeRouter.selectionMode,
                 preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) null else settings.chatModelId,
                 isNewConversation = false,
+                // Preview a small chat request: unknown-context routes are
+                // eligible only under this floor and ranked below known
+                // routes, exactly as chat would treat them.
+                minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
                 explorationRoll = 1.0,
             ),
         )
@@ -121,7 +126,7 @@ fun FreeRouterPage() {
                     CardGroup {
                         item(
                             headlineContent = {
-                                Text(stringResource(R.string.ren_auto_current_chat, pick.route.provider.name, modelName, shortReason))
+                                Text(stringResource(R.string.ren_auto_current_chat, pick.route.provider.name, modelName, shortReason) + if (pick.route.contextTier >= 2) " · " + stringResource(R.string.ren_auto_context_unknown) else "")
                             },
                             supportingContent = {
                                 Text(
@@ -264,7 +269,14 @@ fun FreeRouterPage() {
                         headlineContent = { Text(model.displayName.ifBlank { model.modelId }) },
                         supportingContent = {
                             val base = "${provider.name} · ${if (verified) stringResource(R.string.projeto_model_check_ok) else stringResource(R.string.projeto_model_check_not_tested)} · ${stringResource(if (confirmedFree) R.string.projeto_router_price_free else if (costAcknowledged) R.string.projeto_router_price_confirmed else R.string.projeto_router_price_unknown)}"
-                            val withReason = if (blockReason != null) "$base · ${context.formatRouteBlockReason(blockReason)}" else base
+                            val contextMarker = when {
+                                model.contextLength == null ->
+                                    " · " + stringResource(R.string.ren_auto_context_unknown)
+                                model.contextLengthIsPrior ->
+                                    " · " + stringResource(R.string.ren_auto_context_prior)
+                                else -> ""
+                            }
+                            val withReason = (if (blockReason != null) "$base · ${context.formatRouteBlockReason(blockReason)}" else base) + contextMarker
                             Text(withReason)
                         },
                         trailingContent = { Checkbox(checked = checked, enabled = routeReady || (verified && !confirmedFree), onCheckedChange = { toggle() }) },

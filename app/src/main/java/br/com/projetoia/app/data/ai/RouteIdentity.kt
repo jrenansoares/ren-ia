@@ -48,6 +48,13 @@ data class RouteConsent(
     val credentialId: String,
     /** Null only together with [includeFutureModels] as an explicit provider-wide grant. */
     val modelId: Uuid? = null,
+    /**
+     * Textual catalog id ([Model.modelId]) the consent was granted for.
+     * Consent is bound to UUID *and* text: swapping the textual id under the
+     * same UUID (a different model wearing the old entry) keeps no scope.
+     * Legacy grants without it fail closed and must be re-granted.
+     */
+    val modelTextId: String? = null,
     val scopes: Set<ConsentScope>,
     val includeFutureModels: Boolean = false,
     /** User declared this account/key is on a free tier. Not a confirmation. */
@@ -265,6 +272,15 @@ internal fun routeFingerprint(provider: ProviderSetting, model: Model): String {
 }
 
 /**
+ * Whether this consent covers [model]: provider-wide future-model grants
+ * cover any model of the provider; model-specific grants require the same
+ * UUID and the same textual catalog id they were granted for.
+ */
+internal fun RouteConsent.matchesModel(model: Model): Boolean =
+    (includeFutureModels && modelId == null) ||
+        (modelId == model.id && modelTextId != null && modelTextId == model.modelId)
+
+/**
  * Consent lookup. Route builders pass a single-credential provider copy, so
  * the check is exact per credential. Provider-level UI/probe queries pass the
  * full multi-key provider and mean "some credential of this provider is
@@ -277,7 +293,7 @@ internal fun Settings.hasConsent(provider: ProviderSetting, model: Model, scope:
         consent.providerId == provider.id &&
             consent.credentialId in credentialIds &&
             scope in consent.scopes &&
-            (consent.modelId == model.id || (consent.includeFutureModels && consent.modelId == null))
+            consent.matchesModel(model)
     }
 }
 
@@ -291,7 +307,7 @@ internal fun Settings.hasConsentForCredential(
     consent.providerId == provider.id &&
         consent.credentialId == credentialId &&
         scope in consent.scopes &&
-        (consent.modelId == model.id || (consent.includeFutureModels && consent.modelId == null))
+        consent.matchesModel(model)
 }
 
 internal fun Settings.hasProbeConsent(provider: ProviderSetting, model: Model): Boolean =
@@ -337,6 +353,7 @@ internal fun Settings.grantConsentToCredentials(
                 providerId = provider.id,
                 credentialId = credential.credentialId,
                 modelId = model.id,
+                modelTextId = model.modelId,
                 scopes = scopes,
                 freeTierDeclared = freeTierDeclared,
                 grantedAt = now,
@@ -344,7 +361,7 @@ internal fun Settings.grantConsentToCredentials(
         }
     }
     val merged = (freeRouter.routeConsents + grants)
-        .groupBy { Triple(it.providerId, it.credentialId, it.modelId) }
+        .groupBy { listOf(it.providerId.toString(), it.credentialId, it.modelId.toString(), it.modelTextId.orEmpty()) }
         .values.map { group ->
             group.first().copy(
                 scopes = group.flatMap { it.scopes }.toSet(),
@@ -422,7 +439,7 @@ internal fun Settings.costState(provider: ProviderSetting, model: Model): CostSt
     val credentialIds = provider.resolvedCredentials().map { it.credentialId }.toSet()
     val consents = freeRouter.routeConsents.filter {
         it.providerId == provider.id && it.credentialId in credentialIds &&
-            (it.modelId == model.id || (it.includeFutureModels && it.modelId == null))
+            it.matchesModel(model)
     }
     if (consents.any { it.freeTierDeclared }) return CostState.FREE_TIER_USER_AUTHORIZED
     if (consents.isNotEmpty()) return CostState.UNKNOWN_USER_AUTHORIZED

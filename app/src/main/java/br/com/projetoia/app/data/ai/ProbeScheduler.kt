@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -305,6 +306,22 @@ internal data class ProbeExecutionReport(
     val deferredCount: Int = 0,
 )
 
+/**
+ * Notified for every task a drain finishes or defers, whoever drained it.
+ * Deferred tasks report [ProbeSkipReason.PAUSED] or
+ * [ProbeSkipReason.INFERENCE_ACTIVE_OR_QUIET] and stay queued; they are
+ * notified again when a later drain actually finishes them. Owners of a
+ * batch (ModelCheckManager) track completion through this instead of a
+ * single drainOnce callback, which a deferred batch would outlive.
+ */
+internal typealias ProbeItemFinishedListener =
+    (ProbeTask, ModelCheck?, ProbeSkipReason?) -> Unit
+
+/** Identity of a queued probe: provider, credential and model. */
+internal typealias ProbeTaskKey = Triple<Uuid, String, Uuid>
+
+internal fun ProbeTask.key(): ProbeTaskKey = Triple(providerId, credentialId, modelId)
+
 internal interface ProbeSettingsRepository {
     suspend fun read(): Settings
     suspend fun update(transform: (Settings) -> Settings)
@@ -348,39 +365,66 @@ internal class ProbeScheduler(
 
     private val queueLock = Any()
     private val sequence = AtomicLong(1L)
-    private val queue = PriorityQueue<ProbeTask>(
-        compareBy<ProbeTask> { it.priority.rank }.thenBy { it.enqueuedOrder },
-    )
+    private val taskComparator =
+        compareBy<ProbeTask> { it.priority.rank }.thenBy { it.enqueuedOrder }
+    private val queue = PriorityQueue<ProbeTask>(taskComparator)
     private val drainMutex = Mutex()
     private var backgroundJob: Job? = null
+    private val itemFinishedListeners = mutableListOf<ProbeItemFinishedListener>()
+
+    fun addItemFinishedListener(listener: ProbeItemFinishedListener) {
+        synchronized(itemFinishedListeners) { itemFinishedListeners += listener }
+    }
+
+    fun removeItemFinishedListener(listener: ProbeItemFinishedListener) {
+        synchronized(itemFinishedListeners) { itemFinishedListeners -= listener }
+    }
+
+    private fun notifyItemFinished(
+        task: ProbeTask,
+        check: ModelCheck?,
+        skipReason: ProbeSkipReason?,
+        onItemFinished: ProbeItemFinishedListener?,
+    ) {
+        // A broken listener must never abort the drain or lose queued tasks.
+        runCatching { onItemFinished?.invoke(task, check, skipReason) }
+        val listeners = synchronized(itemFinishedListeners) { itemFinishedListeners.toList() }
+        listeners.forEach { listener ->
+            runCatching { listener(task, check, skipReason) }
+        }
+    }
 
     private val mutablePaused = MutableStateFlow(false)
     val paused = mutablePaused.asStateFlow()
 
     fun pendingCount(): Int = synchronized(queueLock) { queue.size }
 
-    fun enqueue(task: ProbeTask) {
-        synchronized(queueLock) {
-            val existing = queue.firstOrNull {
-                it.providerId == task.providerId &&
-                    it.credentialId == task.credentialId &&
-                    it.modelId == task.modelId
-            }
-            val ordered = task.copy(enqueuedOrder = sequence.getAndIncrement())
-            if (existing != null) {
-                if (ordered.priority.rank < existing.priority.rank || (ordered.force && !existing.force)) {
-                    queue.remove(existing)
-                    queue.add(ordered)
-                }
-            } else {
+    /**
+     * Enqueues [task], deduping by key against an already-queued task.
+     * Returns the task that is actually queued afterwards, which may be the
+     * pre-existing one (e.g. a MANUAL task the caller's ONBOARDING enqueue
+     * deduped into) so callers can account for it instead of assuming
+     * their own task is the one that will run.
+     */
+    fun enqueue(task: ProbeTask): ProbeTask = synchronized(queueLock) {
+        val existing = queue.firstOrNull { it.key() == task.key() }
+        val ordered = task.copy(enqueuedOrder = sequence.getAndIncrement())
+        when {
+            existing == null -> {
                 queue.add(ordered)
+                ordered
             }
+            ordered.priority.rank < existing.priority.rank ||
+                (ordered.force && !existing.force) -> {
+                queue.remove(existing)
+                queue.add(ordered)
+                ordered
+            }
+            else -> existing
         }
     }
 
-    fun enqueueAll(tasks: List<ProbeTask>) {
-        tasks.forEach(::enqueue)
-    }
+    fun enqueueAll(tasks: List<ProbeTask>): List<ProbeTask> = tasks.map(::enqueue)
 
     /** Enqueues eligible candidates for one provider into the single priority queue. */
     suspend fun enqueueProviderCandidates(
@@ -436,25 +480,79 @@ internal class ProbeScheduler(
         settingsRepo.update { latest ->
             latest.copy(freeRouter = latest.freeRouter.copy(probesPaused = false))
         }
+        // Tasks deferred by the pause only run if a drain is scheduled;
+        // do not rely on every caller remembering to schedule one.
+        scheduleDrain()
     }
 
     fun scheduleDrain() {
         synchronized(queueLock) {
             if (backgroundJob?.isActive == true) return
             backgroundJob = scope.launch {
-                drainOnce()
+                // Deferred tasks (quiet window / inference active) must
+                // actually run once the window passes, not sit in the queue
+                // until some unrelated drain. Pause stops the loop;
+                // resumeReevaluation schedules a fresh drain.
+                while (true) {
+                    val report = drainOnce()
+                    // Keep going while anything is queued: tasks enqueued
+                    // mid-drain (deferredCount == 0 for this round) still
+                    // need a drain, and deferred tasks need the next one
+                    // after the quiet window.
+                    if (pendingCount() == 0) break
+                    if (mutablePaused.value || settingsRepo.read().freeRouter.probesPaused) break
+                    if (report.deferredCount > 0) {
+                        delay(
+                            limiter.remainingQuietMs(now())
+                                .coerceIn(250L, POST_INFERENCE_QUIET_MS),
+                        )
+                    }
+                }
             }
         }
     }
 
     /**
-     * Drains all currently queued tasks in strict priority order.
+     * Drains queued tasks in strict priority order.
      * Tasks blocked temporarily by PAUSED or INFERENCE_ACTIVE_OR_QUIET are deferred back into the queue
      * so they execute automatically once resumed or after the 30s post-inference quiet window.
+     *
+     * [onlyTaskKeys] restricts the drain to those tasks (matched by key, so
+     * an enqueue deduped against an already-queued task still counts as the
+     * caller's task); everything else stays queued for its owner. The
+     * RenManager tool uses this so a turn never executes queued MANUAL
+     * tasks (which bypass the quiet window) mid-inference.
+     *
+     * [tryLockOnly] never waits for a drain already in progress: it returns
+     * immediately with every requested task counted as deferred (queued or
+     * in flight in the other drain), so a caller inside an inference turn
+     * is never blocked behind someone else's drain.
      */
     suspend fun drainOnce(
-        onItemFinished: ((ProbeTask, ModelCheck?, ProbeSkipReason?) -> Unit)? = null,
-    ): ProbeExecutionReport = drainMutex.withLock {
+        onlyTaskKeys: Set<ProbeTaskKey>? = null,
+        tryLockOnly: Boolean = false,
+        // Last so existing trailing-lambda call sites keep compiling.
+        onItemFinished: ProbeItemFinishedListener? = null,
+    ): ProbeExecutionReport {
+        if (tryLockOnly) {
+            if (!drainMutex.tryLock()) {
+                return ProbeExecutionReport(
+                    deferredCount = onlyTaskKeys?.size ?: pendingCount(),
+                )
+            }
+            return try {
+                drainLocked(onItemFinished, onlyTaskKeys)
+            } finally {
+                drainMutex.unlock()
+            }
+        }
+        return drainMutex.withLock { drainLocked(onItemFinished, onlyTaskKeys) }
+    }
+
+    private suspend fun drainLocked(
+        onItemFinished: ProbeItemFinishedListener?,
+        onlyTaskKeys: Set<ProbeTaskKey>?,
+    ): ProbeExecutionReport {
         var executed = 0
         var passed = 0
         val skipped = mutableMapOf<ProbeSkipReason, Int>()
@@ -465,12 +563,24 @@ internal class ProbeScheduler(
 
         fun recordSkip(task: ProbeTask, reason: ProbeSkipReason) {
             skipped[reason] = (skipped[reason] ?: 0) + 1
-            onItemFinished?.invoke(task, null, reason)
+            notifyItemFinished(task, null, reason, onItemFinished)
         }
 
+        // Deferred tasks are requeued in the finally below even when the
+        // drain throws (gate/settings failure, cancellation): an exception
+        // mid-round must never silently drop tasks deferred earlier in it.
+        try {
         while (true) {
             currentCoroutineContext().ensureActive()
-            val task = synchronized(queueLock) { queue.poll() } ?: break
+            val task = synchronized(queueLock) {
+                if (onlyTaskKeys == null) {
+                    queue.poll()
+                } else {
+                    queue.filter { it.key() in onlyTaskKeys }
+                        .minWithOrNull(taskComparator)
+                        ?.also { queue.remove(it) }
+                }
+            } ?: break
             val isManual = task.priority == ProbePriority.MANUAL_EXPLICIT
             val currentNow = now()
             val latest = settingsRepo.read()
@@ -517,49 +627,66 @@ internal class ProbeScheduler(
                 continue
             }
 
-            if (!isManual) {
-                if (task.priority == ProbePriority.STEADY_STATE && !latest.freeRouter.automaticManagement) {
-                    recordSkip(task, ProbeSkipReason.PAUSED)
-                    continue
-                }
-                if (!latest.catalogAllows(currentProvider, currentModel) ||
-                    !latest.providerReady(currentProvider, currentNow) ||
-                    latest.isCredentialInCooldown(currentCredential.provider, currentNow) ||
-                    latest.effectiveRouteCooldownUntil(currentCredential.provider, currentModel) > currentNow ||
-                    limiter.isInBackoff(currentProvider.id, currentCredential.credentialId, currentModel.id, currentNow)
-                ) {
-                    recordSkip(task, ProbeSkipReason.CREDENTIAL_OR_ROUTE_COOLDOWN)
-                    continue
-                }
-                if (!latest.hasKnownQuotaReserveForProbe(currentCredential.provider, currentModel, currentNow)) {
-                    recordSkip(task, ProbeSkipReason.QUOTA_RESERVE_LOW)
-                    continue
-                }
-                val alreadyFresh = !task.force && latest.modelCheck(currentCredential.provider, currentModel)?.let {
-                    it.status == ModelCheckStatus.OK && currentNow - it.checkedAt < CHECK_VALIDITY_MS
-                } == true
-                if (alreadyFresh) {
-                    recordSkip(task, ProbeSkipReason.ALREADY_FRESH)
-                    continue
-                }
-                if (task.priority == ProbePriority.ONBOARDING) {
-                    if ((onboardingPassedByProvider[currentProvider.id] ?: 0) >= MAX_ONBOARDING_PASSES_PER_PROVIDER) {
-                        recordSkip(task, ProbeSkipReason.ONBOARDING_TARGET_MET)
-                        continue
-                    }
-                    val used = onboardingUsedByProvider[currentProvider.id] ?: 0
-                    if (!latest.freeRouter.probeBudget.canSpendOnboardingProbe(currentProvider.id, used, currentNow)) {
-                        recordSkip(task, ProbeSkipReason.BUDGET_EXHAUSTED)
-                        continue
-                    }
-                } else {
-                    if (!latest.freeRouter.probeBudget.canSpendSteadyProbe(currentProvider.id, currentNow)) {
-                        recordSkip(task, ProbeSkipReason.BUDGET_EXHAUSTED)
-                        continue
-                    }
-                }
+            if (!isManual && task.priority == ProbePriority.STEADY_STATE &&
+                !latest.freeRouter.automaticManagement
+            ) {
+                recordSkip(task, ProbeSkipReason.PAUSED)
+                continue
+            }
+            if (!isManual && (!latest.catalogAllows(currentProvider, currentModel) ||
+                    !latest.providerReady(currentProvider, currentNow))
+            ) {
+                recordSkip(task, ProbeSkipReason.CREDENTIAL_OR_ROUTE_COOLDOWN)
+                continue
+            }
+            // Cooldown binds every priority, manual included: an explicit
+            // click never re-hammers a credential that just returned
+            // 401/429. (Catalog readiness stays background-only so fixing a
+            // key can be rechecked manually at once; the new credential has
+            // a different id and no cooldown of its own.)
+            if (latest.isCredentialInCooldown(currentCredential.provider, currentNow) ||
+                latest.effectiveRouteCooldownUntil(currentCredential.provider, currentModel) > currentNow ||
+                limiter.isInBackoff(currentProvider.id, currentCredential.credentialId, currentModel.id, currentNow)
+            ) {
+                recordSkip(task, ProbeSkipReason.CREDENTIAL_OR_ROUTE_COOLDOWN)
+                continue
+            }
+            if (!isManual && !latest.hasKnownQuotaReserveForProbe(currentCredential.provider, currentModel, currentNow)) {
+                recordSkip(task, ProbeSkipReason.QUOTA_RESERVE_LOW)
+                continue
+            }
+            val alreadyFresh = !isManual && !task.force &&
+                latest.modelCheck(currentCredential.provider, currentModel)
+                    ?.hasFreshOkCheck(currentNow) == true
+            if (alreadyFresh) {
+                recordSkip(task, ProbeSkipReason.ALREADY_FRESH)
+                continue
+            }
+            if (task.priority == ProbePriority.ONBOARDING &&
+                (onboardingPassedByProvider[currentProvider.id] ?: 0) >= MAX_ONBOARDING_PASSES_PER_PROVIDER
+            ) {
+                recordSkip(task, ProbeSkipReason.ONBOARDING_TARGET_MET)
+                continue
+            }
+            // Budget binds every priority, manual included. This is only the
+            // early skip; the binding reservation happens per HTTP call in
+            // the beforeCall gate below, persisted before each call.
+            val budgetPrecheck = if (task.priority == ProbePriority.ONBOARDING) {
+                latest.freeRouter.probeBudget.canSpendOnboardingProbe(
+                    currentProvider.id,
+                    onboardingUsedByProvider[currentProvider.id] ?: 0,
+                    currentNow,
+                )
+            } else {
+                latest.freeRouter.probeBudget.canSpendSteadyProbe(currentProvider.id, currentNow)
+            }
+            if (!budgetPrecheck) {
+                recordSkip(task, ProbeSkipReason.BUDGET_EXHAUSTED)
+                continue
             }
 
+            var reservedCalls = 0
+            var gateDenial: ProbeSkipReason? = null
             val check = limiter.withProbePermit(currentCredential.credentialId) {
                 // Final recheck after acquiring permit in case real inference started or settings changed.
                 val recheckNow = now()
@@ -578,6 +705,7 @@ internal class ProbeScheduler(
                 val freshCred = freshProvider?.resolvedCredentials()?.firstOrNull { it.credentialId == task.credentialId }
                 val freshModel = freshProvider?.models?.firstOrNull { it.id == task.modelId }
                 val stillAllowed = freshProvider != null && freshCred != null && freshModel != null &&
+                    canProbeModel(freshCred.provider, freshModel) &&
                     modelCheckFingerprint(freshCred.provider, freshModel) == task.expectedFingerprint &&
                     (manualPaidAllowed || (
                         isAutomaticRouteCandidate(freshCred.provider, freshModel) &&
@@ -588,24 +716,143 @@ internal class ProbeScheduler(
                     recordSkip(task, ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED)
                     return@withProbePermit null
                 }
-                val includeTools = task.includeToolProbe ?: isProgrammingRouteAllowed(freshCred.provider, freshModel)
-                probe.check(freshCred.provider, freshModel, includeToolProbe = includeTools)
+                // Tool/agent probe is a Programming capability check: the
+                // structural gate alone never suffices, exact per-credential
+                // PROGRAMMING consent is required on top of PROBE policy.
+                val includeTools = (task.includeToolProbe ?: true) &&
+                    isProgrammingRouteAllowed(freshCred.provider, freshModel) &&
+                    freshSettings.hasConsentForCredential(
+                        freshProvider, freshCred.credentialId, freshModel, ConsentScope.PROGRAMMING,
+                    )
+                probe.check(
+                    freshCred.provider,
+                    freshModel,
+                    includeToolProbe = includeTools,
+                    beforeCall = { stage ->
+                        // Binding per-call reservation: recheck policy (and
+                        // PROGRAMMING consent for tool stages) against the
+                        // latest settings and persist the budget spend
+                        // BEFORE the HTTP call, so process death mid-call
+                        // cannot erase the count. Every stage counts:
+                        // 4/provider/day and 12/day are HTTP-call caps.
+                        val gateNow = now()
+                        var reserved = false
+                        var denial: ProbeSkipReason? = null
+                        settingsRepo.update { current ->
+                            val gateProvider = current.providers.firstOrNull { it.id == task.providerId }
+                            val gateCred = gateProvider?.resolvedCredentials()
+                                ?.firstOrNull { it.credentialId == task.credentialId }
+                            val gateModel = gateProvider?.models?.firstOrNull { it.id == task.modelId }
+                            val gateAllowed = gateProvider != null && gateCred != null && gateModel != null &&
+                                canProbeModel(gateCred.provider, gateModel) &&
+                                modelCheckFingerprint(gateCred.provider, gateModel) == task.expectedFingerprint &&
+                                (manualPaidAllowed || (
+                                    isAutomaticRouteCandidate(gateCred.provider, gateModel) &&
+                                        (current.isConfirmedFreeProbe(gateCred.provider, gateModel) ||
+                                            current.hasConsentForCredential(
+                                                gateProvider, gateCred.credentialId, gateModel, ConsentScope.PROBE,
+                                            ))
+                                    )) &&
+                                (stage == ProbeCallStage.CHAT || current.hasConsentForCredential(
+                                    gateProvider, gateCred.credentialId, gateModel, ConsentScope.PROGRAMMING,
+                                ))
+                            // Quiet window is rechecked immediately before
+                            // EVERY call, not only at task start: if real
+                            // inference (chat, OpenCode or an auxiliary
+                            // lease) began while an earlier stage was in
+                            // flight, the probe cedes before its next call
+                            // instead of overlapping it. Manual explicit
+                            // checks keep their existing bypass.
+                            if (!isManual && (mutablePaused.value || current.freeRouter.probesPaused)) {
+                                denial = ProbeSkipReason.PAUSED
+                                current
+                            } else if (!isManual && limiter.isInferenceActiveOrCoolingDown(gateNow)) {
+                                denial = ProbeSkipReason.INFERENCE_ACTIVE_OR_QUIET
+                                current
+                            } else if (!gateAllowed) {
+                                denial = ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED
+                                current
+                            } else {
+                                val budget = current.freeRouter.probeBudget
+                                val canSpend = if (task.priority == ProbePriority.ONBOARDING) {
+                                    budget.canSpendOnboardingProbe(
+                                        currentProvider.id,
+                                        onboardingUsedByProvider[currentProvider.id] ?: 0,
+                                        gateNow,
+                                    )
+                                } else {
+                                    budget.canSpendSteadyProbe(currentProvider.id, gateNow)
+                                }
+                                if (!canSpend) {
+                                    denial = ProbeSkipReason.BUDGET_EXHAUSTED
+                                    current
+                                } else {
+                                    reserved = true
+                                    current.copy(
+                                        freeRouter = current.freeRouter.copy(
+                                            probeBudget = budget.recordSpend(
+                                                providerId = currentProvider.id,
+                                                now = gateNow,
+                                                onboarding = task.priority == ProbePriority.ONBOARDING,
+                                            ),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        if (reserved) {
+                            reservedCalls++
+                            callsByProvider[currentProvider.id] =
+                                (callsByProvider[currentProvider.id] ?: 0) + 1
+                            if (task.priority == ProbePriority.ONBOARDING) {
+                                onboardingUsedByProvider[currentProvider.id] =
+                                    (onboardingUsedByProvider[currentProvider.id] ?: 0) + 1
+                            }
+                        } else {
+                            gateDenial = denial
+                        }
+                        reserved
+                    },
+                )
             } ?: continue
+
+            if (reservedCalls == 0) {
+                // Chat stage never reached the network (gate denied it):
+                // discard the placeholder check, record nothing. Pause and
+                // quiet-window denials defer the task for a later drain.
+                val denial = gateDenial ?: ProbeSkipReason.NOT_PROBEABLE
+                if (denial == ProbeSkipReason.PAUSED ||
+                    denial == ProbeSkipReason.INFERENCE_ACTIVE_OR_QUIET
+                ) {
+                    deferred += task
+                }
+                recordSkip(task, denial)
+                continue
+            }
 
             currentCoroutineContext().ensureActive()
             executed++
-            callsByProvider[currentProvider.id] = (callsByProvider[currentProvider.id] ?: 0) + 1
-            if (task.priority == ProbePriority.ONBOARDING) {
-                onboardingUsedByProvider[currentProvider.id] = (onboardingUsedByProvider[currentProvider.id] ?: 0) + 1
-                if (check.status == ModelCheckStatus.OK) {
-                    onboardingPassedByProvider[currentProvider.id] = (onboardingPassedByProvider[currentProvider.id] ?: 0) + 1
-                }
+            // Chat OK keeps chat eligibility in the recorded check, but a
+            // tool-stage 401/402/429 is not a pass: it must not count toward
+            // the onboarding target (the healthy sibling credential still
+            // gets its turn) nor toward the report's passed count.
+            val cleanPass = check.status == ModelCheckStatus.OK &&
+                check.toolAuthOrQuotaFailure() == null
+            if (task.priority == ProbePriority.ONBOARDING && cleanPass) {
+                onboardingPassedByProvider[currentProvider.id] =
+                    (onboardingPassedByProvider[currentProvider.id] ?: 0) + 1
             }
-            if (check.status == ModelCheckStatus.OK) {
+            if (cleanPass) {
                 passed++
+            }
+            // Backoff clears only on a genuinely successful observation: a
+            // chat-OK check whose tool stage returned 401/429 produces a
+            // failure observation and records the credential backoff.
+            val probeObservation = probeObservationOrNull(check)
+            if (probeObservation?.succeeded == true) {
                 limiter.clearBackoff(currentProvider.id, currentCredential.credentialId, currentModel.id)
             } else {
-                probeObservationOrNull(check)?.let { obs ->
+                probeObservation?.let { obs ->
                     val classification = classifyRoutingFailure(
                         httpStatus = obs.httpStatus,
                         semanticFailure = obs.failureClass,
@@ -622,19 +869,10 @@ internal class ProbeScheduler(
                 }
             }
 
+            // Budget was already spent per HTTP call in the beforeCall gate,
+            // before each call; nothing is recorded post-hoc here.
             settingsRepo.update { current ->
                 var updated = current.recordModelCheck(check)
-                if (!isManual) {
-                    updated = updated.copy(
-                        freeRouter = updated.freeRouter.copy(
-                            probeBudget = updated.freeRouter.probeBudget.recordSpend(
-                                providerId = currentProvider.id,
-                                now = check.checkedAt,
-                                onboarding = task.priority == ProbePriority.ONBOARDING,
-                            ),
-                        ),
-                    )
-                }
                 val p = updated.providers.firstOrNull { it.id == currentProvider.id }
                 val m = p?.models?.firstOrNull { it.id == currentModel.id }
                 if (p != null && m != null &&
@@ -648,8 +886,12 @@ internal class ProbeScheduler(
                         )
                     }
                 }
+                // A tool-stage auth/quota failure never approves the model
+                // for the free router, even though chat passed; approval
+                // waits for a clean pass (e.g. the healthy sibling key).
                 if (p != null && m != null && m.id !in updated.freeRouter.excludedModelIds &&
                     (updated.freeRouter.automaticManagement || task.priority == ProbePriority.ONBOARDING) &&
+                    check.toolAuthOrQuotaFailure() == null &&
                     updated.modelCheck(currentCredential.provider, m)?.status == ModelCheckStatus.OK &&
                     (updated.isConfirmedFreeProbe(currentCredential.provider, m) ||
                         updated.hasChatConsent(currentCredential.provider, m))
@@ -664,16 +906,17 @@ internal class ProbeScheduler(
                 updated
             }
 
-            onItemFinished?.invoke(task, check, null)
+            notifyItemFinished(task, check, null, onItemFinished)
         }
-
-        if (deferred.isNotEmpty()) {
-            synchronized(queueLock) {
-                deferred.forEach { queue.add(it) }
+        } finally {
+            if (deferred.isNotEmpty()) {
+                synchronized(queueLock) {
+                    deferred.forEach { queue.add(it) }
+                }
             }
         }
 
-        ProbeExecutionReport(
+        return ProbeExecutionReport(
             executed = executed,
             passed = passed,
             skippedByReason = skipped,

@@ -14,12 +14,18 @@ import kotlin.uuid.Uuid
 internal const val CHAT_EXPLORATION_RATE = 0.05
 internal const val CHAT_COMPLEX_QUALITY_FLOOR = 70
 internal const val CHAT_MODERATE_QUALITY_FLOOR = 55
-internal const val CHAT_SIMPLE_QUALITY_FLOOR = 0
+internal const val CHAT_SIMPLE_QUALITY_FLOOR = 35
 
 internal const val CONVERSATION_HYSTERESIS_BONUS = 4.5
 internal const val USER_PREFERENCE_BONUS = 12.0
 
-private const val COLD_START_GENERAL_TTFT_MS = 2_200.0
+/**
+ * Cold-start TTFT estimate for a route with no measurement yet. It is a
+ * prediction, not a measurement: ranking confidence/labels keep using
+ * ttftMeasured, but the failover budget must use this estimate instead of
+ * treating an unmeasured healthy leader as instant (budget floor 3s).
+ */
+internal const val COLD_START_GENERAL_TTFT_MS = 2_200.0
 private const val COLD_START_COMPACT_TTFT_MS = 1_700.0
 private const val UNKNOWN_QUOTA_WINDOW_FALLBACK_MS = 60_000L
 
@@ -41,6 +47,7 @@ enum class AutoSelectionReason {
     EXPLORATION,
     FALLBACK_AFTER_FAILURE,
     BEST_AVAILABLE,
+    UNKNOWN_CONTEXT_LAST_RESORT,
 }
 
 internal fun AutoSelectionReason.shortFallbackLabel(predictedTtftP75Ms: Double? = null): String = when (this) {
@@ -54,6 +61,7 @@ internal fun AutoSelectionReason.shortFallbackLabel(predictedTtftP75Ms: Double? 
     AutoSelectionReason.EXPLORATION -> "Teste rápido de alternativa"
     AutoSelectionReason.FALLBACK_AFTER_FAILURE -> "Alternativa após falha anterior"
     AutoSelectionReason.BEST_AVAILABLE -> "Melhor rota disponível"
+    AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT -> "Contexto desconhecido — única rota disponível"
 }
 
 internal fun ChatRequestComplexity.qualityFloor(): Int = when (this) {
@@ -84,15 +92,26 @@ private val MODERATE_PROMPT_KEYWORDS = listOf(
 /**
  * Deterministic complexity classifier using only prompt structure and coarse length signals.
  * Never persists or logs prompt content.
+ *
+ * Complexity looks at the turn in context, not only the last message: a
+ * short follow-up ("continua", "e depois?") after a complex exchange stays
+ * complex instead of dropping to SIMPLE (and becoming exploration-eligible).
+ * Only the most recent messages count, bounded per message.
  */
 internal fun classifyChatRequestComplexity(
     task: String,
     inputBucket: InputSizeBucket = InputSizeBucket.SHORT,
     requireTools: Boolean = false,
+    contextMessages: List<UIMessage> = emptyList(),
 ): ChatRequestComplexity {
     val trimmed = task.trim()
-    val lower = trimmed.lowercase(Locale.ROOT)
-    val hasCodeFence = "```" in trimmed
+    // Recent user turns only: assistant verbosity must not raise the floor.
+    val contextText = contextMessages
+        .filter { it.role == me.rerere.ai.core.MessageRole.USER }
+        .takeLast(4)
+        .joinToString(separator = "\n") { it.toText().take(2_000) }
+    val lower = (trimmed + "\n" + contextText).lowercase(Locale.ROOT)
+    val hasCodeFence = "```" in trimmed || "```" in contextText
     val hasComplexKeyword = COMPLEX_PROMPT_KEYWORDS.any { it in lower }
     val hasModerateKeyword = MODERATE_PROMPT_KEYWORDS.any { it in lower }
     val lineCount = trimmed.count { it == '\n' } + 1
@@ -160,7 +179,11 @@ internal data class ChatRankingDecision(
         get() = ranked.map { entry ->
             entry.route.copy(
                 selectionReason = entry.reason,
-                predictedTtftP75Ms = entry.breakdown.predictedTtftP75Ms.takeIf { entry.breakdown.ttftMeasured },
+                // Always carry the prediction: measured p75 when available,
+                // otherwise the cold-start estimate, so the per-attempt
+                // failover budget never treats an unmeasured route as 0ms.
+                predictedTtftP75Ms = entry.breakdown.predictedTtftP75Ms,
+                meetsQualityFloor = entry.breakdown.meetsQualityFloor,
             )
         }
 }
@@ -285,11 +308,12 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
         task = request.task,
         inputBucket = bucket,
         requireTools = request.requireTools,
+        contextMessages = request.messages,
     )
     val floor = complexity.qualityFloor()
     val pinnedId = if (request.selectionMode == ModelSelectionMode.PINNED) request.preferredModelId else null
 
-    val eligibility = evaluateAutomaticRoutes(
+    val baseEligibility = evaluateAutomaticRoutes(
         RouteHardFilterSpec(
             scope = ConsentScope.CHAT,
             requireVision = request.requireVision,
@@ -299,6 +323,43 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
             now = request.now,
         ),
     )
+
+    // Pool empty only because every otherwise-eligible route has an
+    // unknown/prior-only window above the small-request floor: run the best
+    // such route as a visibly-labelled last resort (tier 3) instead of
+    // returning an empty pool that dies before the starter fallback.
+    val eligibility = if (baseEligibility.eligible.isEmpty() && request.minContextTokens != null &&
+        request.minContextTokens > UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
+    ) {
+        val unknownBlocked = baseEligibility.blocked
+            .filter { it.reason == RouteBlockReason.UNKNOWN_CONTEXT_FOR_REQUIREMENT }
+            .map { Triple(it.provider.id, it.model.id, it.credentialId) }.toSet()
+        val withoutContext = evaluateAutomaticRoutes(
+            RouteHardFilterSpec(
+                scope = ConsentScope.CHAT,
+                requireVision = request.requireVision,
+                requireTools = request.requireTools,
+                minContextTokens = null,
+                pinnedModelId = pinnedId,
+                now = request.now,
+            ),
+        )
+        val lastResort = withoutContext.eligible
+            .filter { Triple(it.provider.id, it.model.id, it.credentialId) in unknownBlocked }
+            .map { it.copy(contextTier = 3) }
+        if (lastResort.isEmpty()) {
+            baseEligibility
+        } else {
+            RouteEligibilityReport(
+                eligible = lastResort,
+                blocked = baseEligibility.blocked.filterNot {
+                    Triple(it.provider.id, it.model.id, it.credentialId) in unknownBlocked
+                },
+            )
+        }
+    } else {
+        baseEligibility
+    }
 
     if (eligibility.eligible.isEmpty()) {
         return ChatRankingDecision(
@@ -378,7 +439,10 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
 
     val anyMeetsFloor = scored.any { it.second.meetsQualityFloor }
     val sorted = scored.sortedWith(
-        compareByDescending<Pair<FreeRoute, ChatScoreBreakdown>> {
+        // Context evidence first: unknown/prior routes never beat a
+        // catalog-known route that fits, whatever their score.
+        compareBy<Pair<FreeRoute, ChatScoreBreakdown>> { it.first.contextTier }
+        .thenByDescending {
             // Hard tier separation: routes meeting the complexity quality floor ALWAYS outrank routes below it.
             if (anyMeetsFloor && it.second.meetsQualityFloor) 1 else 0
         }.thenByDescending { it.second.totalScore }
@@ -400,7 +464,8 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
         val leader = sorted.first()
         sorted.drop(1)
             .filter { (route, b) ->
-                b.meetsQualityFloor &&
+                route.contextTier <= 1 &&
+                    b.meetsQualityFloor &&
                     b.reliability >= 0.55 &&
                     b.quotaPressurePenalty == 0.0 &&
                     (routeHealth(route.provider, route.model)?.consecutiveFailures ?: 0) == 0
@@ -423,6 +488,7 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
 
     val ranked = finalOrder.mapIndexed { index, (route, breakdown) ->
         val reason = when {
+            route.contextTier >= 3 -> AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT
             index == 0 && explorationCandidate != null -> AutoSelectionReason.EXPLORATION
             index == 0 && breakdown.preferenceBonus > 0.0 -> {
                 val runnerUp = finalOrder.getOrNull(1)?.second

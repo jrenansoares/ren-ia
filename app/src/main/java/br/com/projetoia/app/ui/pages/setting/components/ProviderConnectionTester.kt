@@ -48,6 +48,8 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Connect
 import br.com.projetoia.app.R
+import br.com.projetoia.app.data.ai.InferenceActivityLimiter
+import br.com.projetoia.app.data.ai.InferenceTrackingProvider
 import br.com.projetoia.app.ui.components.ai.ModelSelector
 import br.com.projetoia.app.ui.theme.extendColors
 import br.com.projetoia.app.utils.UiState
@@ -59,6 +61,7 @@ fun ProviderConnectionTester(
 ) {
     var showTestDialog by remember { mutableStateOf(false) }
     val providerManager = koinInject<ProviderManager>()
+    val inferenceLimiter = koinInject<InferenceActivityLimiter>()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -126,7 +129,14 @@ fun ProviderConnectionTester(
                 TextButton(
                     onClick = {
                         if (model == null) return@TextButton
-                        val provider = providerManager.getProviderByType(internalProvider)
+                        // Explicit user diagnostic (possibly unsaved provider,
+                        // so it cannot go through the probe scheduler), but it
+                        // still holds the shared inference lease so background
+                        // probes never overlap it or its quiet window.
+                        val provider = InferenceTrackingProvider(
+                            providerManager.getProviderByType(internalProvider),
+                            inferenceLimiter,
+                        )
                         resetStates()
                         scope.launch {
                             launch {

@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -29,7 +28,9 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.provider.TextGenerationResult
 import me.rerere.ai.provider.supportsConversation
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.StreamChunk
+import me.rerere.ai.ui.StreamChunkHandler
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import br.com.projetoia.app.data.datastore.Settings
@@ -47,6 +48,16 @@ internal data class FreeRoute(
     val selectionReason: AutoSelectionReason? = null,
     val predictedTtftP75Ms: Double? = null,
     val toolLevel: ToolCapabilityLevel = ToolCapabilityLevel.NONE,
+    /**
+     * Whether this route meets the request's quality floor. Chat ranking sets
+     * it from the complexity floor; other route builders enforce their own
+     * floors before listing a route, so the default is true. Failover
+     * diversification must never prefer a below-floor route over an
+     * above-floor one just to change provider.
+     */
+    val meetsQualityFloor: Boolean = true,
+    /** Context-evidence tier (see contextEvidenceTier); lower ranks first. */
+    val contextTier: Int = 0,
 )
 
 /**
@@ -82,26 +93,42 @@ internal fun Settings.resolveAuxiliaryRoute(
     enforceFreePolicy: Boolean = freeRouter.enabled,
     requireTools: Boolean = false,
     requireVision: Boolean = false,
+    /** Estimated proven minimum window for the auxiliary input, when its size is known. */
+    minContextTokens: Int? = null,
 ): Pair<ProviderSetting, Model>? {
+    fun contextFits(model: Model): Boolean {
+        val required = minContextTokens ?: return true
+        val ctx = model.contextLength
+        if (ctx != null && ctx >= required) return true
+        return (ctx == null || model.contextLengthIsPrior) &&
+            required <= UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
+    }
     val preferredModel = preferredModelId?.let { findModelById(it) }
     val preferredProvider = preferredModel?.findProvider(providers)
     if (preferredModel != null && preferredProvider != null) {
         if (!enforceFreePolicy) {
             // Even a manually configured auxiliary model executes through
             // one explicit credential copy, never the multi-key field.
-            return explicitProviderCopy(preferredProvider, preferredModel) to preferredModel
+            explicitProviderCopy(preferredProvider, preferredModel)?.let {
+                return it to preferredModel
+            }
         }
         // Consent and tool verification belong to one exact credential:
         // "some key is consented" must never execute through another key.
         val credential = preferredProvider.resolvedCredentials().firstOrNull { candidate ->
-            isCostPolicyAllowed(candidate.provider, preferredModel) &&
+            contextFits(preferredModel) &&
+                isCostPolicyAllowed(candidate.provider, preferredModel) &&
                 (!requireTools || ModelAbility.TOOL in preferredModel.abilities ||
                     modelCheck(candidate.provider, preferredModel)?.toolsVerified == true) &&
                 (!requireVision || Modality.IMAGE in preferredModel.inputModalities)
         }
         if (credential != null) return credential.provider to preferredModel
     }
-    val fallback = automaticRoutes(task = "", preferredModelId = preferredModelId).firstOrNull { route ->
+    val fallback = automaticRoutes(
+        task = "",
+        preferredModelId = preferredModelId,
+        minContextTokens = minContextTokens,
+    ).firstOrNull { route ->
         (!requireTools || ModelAbility.TOOL in route.model.abilities || route.toolsVerified) &&
             (!requireVision || Modality.IMAGE in route.model.inputModalities)
     } ?: return null
@@ -109,22 +136,35 @@ internal fun Settings.resolveAuxiliaryRoute(
 }
 
 /**
- * One explicit credential copy for manual/pinned execution: prefer a
- * credential consented and verified for [scope], then a consented one,
- * then the first configured credential. The multi-key field itself is
- * never handed to a provider client.
+ * One explicit credential copy for manual/pinned execution. The executed
+ * credential is the one consented for [scope] (confirmed-free counts as
+ * chat-allowed, matching the hard filters; it never substitutes
+ * PROGRAMMING consent), preferring a consented+verified credential. The
+ * multi-key field itself is never handed to a provider client, and the
+ * first key in the field is never executed just for being first.
+ *
+ * When [requireConsent] is true (free router enabled, or Programming) and
+ * no credential is consented, returns null so the caller fails closed with
+ * a visible error instead of silently spending an unconsented key. Only a
+ * purely manual configuration with the free policy off may fall back to
+ * the first configured credential — that explicit choice is the user's.
  */
 internal fun Settings.explicitProviderCopy(
     provider: ProviderSetting,
     model: Model,
     scope: ConsentScope = ConsentScope.CHAT,
-): ProviderSetting {
+    requireConsent: Boolean = false,
+): ProviderSetting? {
     val credentials = provider.resolvedCredentials()
-    return (credentials.firstOrNull {
-        hasConsent(it.provider, model, scope) && hasPassedModelCheck(it.provider, model)
-    } ?: credentials.firstOrNull {
-        hasConsent(it.provider, model, scope)
-    } ?: credentials.firstOrNull())?.provider ?: provider
+    fun eligible(candidate: ResolvedCredential): Boolean =
+        hasConsent(candidate.provider, model, scope) ||
+            (scope == ConsentScope.CHAT && isConfirmedFreeProbe(candidate.provider, model))
+    val consented = credentials.firstOrNull {
+        eligible(it) && hasPassedModelCheck(it.provider, model)
+    } ?: credentials.firstOrNull { eligible(it) }
+    if (consented != null) return consented.provider
+    if (requireConsent) return null
+    return credentials.firstOrNull()?.provider ?: provider
 }
 
 /** User-requested provider order for failover; a selected model always stays first. */
@@ -160,6 +200,10 @@ internal fun Settings.automaticRoutes(
     preferredModelId: Uuid? = null,
     scope: ConsentScope = ConsentScope.CHAT,
     now: Long = System.currentTimeMillis(),
+    minContextTokens: Int? = null,
+    requireTools: Boolean = false,
+    requireVision: Boolean = false,
+    messages: List<UIMessage> = emptyList(),
 ): List<FreeRoute> {
     if (scope == ConsentScope.CHAT) {
         val mode = if (preferredModelId != null) {
@@ -170,9 +214,13 @@ internal fun Settings.automaticRoutes(
         return rankChatRoutes(
             ChatRankingRequest(
                 task = task,
+                messages = messages,
                 preferredModelId = preferredModelId,
                 selectionMode = mode,
                 isNewConversation = false,
+                requireVision = requireVision,
+                requireTools = requireTools,
+                minContextTokens = minContextTokens,
                 now = now,
                 explorationRoll = 1.0,
             ),
@@ -181,10 +229,14 @@ internal fun Settings.automaticRoutes(
     return evaluateAutomaticRoutes(
         RouteHardFilterSpec(
             scope = scope,
+            requireVision = requireVision,
+            requireTools = requireTools,
+            minContextTokens = minContextTokens,
             now = now,
         ),
     ).eligible.sortedWith(
-        compareBy<FreeRoute> { if (it.model.id == preferredModelId) 0 else 1 }
+        compareBy<FreeRoute> { it.contextTier }
+            .thenBy { if (it.model.id == preferredModelId) 0 else 1 }
             .thenBy { providerFallbackPriority(it.provider) }
             .thenByDescending { routeScore(it.model, task) + routeLearningScore(routeHealth(it.provider, it.model)) }
             .thenBy { freeRouter.approvedModelIds.indexOf(it.model.id) }
@@ -193,11 +245,74 @@ internal fun Settings.automaticRoutes(
 }
 
 internal fun routingFailureCode(error: Throwable): Int? =
-    (error as? ProviderHttpException)?.statusCode ?: error.cause?.let { routingFailureCode(it) } ?: Regex("(?<![0-9])(401|402|403|404|408|429|500|502|503|504)(?![0-9])")
+    (error as? ProviderHttpException)?.statusCode ?: error.cause?.let { routingFailureCode(it) } ?: Regex("(?<![0-9])(400|401|402|403|404|408|413|422|429|500|502|503|504)(?![0-9])")
         .find(error.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
 
 internal const val FAILOVER_TOTAL_DEADLINE_MS = 10_000L
 internal const val MAX_FAILOVER_ATTEMPTS = 3
+
+/** Spec 15.2 (Programming): per-attempt deadline cap and per-step deadline. */
+internal const val PROGRAMMING_ATTEMPT_DEADLINE_MS = 120_000L
+internal const val PROGRAMMING_STEP_DEADLINE_MS = 300_000L
+
+/** Default total failover deadline per mode: chat spec 15.1, programming 15.2. */
+internal fun defaultFailoverDeadlineMs(mode: TelemetryMode): Long = when (mode) {
+    TelemetryMode.CHAT -> FAILOVER_TOTAL_DEADLINE_MS
+    TelemetryMode.PROGRAMMING -> PROGRAMMING_STEP_DEADLINE_MS
+}
+
+/**
+ * Post-commit silence ceiling for generateText: a committed generation that
+ * stops producing chunks is hung, not healthy, and must not hold the
+ * inference lease until the provider read timeout (10 min). Progress chunks
+ * renew it, so a long generation that keeps streaming is never cancelled.
+ */
+internal const val POST_COMMIT_INACTIVITY_MS = 120_000L
+
+/**
+ * Chunk carrying real generation progress: meaningful output (text, tool-call
+ * name/arguments, server tool, image) or non-whitespace reasoning. Metadata,
+ * usage, framing and whitespace-only deltas are not progress and never renew
+ * the inactivity watchdog.
+ */
+internal fun StreamChunk.isProgressChunk(): Boolean =
+    isMeaningfulOutputChunk() || isReasoningContentChunk()
+
+/**
+ * Per-attempt pre-commit silence budget.
+ *
+ * Chat (spec 15.1): the smaller of the remaining total deadline and
+ * max(3s, predicted TTFT p75 * 2), capped at 8s and at 80% of the total
+ * deadline so one attempt always leaves room to fail over. An unmeasured
+ * route uses the ranking cold-start estimate, never 0: a healthy cold
+ * leader is not killed by the 3s floor alone.
+ *
+ * Programming (spec 15.2): based on historical total latency (the route's
+ * predicted latency), with a 30s floor — reasoning before the first token
+ * is normal in a coding step — and the 120s per-attempt cap, inside the
+ * 300s per-step deadline. The chat formula must never apply here: the
+ * 2.5s default prediction would cap a coding attempt at ~5s.
+ *
+ * Floors scale down with a smaller configured total deadline.
+ */
+internal fun failoverAttemptBudgetMs(
+    predictedTtftP75Ms: Double?,
+    remainingMs: Long,
+    totalDeadlineMs: Long,
+    mode: TelemetryMode = TelemetryMode.CHAT,
+): Long {
+    val (floorMs, attemptCapMs) = when (mode) {
+        TelemetryMode.CHAT ->
+            minOf(3_000L, (totalDeadlineMs / 3).coerceAtLeast(1L)) to 8_000L
+        TelemetryMode.PROGRAMMING ->
+            minOf(30_000L, (totalDeadlineMs / 10).coerceAtLeast(1L)) to PROGRAMMING_ATTEMPT_DEADLINE_MS
+    }
+    val predictedMs = predictedTtftP75Ms ?: COLD_START_GENERAL_TTFT_MS
+    val capMs = maxOf(floorMs, (predictedMs * 2).toLong())
+        .coerceAtMost(attemptCapMs)
+        .coerceAtMost(maxOf(floorMs, totalDeadlineMs * 4 / 5))
+    return minOf(remainingMs, capMs).coerceAtLeast(1L)
+}
 
 private val failoverToolJson = Json { ignoreUnknownKeys = true; isLenient = false }
 
@@ -240,7 +355,7 @@ internal fun defaultAutoRouteStatus(route: FreeRoute, reason: AutoSelectionReaso
     return "Usando ${route.provider.name} · $modelName — $shortReason"
 }
 
-private class PreCommitFailoverTimeoutException : IOException("Failover pre-commit deadline exceeded")
+private class FailoverInactivityTimeoutException : IOException("Failover inactivity deadline exceeded")
 private class InvalidToolCallFailoverException : IOException("Provider returned invalid tool call")
 
 private class StreamToolCallAccumulator(
@@ -250,8 +365,32 @@ private class StreamToolCallAccumulator(
 )
 
 /**
+ * Re-filter already-ranked chat routes against a grown required context
+ * (real tool definitions/system prompts known only after ranking), applying
+ * the same tier rule as ranking. Tier-3 last-resort routes stay; catalog
+ * too-small routes drop; unknown/prior-only survive only under the
+ * small-request floor. Result is tier-ordered, stable within a tier.
+ */
+internal fun filterChatRoutesForRequiredContext(
+    routes: List<FreeRoute>,
+    requiredContextTokens: Int,
+): List<FreeRoute> = routes.mapNotNull { route ->
+    if (route.contextTier >= 3) return@mapNotNull route
+    val ctx = route.model.contextLength
+    when {
+        ctx != null && ctx >= requiredContextTokens ->
+            route.copy(contextTier = if (route.model.contextLengthIsPrior) 1 else 0)
+        (ctx == null || route.model.contextLengthIsPrior) &&
+            requiredContextTokens <= UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS ->
+            route.copy(contextTier = 2)
+        else -> null
+    }
+}.sortedBy { it.contextTier }
+
+/**
  * Bounded failover before any committed output:
- * - Total failover deadline of 10s (before first committed meaningful output).
+ * - Total failover deadline per mode (chat 10s spec 15.1; programming 300s
+ *   per step spec 15.2), bounding when a new attempt may start.
  * - Up to 3 diversified attempts (preferring distinct providers and credentials).
  * - Replaceable attempts buffer pre-commit chunks and never emit partials on failover.
  * - Empty responses and invalid tool calls never count as success.
@@ -266,33 +405,83 @@ internal class FreeRoutingProvider(
     private val mode: TelemetryMode = TelemetryMode.CHAT,
     private val clockNanos: () -> Long = System::nanoTime,
     private val inferenceLimiter: InferenceActivityLimiter? = null,
-    private val totalFailoverDeadlineMs: Long = FAILOVER_TOTAL_DEADLINE_MS,
+    totalFailoverDeadlineMs: Long? = null,
     private val maxFailoverAttempts: Int = MAX_FAILOVER_ATTEMPTS,
+    private val postCommitInactivityMs: Long = POST_COMMIT_INACTIVITY_MS,
     private val statusFormatter: (FreeRoute, AutoSelectionReason) -> String = ::defaultAutoRouteStatus,
+    /** Proven minimum window for this request; null falls back to params.model.contextLength. */
+    private val requiredContextTokens: Int? = null,
 ) : Provider<ProviderSetting> {
+    /** Effective total deadline: explicit override, else the mode default. */
+    private val totalDeadlineMs: Long = totalFailoverDeadlineMs ?: defaultFailoverDeadlineMs(mode)
+
     var activeModelId: Uuid? = null
         private set
     var activeSelectionReason: AutoSelectionReason? = null
         private set
     private var preferred: FreeRoute? = null
+    // Exploration leads only the first step of the turn; later steps return
+    // to the ranked leader instead of persisting the explored route.
+    private var explorationSpent = false
     private val blockedCredentials = mutableSetOf<String>()
+    // After a proven context failure, failover never tries a window smaller
+    // than the one that failed (unknown/prior cannot prove they are not).
+    private var contextFailureFloorTokens = 0
 
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
 
     override suspend fun listModels(providerSetting: ProviderSetting): List<Model> = candidates.map { it.model }
 
+    /**
+     * Same context rule as ranking, re-checked per step: catalog-known (or
+     * prior, chat only) window that fits; unknown/prior-only only for a
+     * small chat request or as the tier-3 last resort. Programming always
+     * requires catalog proof. Without an explicit requirement the legacy
+     * params.model window is the minimum.
+     */
+    private fun contextFitsRequirement(route: FreeRoute, params: TextGenerationParams): Boolean {
+        val required = requiredContextTokens ?: params.model.contextLength ?: return true
+        if (route.contextTier >= 3 && mode == TelemetryMode.CHAT) return true
+        val ctx = route.model.contextLength
+        if (ctx != null && ctx >= required) {
+            return mode == TelemetryMode.CHAT || !route.model.contextLengthIsPrior
+        }
+        val unknownOrPrior = ctx == null || route.model.contextLengthIsPrior
+        return mode == TelemetryMode.CHAT && unknownOrPrior &&
+            required <= UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
+    }
+
     private fun eligiblePool(params: TextGenerationParams): List<FreeRoute> {
         val now = System.currentTimeMillis()
-        return candidates.filter {
+        val eligible = candidates.filter {
             allowed(it.provider, it.model) &&
                 it.credentialId !in blockedCredentials &&
                 (cooldownUntil[cooldownKey(it)] ?: 0) <= now &&
                 (params.tools.isEmpty() || ModelAbility.TOOL in it.model.abilities || it.toolsVerified) &&
                 it.model.inputModalities.containsAll(params.model.inputModalities) &&
-                // Unknown context never satisfies a known minimum requirement.
-                (params.model.contextLength == null ||
-                    (it.model.contextLength ?: 0) >= (params.model.contextLength ?: 0))
-        }.sortedBy { if (it.model.id == preferred?.model?.id && it.credentialId == preferred?.credentialId) 0 else 1 }
+                contextFitsRequirement(it, params)
+        }
+        // Continuity never overrides the quality floor: the preferred route
+        // (previous step's winner) only leads when it meets the floor, or
+        // when no above-floor route exists in this step's pool at all.
+        val anyAboveFloor = eligible.any { it.meetsQualityFloor }
+        fun leadsAsPreferred(route: FreeRoute): Boolean =
+            route.model.id == preferred?.model?.id &&
+                route.credentialId == preferred?.credentialId &&
+                (route.meetsQualityFloor || !anyAboveFloor)
+        return eligible.sortedWith(
+            compareBy<FreeRoute> { it.contextTier }
+                .thenBy {
+                    if (explorationSpent && it.selectionReason == AutoSelectionReason.EXPLORATION) 1 else 0
+                }.thenBy { if (leadsAsPreferred(it)) 0 else 1 },
+        )
+    }
+
+    /** Called once the pool for a step is fixed: exploration never leads a later step. */
+    private fun markExplorationSpent() {
+        if (candidates.any { it.selectionReason == AutoSelectionReason.EXPLORATION }) {
+            explorationSpent = true
+        }
     }
 
     private fun nextDiversifiedCandidate(
@@ -302,14 +491,23 @@ internal class FreeRoutingProvider(
         triedCredentials: Set<String>,
     ): FreeRoute? {
         val remaining = pool.filter { route ->
-            cooldownKey(route) !in triedKeys && route.credentialId !in blockedCredentials
+            cooldownKey(route) !in triedKeys && route.credentialId !in blockedCredentials &&
+                (contextFailureFloorTokens <= 0 ||
+                    (!route.model.contextLengthIsPrior &&
+                        (route.model.contextLength ?: 0) >= contextFailureFloorTokens))
         }
         if (remaining.isEmpty()) return null
         if (triedKeys.isEmpty()) return remaining.first()
+        // Diversify only among routes above the quality floor: changing
+        // provider never justifies skipping an above-floor route for a
+        // below-floor one. Below-floor routes are last-resort failover only,
+        // once no above-floor route remains (or none ever met the floor).
+        val aboveFloor = remaining.filter { it.meetsQualityFloor }
+        val pool = if (aboveFloor.isNotEmpty()) aboveFloor else remaining
         // Diversify across providers first, then distinct credentials, then remaining models.
-        return remaining.firstOrNull { it.provider.id !in triedProviders && it.credentialId !in triedCredentials }
-            ?: remaining.firstOrNull { it.credentialId !in triedCredentials }
-            ?: remaining.first()
+        return pool.firstOrNull { it.provider.id !in triedProviders && it.credentialId !in triedCredentials }
+            ?: pool.firstOrNull { it.credentialId !in triedCredentials }
+            ?: pool.first()
     }
 
     private fun cooldownKey(route: FreeRoute) =
@@ -318,12 +516,22 @@ internal class FreeRoutingProvider(
     private fun failed(route: FreeRoute, error: Throwable): FailureClassification? {
         if (error is CancellationException && error !is TimeoutCancellationException) throw error
         val code = routingFailureCode(error)
-        val isTimeout = error is TimeoutCancellationException || error is PreCommitFailoverTimeoutException
+        if (isProvenContextFailure(error, code)) {
+            contextFailureFloorTokens = maxOf(
+                contextFailureFloorTokens,
+                route.model.contextLength ?: requiredContextTokens ?: 0,
+            )
+        }
+        val isTimeout = error is TimeoutCancellationException || error is FailoverInactivityTimeoutException
         if (error !is IOException && code == null && !isTimeout) return null
         val classification = classifyRoutingFailure(
             error = error,
             httpStatus = code,
-            semanticFailure = if (error is PreCommitFailoverTimeoutException) FailureClass.TIMEOUT else null,
+            semanticFailure = when (error) {
+                is FailoverInactivityTimeoutException -> FailureClass.TIMEOUT
+                is InvalidToolCallFailoverException -> FailureClass.INVALID_TOOL_CALL
+                else -> null
+            },
         )
         cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
         inferenceLimiter?.recordFailureSignal(route.provider.id, route.credentialId, route.model.id, classification)
@@ -344,7 +552,9 @@ internal class FreeRoutingProvider(
     } else route.model
 
     private fun select(route: FreeRoute, isFallbackAttempt: Boolean) {
-        val reason = if (isFallbackAttempt) {
+        val reason = if (route.contextTier >= 3) {
+            AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT
+        } else if (isFallbackAttempt) {
             AutoSelectionReason.FALLBACK_AFTER_FAILURE
         } else {
             route.selectionReason ?: AutoSelectionReason.BEST_AVAILABLE
@@ -360,8 +570,18 @@ internal class FreeRoutingProvider(
 
     private fun remainingDeadlineMs(failoverStartNanos: Long): Long {
         val elapsed = ((clockNanos() - failoverStartNanos) / 1_000_000L).coerceAtLeast(0L)
-        return totalFailoverDeadlineMs - elapsed
+        return totalDeadlineMs - elapsed
     }
+
+    /**
+     * Per-attempt silence budget for [route]; see [failoverAttemptBudgetMs].
+     * It is a silence ceiling, not a wall clock: every progress chunk
+     * (reasoning or tool-call arguments still streaming) renews it, so a long
+     * reasoning phase or a large tool call is never cancelled while it is
+     * demonstrably alive; a leader that goes silent still dies inside it.
+     */
+    private fun attemptBudgetMs(route: FreeRoute, remainingMs: Long): Long =
+        failoverAttemptBudgetMs(route.predictedTtftP75Ms, remainingMs, totalDeadlineMs, mode)
 
     override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): TextGenerationResult {
         val lease = inferenceLimiter?.beginRealInference()
@@ -370,6 +590,7 @@ internal class FreeRoutingProvider(
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
             val failoverStartNanos = clockNanos()
             val pool = eligiblePool(params)
+            markExplorationSpent()
             val triedKeys = mutableSetOf<String>()
             val triedProviders = mutableSetOf<Uuid>()
             val triedCredentials = mutableSetOf<String>()
@@ -378,7 +599,7 @@ internal class FreeRoutingProvider(
             while (attempts < maxFailoverAttempts) {
                 val remainingMs = remainingDeadlineMs(failoverStartNanos)
                 if (remainingMs <= 0L) {
-                    if (last == null) last = PreCommitFailoverTimeoutException()
+                    if (last == null) last = FailoverInactivityTimeoutException()
                     break
                 }
                 val route = nextDiversifiedCandidate(pool, triedKeys, triedProviders, triedCredentials) ?: break
@@ -389,14 +610,134 @@ internal class FreeRoutingProvider(
 
                 select(route, isFallbackAttempt = attempts > 1)
                 val startedNanos = clockNanos()
+                var firstMeaningfulOutputMs: Long? = null
+                var firstReasoningMs: Long? = null
                 try {
-                    val result = withTimeout(remainingMs) {
-                        resolve(route.provider).generateText(
-                            route.provider,
-                            messages,
-                            params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies),
-                        )
+                    // The failover deadline bounds only the wait for the first
+                    // meaningful token, never the whole generation: collect the
+                    // upstream stream so TTFT is observable, cancel the attempt
+                    // if nothing meaningful arrives within its budget, and let a
+                    // committed healthy generation (compression, auxiliary) run
+                    // to completion however long it takes.
+                    val budgetMs = attemptBudgetMs(route, remainingMs)
+                    val handler = StreamChunkHandler(requestModel(route))
+                    var assembled = listOf(UIMessage(role = MessageRole.ASSISTANT, parts = emptyList()))
+                    var responseMeta: me.rerere.ai.provider.ProviderResponseMetadata? = null
+                    var actualModel: String? = null
+                    var finishReason: String? = null
+                    var responseId: String? = null
+                    var mergedUsage: me.rerere.ai.core.TokenUsage? = null
+                    var committed = false
+                    var inactivityTimedOut = false
+                    var lastProgressNanos = startedNanos
+                    val toolCallBuffers = linkedMapOf<String, StreamToolCallAccumulator>()
+                    val upstream = resolve(route.provider).streamText(
+                        route.provider,
+                        messages,
+                        params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies),
+                    )
+                    try {
+                        coroutineScope {
+                            val scopeJob = coroutineContext.job
+                            // Inactivity watchdog: pre-commit it enforces the
+                            // per-attempt silence budget; post-commit it only
+                            // enforces the generous silence ceiling, so a hung
+                            // committed generation cannot hold the lease until
+                            // the provider read timeout. Progress renews both.
+                            val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
+                                while (true) {
+                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
+                                    delay((silenceLimitMs / 10).coerceIn(10L, 50L))
+                                    val silenceMs = (clockNanos() - lastProgressNanos) / 1_000_000L
+                                    val limitMs = if (committed) postCommitInactivityMs else budgetMs
+                                    if (silenceMs > limitMs) {
+                                        inactivityTimedOut = true
+                                        scopeJob.cancel(CancellationException("Failover inactivity deadline exceeded"))
+                                        break
+                                    }
+                                }
+                            }
+                            try {
+                                upstream.collect { chunk ->
+                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
+                                    if ((clockNanos() - lastProgressNanos) / 1_000_000L > silenceLimitMs) {
+                                        inactivityTimedOut = true
+                                        throw FailoverInactivityTimeoutException()
+                                    }
+                                    if (chunk.isProgressChunk()) lastProgressNanos = clockNanos()
+                                    assembled = handler.handle(assembled, chunk)
+                                    when (chunk) {
+                                        is StreamChunk.ResponseMetadata -> responseMeta = chunk.metadata
+                                        is StreamChunk.Usage -> {
+                                            val prevUsage = mergedUsage
+                                            mergedUsage = if (prevUsage == null) chunk.usage else me.rerere.ai.core.TokenUsage(
+                                                promptTokens = maxOf(prevUsage.promptTokens, chunk.usage.promptTokens),
+                                                completionTokens = maxOf(prevUsage.completionTokens, chunk.usage.completionTokens),
+                                                totalTokens = maxOf(prevUsage.totalTokens, chunk.usage.totalTokens),
+                                                cachedTokens = maxOf(prevUsage.cachedTokens, chunk.usage.cachedTokens),
+                                            )
+                                        }
+                                        is StreamChunk.Finish -> {
+                                            actualModel = sanitizeObservedModel(chunk.model) ?: actualModel
+                                            finishReason = chunk.finishReason
+                                            responseId = chunk.responseId
+                                        }
+                                        is StreamChunk.ReasoningDelta -> {
+                                            if (chunk.isReasoningContentChunk() && firstReasoningMs == null) {
+                                                firstReasoningMs = elapsedMsSince(startedNanos)
+                                            }
+                                        }
+                                        is StreamChunk.ToolCallStart -> {
+                                            val acc = toolCallBuffers.getOrPut(chunk.id) { StreamToolCallAccumulator(chunk.id) }
+                                            if (chunk.toolName.isNotEmpty()) acc.name.append(chunk.toolName)
+                                        }
+                                        is StreamChunk.ToolCallDelta -> {
+                                            val acc = toolCallBuffers.getOrPut(chunk.id) { StreamToolCallAccumulator(chunk.id) }
+                                            if (chunk.toolNameDelta.isNotEmpty()) acc.name.append(chunk.toolNameDelta)
+                                            if (chunk.inputDelta.isNotEmpty()) acc.input.append(chunk.inputDelta)
+                                        }
+                                        is StreamChunk.ToolCallEnd -> {
+                                            val acc = toolCallBuffers[chunk.id]
+                                            if (!committed && acc != null) {
+                                                // A tool call only commits once validated.
+                                                if (!isValidToolCall(acc.name.toString(), acc.input.toString(), params.tools)) {
+                                                    throw InvalidToolCallFailoverException()
+                                                }
+                                                committed = true
+                                                firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
+                                            }
+                                        }
+                                        else -> {
+                                            if (!committed && chunk.isMeaningfulOutputChunk() &&
+                                                chunk !is StreamChunk.ToolCallStart && chunk !is StreamChunk.ToolCallDelta
+                                            ) {
+                                                committed = true
+                                                firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
+                                            }
+                                        }
+                                    }
+                                }
+                            } finally {
+                                watchdog.cancel()
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        // Nothing was emitted to the caller yet, so even a
+                        // post-commit silence timeout may fail over.
+                        if (inactivityTimedOut) {
+                            throw FailoverInactivityTimeoutException()
+                        }
+                        throw cancelled
                     }
+                    val result = TextGenerationResult(
+                        id = responseId.orEmpty(),
+                        model = actualModel ?: route.model.modelId,
+                        message = assembled.last(),
+                        finishReason = finishReason,
+                        usage = mergedUsage,
+                        metadata = responseMeta,
+                    )
                     val totalMs = elapsedMsSince(startedNanos)
                     val meta = result.metadata.mergedWithActualModel(result.model)
                     val invalidTool = result.message.hasInvalidToolCall(params.tools)
@@ -428,7 +769,8 @@ internal class FreeRoutingProvider(
                     report(route, RouteObservation(
                         succeeded = true,
                         durationMs = totalMs,
-                        meaningfulTtftMs = null,
+                        meaningfulTtftMs = firstMeaningfulOutputMs,
+                        reasoningTtftMs = firstReasoningMs,
                         totalLatencyMs = totalMs,
                         completionTokens = completionTokens,
                         outputTokensPerSecond = tps,
@@ -445,11 +787,16 @@ internal class FreeRoutingProvider(
                     val httpError = error as? ProviderHttpException
                     val classification = classifyRoutingFailure(
                         error = error,
-                        semanticFailure = if (error is TimeoutCancellationException) FailureClass.TIMEOUT else null,
+                        semanticFailure = when (error) {
+                            is InvalidToolCallFailoverException -> FailureClass.INVALID_TOOL_CALL
+                            is FailoverInactivityTimeoutException, is TimeoutCancellationException -> FailureClass.TIMEOUT
+                            else -> null
+                        },
                     )
                     report(route, RouteObservation(
                         succeeded = false,
                         durationMs = totalMs,
+                        reasoningTtftMs = firstReasoningMs,
                         totalLatencyMs = totalMs,
                         httpStatus = routingFailureCode(error),
                         retryAfterMs = httpError?.retryAfterMs,
@@ -476,6 +823,7 @@ internal class FreeRoutingProvider(
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
             val failoverStartNanos = clockNanos()
             val pool = eligiblePool(params)
+            markExplorationSpent()
             val triedKeys = mutableSetOf<String>()
             val triedProviders = mutableSetOf<Uuid>()
             val triedCredentials = mutableSetOf<String>()
@@ -484,7 +832,7 @@ internal class FreeRoutingProvider(
             while (attempts < maxFailoverAttempts) {
                 val initialRemainingMs = remainingDeadlineMs(failoverStartNanos)
                 if (initialRemainingMs <= 0L) {
-                    if (last == null) last = PreCommitFailoverTimeoutException()
+                    if (last == null) last = FailoverInactivityTimeoutException()
                     break
                 }
                 val route = nextDiversifiedCandidate(pool, triedKeys, triedProviders, triedCredentials) ?: break
@@ -504,9 +852,14 @@ internal class FreeRoutingProvider(
                 var pendingFinish: StreamChunk.Finish? = null
                 val preCommitBuffer = mutableListOf<StreamChunk>()
                 val toolCallBuffers = linkedMapOf<String, StreamToolCallAccumulator>()
+                // Tool-call chunks are held here until the completed call is
+                // validated; an invalid call is never emitted live, before or
+                // after commit, with or without declared tools.
+                val pendingToolChunks = linkedMapOf<String, MutableList<StreamChunk>>()
                 val startedNanos = clockNanos()
 
-                var preCommitTimedOut = false
+                var inactivityTimedOut = false
+                var lastProgressNanos = startedNanos
                 var activeWatchdog: kotlinx.coroutines.Job? = null
                 suspend fun flushAndCommit(triggerChunk: StreamChunk? = null) {
                     if (!committed) {
@@ -524,24 +877,39 @@ internal class FreeRoutingProvider(
                         messages,
                         params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies),
                     )
+                    // Per-attempt cap: a hung leader fails over within its own
+                    // budget instead of burning the whole total deadline.
+                    val budgetMs = attemptBudgetMs(route, initialRemainingMs)
                     try {
                         coroutineScope {
                             val scopeJob = coroutineContext.job
+                            // Inactivity watchdog: the budget is a silence
+                            // ceiling renewed by every progress chunk
+                            // (reasoning, tool-call arguments), never a wall
+                            // clock on a demonstrably alive attempt. Commit
+                            // cancels it: emitted output is never replayed.
                             val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
-                                val remaining = remainingDeadlineMs(failoverStartNanos)
-                                if (remaining > 0L) delay(remaining)
-                                if (!committed) {
-                                    preCommitTimedOut = true
-                                    scopeJob.cancel(CancellationException("Failover pre-commit deadline exceeded"))
+                                while (!committed) {
+                                    delay((budgetMs / 10).coerceIn(10L, 50L))
+                                    if (!committed &&
+                                        (clockNanos() - lastProgressNanos) / 1_000_000L > budgetMs
+                                    ) {
+                                        inactivityTimedOut = true
+                                        scopeJob.cancel(CancellationException("Failover inactivity deadline exceeded"))
+                                        break
+                                    }
                                 }
                             }
                             activeWatchdog = watchdog
                             try {
                                 upstream.collect { chunk ->
-                                    if (!committed && remainingDeadlineMs(failoverStartNanos) <= 0L) {
-                                        preCommitTimedOut = true
-                                        throw PreCommitFailoverTimeoutException()
+                                    if (!committed &&
+                                        (clockNanos() - lastProgressNanos) / 1_000_000L > budgetMs
+                                    ) {
+                                        inactivityTimedOut = true
+                                        throw FailoverInactivityTimeoutException()
                                     }
+                                    if (chunk.isProgressChunk()) lastProgressNanos = clockNanos()
                                     when (chunk) {
                                         is StreamChunk.ResponseMetadata -> {
                                             responseMeta = chunk.metadata
@@ -569,40 +937,32 @@ internal class FreeRoutingProvider(
                                         is StreamChunk.ToolCallStart -> {
                                             val acc = toolCallBuffers.getOrPut(chunk.id) { StreamToolCallAccumulator(chunk.id) }
                                             if (chunk.toolName.isNotEmpty()) acc.name.append(chunk.toolName)
-                                            if (committed) {
-                                                emit(chunk)
-                                            } else if (params.tools.isEmpty() && chunk.toolName.isNotBlank()) {
-                                                hasMeaningfulOutput = true
-                                                if (firstMeaningfulOutputMs == null) {
-                                                    firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
-                                                }
-                                                flushAndCommit(chunk)
-                                            } else {
-                                                preCommitBuffer += chunk
-                                            }
+                                            pendingToolChunks.getOrPut(chunk.id) { mutableListOf() } += chunk
                                         }
                                         is StreamChunk.ToolCallDelta -> {
                                             val acc = toolCallBuffers.getOrPut(chunk.id) { StreamToolCallAccumulator(chunk.id) }
                                             if (chunk.toolNameDelta.isNotEmpty()) acc.name.append(chunk.toolNameDelta)
                                             if (chunk.inputDelta.isNotEmpty()) acc.input.append(chunk.inputDelta)
-                                            if (committed) emit(chunk) else preCommitBuffer += chunk
+                                            pendingToolChunks.getOrPut(chunk.id) { mutableListOf() } += chunk
                                         }
                                         is StreamChunk.ToolCallEnd -> {
                                             val acc = toolCallBuffers[chunk.id]
-                                            if (committed) {
-                                                emit(chunk)
-                                            } else if (params.tools.isNotEmpty() && acc != null) {
-                                                preCommitBuffer += chunk
+                                            val held = pendingToolChunks.remove(chunk.id).orEmpty()
+                                            if (acc != null) {
                                                 if (!isValidToolCall(acc.name.toString(), acc.input.toString(), params.tools)) {
-                                                    throw InvalidToolCallFailoverException()
+                                                    // Invalid call: held chunks are dropped,
+                                                    // never emitted. Pre-commit it fails over;
+                                                    // post-commit the final check reports it.
+                                                    if (!committed) throw InvalidToolCallFailoverException()
+                                                } else {
+                                                    hasMeaningfulOutput = true
+                                                    if (firstMeaningfulOutputMs == null) {
+                                                        firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
+                                                    }
+                                                    if (!committed) flushAndCommit()
+                                                    held.forEach { emit(it) }
+                                                    emit(chunk)
                                                 }
-                                                hasMeaningfulOutput = true
-                                                if (firstMeaningfulOutputMs == null) {
-                                                    firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
-                                                }
-                                                flushAndCommit()
-                                            } else {
-                                                preCommitBuffer += chunk
                                             }
                                         }
                                         else -> {
@@ -625,17 +985,30 @@ internal class FreeRoutingProvider(
                         }
                     } catch (cancelled: CancellationException) {
                         currentCoroutineContext().ensureActive()
-                        if (preCommitTimedOut && !committed) {
-                            throw PreCommitFailoverTimeoutException()
+                        if (inactivityTimedOut && !committed) {
+                            throw FailoverInactivityTimeoutException()
                         }
                         throw cancelled
                     }
 
                     val totalMs = elapsedMsSince(startedNanos)
                     val mergedMeta = responseMeta.mergedWithActualModel(actualModel)
-                    val hasInvalidToolCall = toolCallBuffers.values.any { acc ->
+                    val invalidToolCallIds = toolCallBuffers.filterValues { acc ->
                         !isValidToolCall(acc.name.toString(), acc.input.toString(), params.tools)
+                    }.keys
+                    // Flush valid tool calls that ended at stream close without
+                    // an explicit ToolCallEnd; invalid held chunks are dropped.
+                    val validPending = pendingToolChunks.filterKeys { it !in invalidToolCallIds }
+                    if (validPending.isNotEmpty()) {
+                        hasMeaningfulOutput = true
+                        if (firstMeaningfulOutputMs == null) {
+                            firstMeaningfulOutputMs = totalMs
+                        }
+                        if (!committed) flushAndCommit()
+                        validPending.values.forEach { held -> held.forEach { emit(it) } }
                     }
+                    pendingToolChunks.clear()
+                    val hasInvalidToolCall = invalidToolCallIds.isNotEmpty()
                     if (hasInvalidToolCall) {
                         val classification = classifyRoutingFailure(semanticFailure = FailureClass.INVALID_TOOL_CALL)
                         cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
@@ -660,15 +1033,6 @@ internal class FreeRoutingProvider(
                         }
                         pendingFinish?.let { emit(it) }
                         return@flow
-                    }
-
-                    // Flush valid tool calls that ended at stream close without an explicit ToolCallEnd.
-                    if (!committed && toolCallBuffers.isNotEmpty()) {
-                        hasMeaningfulOutput = true
-                        if (firstMeaningfulOutputMs == null) {
-                            firstMeaningfulOutputMs = totalMs
-                        }
-                        flushAndCommit()
                     }
 
                     if (!hasMeaningfulOutput) {
@@ -724,7 +1088,7 @@ internal class FreeRoutingProvider(
                     val httpError = error as? ProviderHttpException
                     val semanticOverride = when (error) {
                         is InvalidToolCallFailoverException -> FailureClass.INVALID_TOOL_CALL
-                        is PreCommitFailoverTimeoutException, is TimeoutCancellationException -> FailureClass.TIMEOUT
+                        is FailoverInactivityTimeoutException, is TimeoutCancellationException -> FailureClass.TIMEOUT
                         else -> null
                     }
                     val classification = classifyRoutingFailure(

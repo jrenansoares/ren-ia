@@ -88,9 +88,15 @@ internal object OpenCodeConfig {
                                     "OpenCode model without known context: ${model.id}"
                                 }
                                 require(knownContext > 0) { "OpenCode model with invalid context: ${model.id}" }
+                                // Only a real, catalog-known output limit is announced;
+                                // unknown output never becomes an invented number.
+                                val knownOutput = requireNotNull(model.maxOutputTokens) {
+                                    "OpenCode model without known output limit: ${model.id}"
+                                }
+                                require(knownOutput > 0) { "OpenCode model with invalid output limit: ${model.id}" }
                                 put("limit", buildJsonObject {
                                     put("context", knownContext)
-                                    put("output", (model.maxOutputTokens ?: MAX_OUTPUT).coerceIn(1, MAX_OUTPUT))
+                                    put("output", knownOutput.coerceIn(1, MAX_OUTPUT))
                                 })
                             })
                         }
