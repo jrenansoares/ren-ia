@@ -155,6 +155,12 @@ sealed class StreamChunk {
     data class Usage(val usage: TokenUsage) : StreamChunk()
 
     @Serializable
+    @SerialName("response_metadata")
+    data class ResponseMetadata(
+        val metadata: me.rerere.ai.provider.ProviderResponseMetadata,
+    ) : StreamChunk()
+
+    @Serializable
     @SerialName("finish")
     data class Finish(
         val finishReason: String? = null,

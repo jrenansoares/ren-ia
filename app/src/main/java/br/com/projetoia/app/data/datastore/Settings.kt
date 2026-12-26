@@ -223,4 +223,6 @@ data class FreeRouterSettings(
     // once, so a genuine 1M window confirmed later by catalog/manual edit
     // is never erased again by normalization.
     val legacyContextMigrationDone: Boolean = false,
+    // Fase 1.1: structured quota and scoped cooldown metadata (never secrets or raw bodies).
+    val quotaStates: List<br.com.projetoia.app.data.ai.RouteQuotaState> = emptyList(),
 )

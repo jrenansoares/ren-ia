@@ -1,6 +1,7 @@
 package me.rerere.ai.provider.providers.claude
 
 import kotlinx.serialization.json.booleanOrNull
+import me.rerere.ai.provider.extractResponseMetadata
 import me.rerere.ai.provider.providerHttpException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -326,7 +327,8 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             model = model,
             message = parseMessage(content),
             finishReason = stopReason,
-            usage = usage
+            usage = usage,
+            metadata = response.extractResponseMetadata(actualModel = model.takeIf { it.isNotBlank() }),
         )
     }
 
@@ -368,13 +370,16 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
         }
 
         val listener = object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) {
+                sendChunks(listOf(StreamChunk.ResponseMetadata(response.extractResponseMetadata())))
+            }
+
             override fun onEvent(
                 eventSource: EventSource,
                 id: String?,
                 type: String?,
                 data: String
             ) {
-                Log.d(TAG, "onEvent: type=$type, data=$data")
                 try {
                     val result = decoder.accept(SseEvent(id = id, event = type, data = data))
                     sendChunks(result.chunks)

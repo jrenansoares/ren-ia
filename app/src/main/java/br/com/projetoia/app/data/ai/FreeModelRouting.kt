@@ -145,6 +145,7 @@ internal fun Settings.automaticRoutes(
     task: String,
     preferredModelId: Uuid? = null,
     scope: ConsentScope = ConsentScope.CHAT,
+    now: Long = System.currentTimeMillis(),
 ): List<FreeRoute> =
     providers.flatMap { provider ->
         // Every legacy key is its own logical credential with its own
@@ -154,8 +155,9 @@ internal fun Settings.automaticRoutes(
                 model.id in freeRouter.approvedModelIds && model.id !in freeRouter.excludedModelIds &&
                     isAutomaticRouteCandidate(credential.provider, model) &&
                     hasPassedModelCheck(credential.provider, model) &&
-                    catalogAllows(provider, model) && providerReady(provider) &&
-                    (routeHealth(credential.provider, model)?.cooldownUntil ?: 0) <= System.currentTimeMillis() &&
+                    catalogAllows(provider, model) && providerReady(provider, now) &&
+                    !isCredentialInCooldown(credential.provider, now) &&
+                    effectiveRouteCooldownUntil(credential.provider, model) <= now &&
                     (isConfirmedFreeProbe(credential.provider, model) ||
                         hasConsent(credential.provider, model, scope))
             }.map { model ->
@@ -212,19 +214,16 @@ internal class FreeRoutingProvider(
     private fun cooldownKey(route: FreeRoute) =
         "${route.provider.id}:${route.model.id}:${route.credentialId}"
 
-    private fun failed(route: FreeRoute, error: Throwable): Boolean {
+    private fun failed(route: FreeRoute, error: Throwable): FailureClassification? {
         if (error is CancellationException) throw error
         val code = routingFailureCode(error)
-        if (error !is IOException && code == null) return false
-        val delay = (error as? ProviderHttpException)?.retryAfterMs?.coerceIn(1_000L, 86_400_000L) ?: when (code) {
-            401, 402, 403 -> 15 * 60_000L
-            404 -> 12 * 60 * 60_000L
-            429 -> 60_000L
-            else -> 15_000L
+        if (error !is IOException && code == null) return null
+        val classification = classifyRoutingFailure(error = error, httpStatus = code)
+        cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
+        if (classification.cooldownScope == CooldownScope.CREDENTIAL) {
+            blockedCredentials += route.credentialId
         }
-        cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + delay
-        if (code == 401 || code == 402) blockedCredentials += route.credentialId
-        return true
+        return classification
     }
 
     private suspend fun report(route: FreeRoute, observation: RouteObservation) {
@@ -251,12 +250,29 @@ internal class FreeRoutingProvider(
             val started = TimeSource.Monotonic.markNow()
             try {
                 val result = resolve(route.provider).generateText(route.provider, messages, params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies))
-                report(route, RouteObservation(true, started.elapsedNow().inWholeMilliseconds))
+                val meta = result.metadata.mergedWithActualModel(result.model)
+                report(route, RouteObservation(
+                    succeeded = true,
+                    durationMs = started.elapsedNow().inWholeMilliseconds,
+                    httpStatus = meta?.httpStatus,
+                    responseMetadata = meta,
+                    actualModel = meta?.actualModel,
+                ))
                 return result
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                report(route, RouteObservation(false, started.elapsedNow().inWholeMilliseconds, routingFailureCode(error), (error as? ProviderHttpException)?.retryAfterMs))
-                if (!failed(route, error)) throw error
+                val httpError = error as? ProviderHttpException
+                val classification = classifyRoutingFailure(error = error)
+                report(route, RouteObservation(
+                    succeeded = false,
+                    durationMs = started.elapsedNow().inWholeMilliseconds,
+                    httpStatus = routingFailureCode(error),
+                    retryAfterMs = httpError?.retryAfterMs,
+                    responseMetadata = httpError?.metadata,
+                    failureClass = classification.failureClass,
+                    cooldownScope = classification.cooldownScope,
+                ))
+                if (failed(route, error) == null) throw error
                 last = error
             }
         }
@@ -270,19 +286,50 @@ internal class FreeRoutingProvider(
             select(route)
             var emitted = false
             var firstOutputMs: Long? = null
+            var responseMeta: me.rerere.ai.provider.ProviderResponseMetadata? = null
+            var actualModel: String? = null
             val started = TimeSource.Monotonic.markNow()
             try {
                 resolve(route.provider).streamText(route.provider, messages, params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies)).collect { chunk ->
-                    emitted = true
-                    if (firstOutputMs == null) firstOutputMs = started.elapsedNow().inWholeMilliseconds
-                    emit(chunk)
+                    when (chunk) {
+                        is StreamChunk.ResponseMetadata -> {
+                            responseMeta = chunk.metadata
+                        }
+                        is StreamChunk.Finish -> {
+                            actualModel = sanitizeObservedModel(chunk.model) ?: actualModel
+                            emitted = true
+                            emit(chunk)
+                        }
+                        else -> {
+                            emitted = true
+                            if (firstOutputMs == null) firstOutputMs = started.elapsedNow().inWholeMilliseconds
+                            emit(chunk)
+                        }
+                    }
                 }
-                report(route, RouteObservation(true, firstOutputMs ?: started.elapsedNow().inWholeMilliseconds))
+                val mergedMeta = responseMeta.mergedWithActualModel(actualModel)
+                report(route, RouteObservation(
+                    succeeded = true,
+                    durationMs = firstOutputMs ?: started.elapsedNow().inWholeMilliseconds,
+                    httpStatus = mergedMeta?.httpStatus,
+                    responseMetadata = mergedMeta,
+                    actualModel = mergedMeta?.actualModel,
+                ))
                 return@flow
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                report(route, RouteObservation(false, started.elapsedNow().inWholeMilliseconds, routingFailureCode(error), (error as? ProviderHttpException)?.retryAfterMs))
-                if (emitted || !failed(route, error)) throw error
+                val httpError = error as? ProviderHttpException
+                val classification = classifyRoutingFailure(error = error)
+                report(route, RouteObservation(
+                    succeeded = false,
+                    durationMs = started.elapsedNow().inWholeMilliseconds,
+                    httpStatus = routingFailureCode(error),
+                    retryAfterMs = httpError?.retryAfterMs,
+                    responseMetadata = httpError?.metadata ?: responseMeta,
+                    failureClass = classification.failureClass,
+                    cooldownScope = classification.cooldownScope,
+                ))
+                if (emitted || failed(route, error) == null) throw error
                 last = error
             }
         }

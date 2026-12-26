@@ -1,5 +1,6 @@
 package me.rerere.ai.provider.providers.google
 
+import me.rerere.ai.provider.extractResponseMetadata
 import me.rerere.ai.provider.providerHttpException
 
 import android.content.Context
@@ -217,12 +218,14 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
 
         val candidate = bodyJson["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
             ?: error("No candidates in response")
+        val actualModel = bodyJson["modelVersion"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         TextGenerationResult(
             id = Uuid.random().toString(),
-            model = params.model.modelId,
+            model = actualModel ?: params.model.modelId,
             message = parseMessage(candidate),
             finishReason = candidate["finishReason"]?.jsonPrimitive?.contentOrNull,
             usage = parseUsageMeta(bodyJson["usageMetadata"] as? JsonObject),
+            metadata = response.extractResponseMetadata(actualModel = actualModel),
         )
     }
 
@@ -278,6 +281,10 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         }
 
         val listener = object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) {
+                sendChunks(listOf(StreamChunk.ResponseMetadata(response.extractResponseMetadata())))
+            }
+
             override fun onEvent(
                 eventSource: EventSource,
                 id: String?,

@@ -61,6 +61,7 @@ data class TextGenerationResult(
     val message: UIMessage,
     val finishReason: String? = null,
     val usage: TokenUsage? = null,
+    val metadata: ProviderResponseMetadata? = null,
 )
 
 @Serializable

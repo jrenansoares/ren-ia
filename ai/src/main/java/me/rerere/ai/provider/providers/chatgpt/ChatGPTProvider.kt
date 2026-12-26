@@ -117,17 +117,26 @@ class ChatGPTProvider(
         val handler = StreamChunkHandler(params.model)
         var result = listOf(UIMessage(role = MessageRole.ASSISTANT, parts = emptyList(), modelId = params.model.id))
         var finish: StreamChunk.Finish? = null
+        var responseMetadata: me.rerere.ai.provider.ProviderResponseMetadata? = null
         streamText(providerSetting, messages, params).collect { chunk ->
-            if (chunk is StreamChunk.Finish) finish = chunk
+            when (chunk) {
+                is StreamChunk.Finish -> finish = chunk
+                is StreamChunk.ResponseMetadata -> responseMetadata = chunk.metadata
+                else -> Unit
+            }
             result = handler.handle(result, chunk)
         }
         val message = result.last()
+        val actualModel = finish?.model?.takeIf { it.isNotBlank() }
+        val mergedMetadata = responseMetadata?.copy(actualModel = actualModel ?: responseMetadata?.actualModel)
+            ?: actualModel?.let { me.rerere.ai.provider.ProviderResponseMetadata(actualModel = it) }
         return TextGenerationResult(
             id = finish?.responseId.orEmpty(),
-            model = finish?.model ?: params.model.modelId,
+            model = actualModel ?: params.model.modelId,
             message = message,
             finishReason = finish?.finishReason,
             usage = message.usage,
+            metadata = mergedMetadata,
         )
     }
 

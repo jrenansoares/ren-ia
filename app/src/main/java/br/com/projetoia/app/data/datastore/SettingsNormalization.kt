@@ -237,6 +237,12 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             modelChecks = settings.freeRouter.modelChecks.filter { check ->
                 settings.providers.any { provider -> provider.id == check.providerId && provider.models.any { it.id == check.modelId } }
             }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) },
+            quotaStates = settings.freeRouter.quotaStates.filter { state ->
+                settings.providers.any { provider ->
+                    provider.id == state.providerId &&
+                        (state.modelId == null || provider.models.any { it.id == state.modelId })
+                }
+            }.distinctBy { Triple(it.providerId, it.credentialId, it.modelId) },
         ),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },

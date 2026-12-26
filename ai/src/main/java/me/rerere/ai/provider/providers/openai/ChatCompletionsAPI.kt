@@ -1,5 +1,6 @@
 package me.rerere.ai.provider.providers.openai
 
+import me.rerere.ai.provider.extractResponseMetadata
 import me.rerere.ai.provider.providerHttpException
 
 import kotlinx.coroutines.Dispatchers
@@ -124,13 +125,15 @@ class ChatCompletionsAPI(
             ?.content
             ?: "unknown"
         val usage = parseTokenUsage(bodyJson["usage"] as? JsonObject)
+        val metadata = response.extractResponseMetadata(actualModel = model.takeIf { it.isNotBlank() })
 
         TextGenerationResult(
             id = id,
             model = model,
             message = parseMessage(message),
             finishReason = finishReason,
-            usage = usage
+            usage = usage,
+            metadata = metadata,
         )
     }
 
@@ -173,6 +176,10 @@ class ChatCompletionsAPI(
         }
 
         val listener = object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) {
+                sendChunks(listOf(StreamChunk.ResponseMetadata(response.extractResponseMetadata())))
+            }
+
             override fun onEvent(
                 eventSource: EventSource,
                 id: String?,

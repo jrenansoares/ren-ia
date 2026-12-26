@@ -1,5 +1,6 @@
 package me.rerere.ai.provider.providers.openai
 
+import me.rerere.ai.provider.extractResponseMetadata
 import me.rerere.ai.provider.providerHttpException
 
 import kotlinx.coroutines.Dispatchers
@@ -138,12 +139,15 @@ class ResponseAPI(
         // await() waits for the response headers; reading the body can still block.
         client.newCall(request).await().use { response ->
             if (!response.isSuccessful) {
-                throw Exception("Failed to get response: ${response.code} ${response.body.string()}")
+                throw response.providerHttpException()
             }
 
             val bodyStr = response.body.string()
             val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
-            parseResponseOutput(bodyJson)
+            val parsed = parseResponseOutput(bodyJson)
+            parsed.copy(
+                metadata = response.extractResponseMetadata(actualModel = parsed.model.takeIf { it.isNotBlank() }),
+            )
         }
     }
 
@@ -176,6 +180,10 @@ class ResponseAPI(
         }
 
         val listener = object : EventSourceListener() {
+            override fun onOpen(eventSource: EventSource, response: Response) {
+                sendChunks(listOf(StreamChunk.ResponseMetadata(response.extractResponseMetadata())))
+            }
+
             override fun onEvent(
                 eventSource: EventSource,
                 id: String?,

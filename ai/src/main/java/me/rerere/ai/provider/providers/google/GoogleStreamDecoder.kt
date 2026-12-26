@@ -30,6 +30,7 @@ internal class GoogleStreamDecoder(
     private val model: String,
 ) : StreamChunkDecoder {
     private val streamState = GoogleStreamState()
+    private var actualModel: String? = null
     private var finishReason: String? = null
     private var finished = false
     private var toolSequence = 0
@@ -39,6 +40,9 @@ internal class GoogleStreamDecoder(
         if (event.data == "[DONE]") return DecodeResult(finish(), completed = true)
 
         val jsonData = json.parseToJsonElement(event.data).jsonObject
+        jsonData["modelVersion"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() }?.let {
+            actualModel = it
+        }
         val blockedReason = jsonData["promptFeedback"]?.jsonObject
             ?.get("blockReason")?.jsonPrimitiveOrNull?.contentOrNull
         if (blockedReason != null) error("Prompt feedback: $blockedReason")
@@ -59,7 +63,7 @@ internal class GoogleStreamDecoder(
     private fun finish(): List<StreamChunk> {
         if (finished) return emptyList()
         finished = true
-        return streamState.finish(finishReason, responseId, model)
+        return streamState.finish(finishReason, responseId, actualModel ?: model)
     }
 
     private fun parseMessage(content: JsonObject, groundingMetadata: JsonObject?): UIMessage = UIMessage(
