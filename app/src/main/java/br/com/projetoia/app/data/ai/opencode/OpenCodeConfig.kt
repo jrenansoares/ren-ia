@@ -6,7 +6,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** A model OpenCode may use: one route already approved and tool-verified by the app. */
-internal data class OpenCodeModel(val id: String, val name: String, val contextLength: Int)
+internal data class OpenCodeModel(val id: String, val name: String, val contextLength: Int?, val maxOutputTokens: Int? = null)
 
 /**
  * Configuration passed to OpenCode 1.19.6 through OPENCODE_CONFIG_CONTENT (never written to disk).
@@ -15,7 +15,6 @@ internal data class OpenCodeModel(val id: String, val name: String, val contextL
 internal object OpenCodeConfig {
     const val PROVIDER_ID = "ren"
     const val TOKEN_ENV = "REN_GATEWAY_TOKEN"
-    const val UNKNOWN_CONTEXT = 32_768
     private const val MAX_OUTPUT = 8_192
 
     /** The gateway answers only when the free model finishes (no incremental streaming yet). */
@@ -76,9 +75,16 @@ internal object OpenCodeConfig {
                                 put("tool_call", true)
                                 put("attachment", false)
                                 put("temperature", true)
+                                // Only a real, catalog-known context is announced.
+                                // Unknown context never reaches OpenCode (programming
+                                // routes require a known minimum), and no value is invented here.
+                                val knownContext = requireNotNull(model.contextLength) {
+                                    "OpenCode model without known context: ${model.id}"
+                                }
+                                require(knownContext > 0) { "OpenCode model with invalid context: ${model.id}" }
                                 put("limit", buildJsonObject {
-                                    put("context", if (model.contextLength > 0) model.contextLength else UNKNOWN_CONTEXT)
-                                    put("output", MAX_OUTPUT)
+                                    put("context", knownContext)
+                                    put("output", (model.maxOutputTokens ?: MAX_OUTPUT).coerceIn(1, MAX_OUTPUT))
                                 })
                             })
                         }

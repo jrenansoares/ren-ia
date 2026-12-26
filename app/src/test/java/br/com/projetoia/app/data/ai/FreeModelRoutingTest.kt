@@ -21,8 +21,8 @@ class FreeModelRoutingTest {
         val provider = ProviderSetting.OpenAI(baseUrl = "https://api.groq.com/openai/v1", apiKey = "test", models = listOf(speech, safety, chat))
         val settings = br.com.projetoia.app.data.datastore.Settings(
             providers = listOf(provider),
-            freeRouter = br.com.projetoia.app.data.datastore.FreeRouterSettings(enabled = true, approvedModelIds = listOf(speech.id, safety.id, chat.id), costAcknowledgements = listOf(ModelCostAcknowledgement(provider.id, chat.id, modelCheckFingerprint(provider, chat)))),
-        )
+            freeRouter = br.com.projetoia.app.data.datastore.FreeRouterSettings(enabled = true, approvedModelIds = listOf(speech.id, safety.id, chat.id)),
+        ).grantConsent(provider, listOf(chat), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
         val checked = settings.recordModelCheck(
             ModelCheck(provider.id, chat.id, modelCheckFingerprint(provider, chat), 1L, 1L, ModelCheckStatus.OK),
         )
@@ -31,7 +31,8 @@ class FreeModelRoutingTest {
 
     private fun route(id: String = "example/free"): FreeRoute {
         val model = Model(modelId = id, contextLength = 8192, chatSupported = true)
-        return FreeRoute(ProviderSetting.OpenAI(name = id, baseUrl = "https://example.test/v1", apiKey = "fake-test-key", models = listOf(model)), model)
+        val provider = ProviderSetting.OpenAI(name = id, baseUrl = "https://example.test/v1", apiKey = "fake-test-key", models = listOf(model))
+        return FreeRoute(provider, model, credentialId = "cred-${provider.id}")
     }
     private fun fake(run: suspend () -> Unit) = object : Provider<ProviderSetting> {
         override suspend fun listModels(providerSetting: ProviderSetting) = emptyList<Model>()
@@ -39,11 +40,21 @@ class FreeModelRoutingTest {
         override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = flow<StreamChunk> { run(); emit(StreamChunk.TextDelta("text", "ok")) }
     }
 
-    @Test fun rejectsPaidOpenRouterModelsEvenIfApproved() {
+    @Test fun rejectsPositivePriceModelsEvenIfApproved() {
         val provider = ProviderSetting.OpenAI(baseUrl = "https://openrouter.ai/api/v1", apiKey = "test")
-        assertFalse(isAutomaticRouteCandidate(provider, Model(modelId = "vendor/paid")))
-        assertTrue(isAutomaticRouteCandidate(provider, Model(modelId = "vendor/model:free", chatSupported = true)))
-        assertTrue(isAutomaticRouteCandidate(provider, Model(modelId = "openrouter/free")))
+        val paid = Model(
+            modelId = "vendor/paid", chatSupported = true,
+            pricing = ModelPricing(prompt = "0.000001", completion = "0.000002"),
+        )
+        assertFalse(isAutomaticRouteCandidate(provider, paid))
+        // A ":free" name without readable zero pricing is not confirmed free.
+        val namedFree = Model(modelId = "vendor/model:free", chatSupported = true)
+        val settings = br.com.projetoia.app.data.datastore.Settings(providers = listOf(provider))
+        assertFalse(settings.isConfirmedFreeProbe(provider, namedFree))
+        val zeroPriced = namedFree.copy(pricing = ModelPricing(prompt = "0", completion = "0"))
+        assertTrue(settings.isConfirmedFreeProbe(provider, zeroPriced))
+        assertEquals(CostState.ZERO_PRICE_CONFIRMED, settings.costState(provider, zeroPriced))
+        assertEquals(CostState.PAID_OR_UNKNOWN_BLOCKED, settings.costState(provider, paid))
     }
 
     @Test fun movesToNextModelOnQuotaFailure() = runBlocking {
@@ -112,7 +123,7 @@ class FreeModelRoutingTest {
     }
     @Test fun authFailureSkipsOtherModelsUsingTheSameProviderKey() = runBlocking {
         val first = route()
-        val sibling = FreeRoute(first.provider, first.model.copy(id = kotlin.uuid.Uuid.random(), modelId = "sibling"))
+        val sibling = FreeRoute(first.provider, first.model.copy(id = kotlin.uuid.Uuid.random(), modelId = "sibling"), credentialId = first.credentialId)
         val fallback = route("fallback")
         val calls = mutableListOf<kotlin.uuid.Uuid>()
         val router = FreeRoutingProvider({ provider -> fake {

@@ -110,7 +110,15 @@ internal fun Settings.saveConnection(service: ConnectionService, key: String, ca
     val oldModels = configured.models
     val merged = oldModels.map { old ->
         refreshed[old.modelId]?.let { fresh ->
-            old.copy(chatSupported = fresh.chatSupported, abilities = (old.abilities + fresh.abilities).distinct())
+            old.copy(
+                chatSupported = fresh.chatSupported,
+                abilities = (old.abilities + fresh.abilities).distinct(),
+                // Same wholesale-evidence rule as mergeProviderCatalog:
+                // unconfirmed limits/pricing do not survive a fresh catalog.
+                contextLength = fresh.contextLength,
+                maxOutputTokens = fresh.maxOutputTokens,
+                pricing = fresh.pricing,
+            )
         } ?: old
     } + loaded.values.filter { fresh -> oldModels.none { it.modelId == fresh.modelId } }
     val updated = configured.copyProvider(models = merged)

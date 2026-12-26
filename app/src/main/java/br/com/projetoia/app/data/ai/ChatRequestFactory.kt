@@ -140,8 +140,17 @@ class ChatRequestFactory(
         }
         val needsTools =
             assistant.workspaceId != null || assistant.mcpServers.isNotEmpty() || assistant.localTools.isNotEmpty()
-        val automatic = if (settings.freeRouter.enabled || programming) {
-            (if (programming) settings.programmingRoutes(task, selectedModel?.id) else settings.automaticRoutes(task, selectedModel?.id)).firstOrNull {
+        val selectionMode = settings.freeRouter.selectionMode
+        val preferredModelId = when (selectionMode) {
+            ModelSelectionMode.AUTO -> null
+            ModelSelectionMode.PREFERRED, ModelSelectionMode.PINNED -> selectedModel?.id
+        }
+        val automatic = if ((settings.freeRouter.enabled || programming) &&
+            (programming || selectionMode != ModelSelectionMode.PINNED)
+        ) {
+            (if (programming) settings.programmingRoutes(task, preferredModelId) else settings.automaticRoutes(task, preferredModelId))
+                .filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == selectedModel?.id }
+                .firstOrNull {
                 (!needsVision || me.rerere.ai.provider.Modality.IMAGE in it.model.inputModalities) &&
                     (!needsTools || me.rerere.ai.provider.ModelAbility.TOOL in it.model.abilities || it.toolsVerified)
             }?.model
@@ -159,7 +168,10 @@ class ChatRequestFactory(
                 is ProviderSetting.ApiKey -> selectedProvider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(selectedProvider)
                 is ProviderSetting.Account -> selectedProvider.credential != null
             }
-        val starterFallback = if (!programming && !selectedUsable) {
+        // A pinned model is never silently replaced by the starter or another route.
+        val starterFallback = if (!programming && !selectedUsable &&
+            selectionMode != ModelSelectionMode.PINNED
+        ) {
             settings.findModelById(DEFAULT_STARTER_MODEL_ID)
                 ?.takeIf { starter -> starter.findProvider(settings.providers)?.enabled == true }
         } else {
@@ -167,7 +179,17 @@ class ChatRequestFactory(
         }
         val model = automatic ?: (if (selectedUsable) selectedModel else null) ?: starterFallback ?: selectedModel
             ?: throw IllegalStateException("No chat model selected")
-        val provider = model.findProvider(settings.providers) ?: error("Provider not found")
+        if (selectionMode == ModelSelectionMode.PINNED && !selectedUsable) {
+            error(context.getString(R.string.projeto_router_empty))
+        }
+        val fullProvider = model.findProvider(settings.providers) ?: error("Provider not found")
+        // Manual/pinned execution uses one explicit credential copy
+        // (consented+verified when available), never the multi-key field.
+        val provider = settings.explicitProviderCopy(
+            fullProvider,
+            model,
+            if (programming) ConsentScope.PROGRAMMING else ConsentScope.CHAT,
+        )
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -201,20 +223,23 @@ class ChatRequestFactory(
         processingStatus: MutableStateFlow<String?>,
     ): Pair<AgentRequest, AgentHooks> {
         val usageTag = UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId)
-        val router = if (turn.settings.freeRouter.enabled || turn.programmingMode) {
+        val selectionMode = turn.settings.freeRouter.selectionMode
+        val router = if ((turn.settings.freeRouter.enabled || turn.programmingMode) &&
+            (turn.programmingMode || selectionMode != ModelSelectionMode.PINNED)
+        ) {
             FreeRoutingProvider(
                 { setting -> usageRecorder.wrap(providerManager.getProviderByType(setting), usageTag) },
                 (if (turn.programmingMode) {
                     turn.settings.programmingRoutes(
                         messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
-                        turn.model.id,
+                        if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
                     )
                 } else {
                     turn.settings.automaticRoutes(
                         messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
-                        turn.model.id,
+                        if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
                     )
-                }),
+                }).filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == turn.model.id },
                 processingStatus,
                 allowed = ::isAutomaticRouteCandidate,
                 observe = routingObserver::record,
@@ -273,7 +298,9 @@ class ChatRequestFactory(
             policy = turn.settings.retryPolicy(),
             onRetry = { Log.w(TAG, "Compression request failed, retrying in ${it.delay}", it.cause) },
         ) {
-            (if (turn.programmingMode || turn.settings.freeRouter.enabled) {
+            (if (turn.programmingMode || (turn.settings.freeRouter.enabled &&
+                turn.settings.freeRouter.selectionMode != ModelSelectionMode.PINNED)
+            ) {
                 FreeRoutingProvider(
                     { setting ->
                         usageRecorder.wrap(
@@ -281,10 +308,13 @@ class ChatRequestFactory(
                             UsageTag(UsageSource.COMPRESSION, turn.assistant.id, turn.conversationId)
                         )
                     },
-                    if (turn.programmingMode) {
+                    (if (turn.programmingMode) {
                         turn.settings.programmingRoutes(preferredModelId = turn.model.id)
                     } else {
                         turn.settings.automaticRoutes(task = "", preferredModelId = turn.model.id)
+                    }).filter {
+                        turn.settings.freeRouter.selectionMode != ModelSelectionMode.PINNED ||
+                            it.model.id == turn.model.id
                     },
                     MutableStateFlow(null),
                     allowed = if (turn.programmingMode) ::isProgrammingRouteAllowed else ::isAutomaticRouteCandidate,

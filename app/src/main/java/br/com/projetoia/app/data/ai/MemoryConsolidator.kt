@@ -172,12 +172,16 @@ class MemoryConsolidator(
         // 没有新的轮次时，只有手动清理且记忆库里有东西才值得调用模型
         if (batches.isEmpty() && (!fullReview || files.isEmpty())) return null
 
-        val (model, reasoningLevel) = settings.consolidationModel(
+        val route = settings.consolidationRoute(
             batches.firstOrNull()?.conversation,
             assistants.first()
         )
             ?: error("No model available")
-        val providerSetting = model.findProvider(settings.providers) ?: error("Provider not found")
+        val model = route.model
+        val reasoningLevel = route.reasoningLevel
+        // Single-credential copy chosen with the model; never re-resolve
+        // the full multi-key provider at execution time.
+        val providerSetting = route.provider
         // 自动整理只增改；删文件只在用户手动要求清理整个记忆库时才允许
         val tools = buildMemoryTools(memoryRepository, memoryId)
             .filter { fullReview || it.name != MemoryToolNames.DELETE } +
@@ -292,26 +296,39 @@ private fun List<Batch>.withinTranscriptBudget(): List<Batch> {
     }
 }
 
-// 依次用记忆整理模型、快速模型，推理强度跟着用上的那个；整理要调用工具，都不支持时退回对话模型
-private fun Settings.consolidationModel(
+// 依次用记忆整理模型、快速模型，推理强度跟着用上的那个；整理要调用工具，都不支持时退回对话模型。
+// The route carries the exact single-credential provider copy that passed
+// the cost policy, so execution can never drift to another key.
+internal data class ConsolidationRoute(
+    val provider: me.rerere.ai.provider.ProviderSetting,
+    val model: Model,
+    val reasoningLevel: ReasoningLevel,
+)
+
+internal fun Settings.consolidationRoute(
     conversation: Conversation?,
     assistant: Assistant,
-): Pair<Model, ReasoningLevel>? {
-    fun allowed(model: Model): Boolean {
-        if (!freeRouter.enabled) return true
-        val provider = model.findProvider(providers) ?: return false
-        return isCostPolicyAllowed(provider, model)
+): ConsolidationRoute? {
+    fun routeFor(model: Model, reasoningLevel: ReasoningLevel): ConsolidationRoute? {
+        val provider = model.findProvider(providers) ?: return null
+        val credential = if (!freeRouter.enabled) {
+            provider.resolvedCredentials().firstOrNull()
+        } else {
+            provider.resolvedCredentials().firstOrNull { isCostPolicyAllowed(it.provider, model) }
+        } ?: return null
+        return ConsolidationRoute(credential.provider, model.copy(tools = emptySet()), reasoningLevel)
     }
-    fun toolModel(id: Uuid?) = id?.let { findModelById(it) }?.takeIf { ModelAbility.TOOL in it.abilities && allowed(it) }
-    val (model, reasoningLevel) = toolModel(memoryModelId)?.let { it to memoryModelReasoningLevel }
-        ?: toolModel(fastModelId)?.let { it to fastModelReasoningLevel }
+    fun toolRoute(id: Uuid?, reasoningLevel: ReasoningLevel) = id?.let { findModelById(it) }
+        ?.takeIf { ModelAbility.TOOL in it.abilities }
+        ?.let { routeFor(it, reasoningLevel) }
+    return toolRoute(memoryModelId, memoryModelReasoningLevel)
+        ?: toolRoute(fastModelId, fastModelReasoningLevel)
         ?: (conversation?.let { getChatModelOf(it) } ?: findModelById(assistant.chatModelId ?: chatModelId))
-            ?.takeIf(::allowed)
-            ?.let { it to fastModelReasoningLevel }
+            ?.let { routeFor(it, fastModelReasoningLevel) }
         ?: resolveAuxiliaryRoute(memoryModelId ?: fastModelId, enforceFreePolicy = freeRouter.enabled, requireTools = true)
-            ?.second?.let { it to fastModelReasoningLevel }
-        ?: return null
-    return model.copy(tools = emptySet()) to reasoningLevel
+            ?.let { (provider, model) ->
+                ConsolidationRoute(provider, model.copy(tools = emptySet()), fastModelReasoningLevel)
+            }
 }
 
 /**

@@ -157,7 +157,15 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                     val id = item["name"]?.jsonPrimitive?.contentOrNull?.substringAfter("/") ?: return@mapNotNull null
                     Model(modelId = id, displayName = item["displayName"]?.jsonPrimitive?.contentOrNull ?: id,
                         type = if ("generateContent" in methods) ModelType.CHAT else ModelType.EMBEDDING,
-                        chatSupported = "generateContent" in methods)
+                        chatSupported = "generateContent" in methods,
+                        // Real catalog limits; absent stays unknown (null), never invented.
+                        contextLength = item["inputTokenLimit"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
+                        maxOutputTokens = item["outputTokenLimit"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
+                        abilities = if (item["thinking"]?.jsonPrimitive?.booleanOrNull == true) {
+                            listOf(ModelAbility.REASONING)
+                        } else {
+                            emptyList()
+                        })
                 }
                 token = bodyObject["nextPageToken"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                 if (token == null) return@withContext collected.distinctBy { it.modelId }

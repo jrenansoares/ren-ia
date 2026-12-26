@@ -24,6 +24,23 @@ class ProviderCatalogPaginationTest {
         assertTrue(urls.last().contains("pageToken=page2"))
     }
 
+    @Test fun googleParsesRealInputAndOutputLimits() = runBlocking {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val body = """{"models":[
+              {"name":"models/gemini-test","displayName":"Gemini Test","inputTokenLimit":1048576,
+               "outputTokenLimit":65536,"thinking":true,"supportedGenerationMethods":["generateContent"]},
+              {"name":"models/no-limits","supportedGenerationMethods":["generateContent"]}
+            ]}"""
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val models = GoogleProvider(client).listModels(ProviderSetting.Google(apiKey = "fake"))
+        assertEquals(1048576, models[0].contextLength)
+        assertEquals(65536, models[0].maxOutputTokens)
+        assertTrue(ModelAbility.REASONING in models[0].abilities)
+        assertNull(models[1].contextLength)
+        assertNull(models[1].maxOutputTokens)
+    }
+
     @Test fun anthropicFollowsTheLastIdCursor() = runBlocking {
         val cursors = mutableListOf<String?>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->

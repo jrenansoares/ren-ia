@@ -56,6 +56,8 @@ data class ModelCheck(
     val toolStatus: ModelCheckStatus? = null,
     val toolHttpStatus: Int? = null,
     val toolFailureType: String? = null,
+    /** Logical credential this check belongs to. Empty only in legacy records. */
+    val credentialId: String = "",
 )
 
 @Serializable
@@ -65,26 +67,48 @@ data class ModelCostAcknowledgement(
     val fingerprint: String,
 )
 
-/** Keep only a digest. A changed key, endpoint or model setting makes the result stale. */
+/**
+ * Route fingerprint: endpoint, API mode, credential and model id only.
+ * Renaming the provider/model or updating catalog metadata (context, pricing,
+ * abilities) does not invalidate a check; changing key or endpoint does.
+ */
 internal fun modelCheckFingerprint(provider: ProviderSetting, model: Model): String =
+    routeFingerprint(provider, model)
+
+/** Pre-Fase-0 fingerprint, only to recognize legacy records during migration. */
+internal fun legacyModelCheckFingerprint(provider: ProviderSetting, model: Model): String =
     MessageDigest.getInstance("SHA-256").digest(
         probeJson.encodeToString<ProviderSetting>(provider.copyProvider(models = listOf(model))).toByteArray(),
     ).joinToString("") { "%02x".format(it) }
 
-internal fun Settings.modelCheck(provider: ProviderSetting, model: Model): ModelCheck? =
-    freeRouter.modelChecks.lastOrNull {
-        it.providerId == provider.id && it.modelId == model.id &&
-            it.fingerprint == modelCheckFingerprint(provider, model)
+internal fun Settings.modelCheck(provider: ProviderSetting, model: Model): ModelCheck? {
+    // Single-credential copies match exactly; a full multi-key provider
+    // matches any of its credentials (provider-level UI), never just the first.
+    val credentials = provider.resolvedCredentials()
+    return freeRouter.modelChecks.lastOrNull { check ->
+        check.providerId == provider.id && check.modelId == model.id && when {
+            check.credentialId.isNotEmpty() ->
+                credentials.any { credential ->
+                    credential.credentialId == check.credentialId &&
+                        check.fingerprint == modelCheckFingerprint(credential.provider, model)
+                }
+            // Legacy checks were made with an unknown key from the field, so
+            // they only carry over when there is exactly one credential.
+            else -> credentials.size == 1 &&
+                check.fingerprint == legacyModelCheckFingerprint(provider, model)
+        }
     }
+}
 
 internal fun Settings.hasPassedModelCheck(provider: ProviderSetting, model: Model): Boolean =
     modelCheck(provider, model)?.status == ModelCheckStatus.OK
 
-/** Consent belongs to one exact endpoint, key and model configuration. */
+/**
+ * Compatibility view for UI labels: some consent exists for this route.
+ * Routing itself checks the exact scope (PROBE, CHAT or PROGRAMMING).
+ */
 internal fun Settings.hasCostAcknowledged(provider: ProviderSetting, model: Model): Boolean =
-    hasProviderRoutingAuthorization(provider) || freeRouter.costAcknowledgements.any {
-        it.providerId == provider.id && it.modelId == model.id && it.fingerprint == modelCheckFingerprint(provider, model)
-    }
+    hasProbeConsent(provider, model) || hasChatConsent(provider, model)
 
 internal fun isPollinationsAnonymousProvider(provider: ProviderSetting): Boolean {
     val api = provider as? ProviderSetting.OpenAI ?: return false
@@ -95,15 +119,6 @@ internal fun isPollinationsAnonymousProvider(provider: ProviderSetting): Boolean
         api.customHeaders.isEmpty()
 }
 
-private fun isOpenRouterConfirmedFree(provider: ProviderSetting, model: Model): Boolean {
-    val api = provider as? ProviderSetting.OpenAI ?: return false
-    val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false
-    return url.scheme == "https" && url.host == "openrouter.ai" &&
-        url.port in listOf(-1, 443) && url.userInfo == null && url.rawQuery == null && url.rawFragment == null &&
-        url.path.trimEnd('/') == "/api/v1" && !api.useResponseApi && api.chatCompletionsPath == "/chat/completions" &&
-        api.customHeaders.isEmpty() && model.customHeaders.isEmpty() &&
-        (model.modelId == "openrouter/free" || Regex("[A-Za-z0-9._/-]+:free").matches(model.modelId))
-}
 
 /** Unknown catalog entries may be explicitly checked. Known non-chat or overridden models stay out. */
 internal fun canProbeModel(provider: ProviderSetting, model: Model): Boolean =
@@ -114,13 +129,21 @@ internal fun canProbeModel(provider: ProviderSetting, model: Model): Boolean =
             is ProviderSetting.Account -> provider.credential != null
         }
 
-/** The default batch never contacts a provider whose price is unknown. */
-internal fun isConfirmedFreeProbe(provider: ProviderSetting, model: Model): Boolean {
+/**
+ * The default batch never contacts a provider whose price is unknown.
+ * Confirmed means readable zero pricing on the official OpenRouter endpoint,
+ * or the keyless Pollinations starter. A ":free" name alone confirms nothing.
+ */
+internal fun Settings.isConfirmedFreeProbe(provider: ProviderSetting, model: Model): Boolean {
     if (!canProbeModel(provider, model)) return false
-    if (isOpenRouterConfirmedFree(provider, model)) return true
-    return isPollinationsAnonymousProvider(provider) && model.customHeaders.isEmpty() &&
-        model.modelId in setOf("openai-fast", "openai")
+    if (model.customHeaders.isNotEmpty()) return false
+    return costState(provider, model) in setOf(CostState.ZERO_PRICE_CONFIRMED, CostState.KEYLESS_LIMITED)
 }
+
+/** Structural variant without settings: only the keyless starter is confirmable. */
+internal fun isConfirmedFreeProbe(provider: ProviderSetting, model: Model): Boolean =
+    canProbeModel(provider, model) && model.customHeaders.isEmpty() &&
+        isPollinationsAnonymousProvider(provider) && model.modelId in setOf("openai-fast", "openai")
 
 internal fun modelCheckFailure(error: Throwable): ModelCheckStatus = when (routingFailureCode(error)) {
     400, 422 -> ModelCheckStatus.CONFIGURATION
@@ -155,6 +178,7 @@ internal class ModelProbe(
             failureType?.takeIf { value -> value.length in 1..80 && value.all { it.isLetterOrDigit() || it == '_' || it == '$' } },
             toolStatus, toolHttpStatus,
             toolFailureType?.takeIf { value -> value.length in 1..80 && value.all { it.isLetterOrDigit() || it == '_' || it == '$' } },
+            credentialId = provider.resolvedCredentials().firstOrNull()?.credentialId.orEmpty(),
         )
         if (!canProbeModel(provider, model)) return result(ModelCheckStatus.CONFIGURATION)
         val token = nonce()
@@ -206,7 +230,7 @@ internal class ModelProbe(
                             maxTokens = 1024,
                             tools = listOf(probeTool),
                             customHeaders = model.customHeaders,
-                            customBody = if (isOpenRouterConfirmedFree(provider, model)) listOf(
+                            customBody = if (isOfficialOpenRouterEndpoint(provider)) listOf(
                                 CustomBody("provider", buildJsonObject { put("require_parameters", true) }),
                             ) else emptyList(),
                         ),
@@ -257,25 +281,24 @@ internal class ModelProbe(
 internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
     val provider = providers.firstOrNull { it.id == check.providerId } ?: return this
     val model = provider.models.firstOrNull { it.id == check.modelId } ?: return this
-    if (modelCheckFingerprint(provider, model) != check.fingerprint) return this
+    val credential = provider.resolvedCredentials().firstOrNull {
+        check.credentialId.isEmpty() || it.credentialId == check.credentialId
+    } ?: return this
+    val fingerprintMatches = check.fingerprint == modelCheckFingerprint(credential.provider, model) ||
+        (check.credentialId.isEmpty() && provider.resolvedCredentials().size == 1 &&
+            check.fingerprint == legacyModelCheckFingerprint(provider, model))
+    if (!fingerprintMatches) return this
     val verifiedModel = if (check.status == ModelCheckStatus.OK) model.copy(
         chatSupported = true,
         abilities = if (check.toolsVerified) (model.abilities + ModelAbility.TOOL).distinct() else model.abilities,
     ) else model
     val updatedProvider = provider.editModel(verifiedModel)
-    val checkedFingerprint = modelCheckFingerprint(updatedProvider, verifiedModel)
-    val costAcknowledgements = if (freeRouter.costAcknowledgements.any {
-        it.providerId == provider.id && it.modelId == model.id && it.fingerprint == check.fingerprint
-    }) {
-        freeRouter.costAcknowledgements.filterNot { it.providerId == provider.id && it.modelId == model.id } +
-            ModelCostAcknowledgement(provider.id, model.id, checkedFingerprint)
-    } else {
-        freeRouter.costAcknowledgements
-    }
+    val checkedFingerprint = modelCheckFingerprint(credential.provider, verifiedModel)
+    val recorded = check.copy(fingerprint = checkedFingerprint, credentialId = credential.credentialId)
     val previousCatalog = catalogState(provider)
     val catalogs = if (check.httpStatus in setOf(401, 402)) {
         freeRouter.catalogs.filterNot { it.providerId == provider.id } + ProviderCatalogState(provider.id,
-            providerConnectionFingerprint(provider), check.checkedAt, checkedAt = previousCatalog?.checkedAt ?: 0,
+            providerCatalogFingerprint(provider), check.checkedAt, checkedAt = previousCatalog?.checkedAt ?: 0,
             status = if (check.httpStatus == 401) ModelCheckStatus.AUTH_ERROR else ModelCheckStatus.QUOTA,
             httpStatus = check.httpStatus, missingModelIds = previousCatalog?.missingModelIds.orEmpty(), modelCount = previousCatalog?.modelCount ?: 0)
     } else freeRouter.catalogs.map { catalog ->
@@ -286,13 +309,16 @@ internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
     return copy(
         providers = providers.map { if (it.id == provider.id) updatedProvider else it },
         freeRouter = freeRouter.copy(
-            modelChecks = freeRouter.modelChecks.filterNot { it.providerId == provider.id && it.modelId == model.id } + check.copy(fingerprint = checkedFingerprint),
-            costAcknowledgements = costAcknowledgements,
+            modelChecks = freeRouter.modelChecks.filterNot {
+                it.providerId == provider.id && it.modelId == model.id && it.credentialId == credential.credentialId
+            } + recorded,
             catalogs = catalogs,
             routeHealth = freeRouter.routeHealth.map { health ->
-                if (health.providerId == provider.id && health.modelId == model.id && health.fingerprint == check.fingerprint && check.status == ModelCheckStatus.OK)
+                if (health.providerId == provider.id && health.modelId == model.id &&
+                    health.credentialId == credential.credentialId && check.status == ModelCheckStatus.OK
+                ) {
                     health.copy(fingerprint = checkedFingerprint, cooldownUntil = 0, consecutiveFailures = 0, lastHttpStatus = null)
-                else health
+                } else health
             },
             approvedModelIds = freeRouter.approvedModelIds,
         ),

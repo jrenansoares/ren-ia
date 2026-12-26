@@ -81,11 +81,15 @@ class RoutingIntelligenceTest {
         assertTrue(routeLearningScore(base.copy(successes = 10, responseMs = 500)) > routeLearningScore(base.copy(failures = 10, responseMs = 5000, consecutiveFailures = 3)))
     }
 
-    @Test fun providerConsentDoesNotBecomePermanentIndividualConsentAfterAProbe() {
+    @Test fun providerConsentIsScopedAndRevocableAfterAProbe() {
         val start = initial().authorizeProviderRouting(provider)
         val checked = start.recordModelCheck(ModelCheck(provider.id, model.id, modelCheckFingerprint(provider, model), 1, 1, ModelCheckStatus.OK, toolsVerified = true))
         assertTrue(checked.freeRouter.costAcknowledgements.isEmpty())
-        val revoked = checked.copy(freeRouter = checked.freeRouter.copy(providerAuthorizations = emptyList()))
+        // Automatic-management consent is PROBE+CHAT for existing models only.
+        assertTrue(checked.hasProbeConsent(provider, model))
+        assertTrue(checked.hasChatConsent(provider, model))
+        assertFalse(checked.hasProgrammingConsent(provider, model))
+        val revoked = checked.copy(freeRouter = checked.freeRouter.copy(routeConsents = emptyList()))
         val p = revoked.providers.single()
         assertFalse(revoked.hasCostAcknowledged(p, p.models.single()))
         assertTrue(revoked.automaticRoutes("").isEmpty())

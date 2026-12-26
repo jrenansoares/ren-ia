@@ -15,7 +15,7 @@ import org.junit.Test
 class OpenCodeConfigTest {
     private val models = listOf(
         OpenCodeModel(id = "m-known", name = "Known", contextLength = 131072),
-        OpenCodeModel(id = "m-unknown", name = "Unknown", contextLength = 0),
+        OpenCodeModel(id = "m-small", name = "Small", contextLength = 32768, maxOutputTokens = 4096),
     )
 
     private fun config() = Json.parseToJsonElement(OpenCodeConfig.content("http://127.0.0.1:41234/v1", models)).jsonObject
@@ -37,15 +37,13 @@ class OpenCodeConfigTest {
     }
 
     @Test
-    fun `models keep tool calling and use a conservative context when unknown`() {
+    fun `models keep tool calling and announce only their real known context`() {
         val models = config()["provider"]!!.jsonObject["ren"]!!.jsonObject["models"]!!.jsonObject
-        assertEquals(setOf("m-known", "m-unknown"), models.keys)
+        assertEquals(setOf("m-known", "m-small"), models.keys)
         assertTrue(models["m-known"]!!.jsonObject["tool_call"]!!.jsonPrimitive.boolean)
         assertEquals(131072, models["m-known"]!!.jsonObject["limit"]!!.jsonObject["context"]!!.jsonPrimitive.int)
-        assertEquals(
-            OpenCodeConfig.UNKNOWN_CONTEXT,
-            models["m-unknown"]!!.jsonObject["limit"]!!.jsonObject["context"]!!.jsonPrimitive.int,
-        )
+        assertEquals(32768, models["m-small"]!!.jsonObject["limit"]!!.jsonObject["context"]!!.jsonPrimitive.int)
+        assertEquals(4096, models["m-small"]!!.jsonObject["limit"]!!.jsonObject["output"]!!.jsonPrimitive.int)
     }
 
     @Test
@@ -74,5 +72,9 @@ class OpenCodeConfigTest {
     fun `refuses to build a configuration without approved models`() {
         assertThrows(IllegalArgumentException::class.java) { OpenCodeConfig.content("http://127.0.0.1:1/v1", emptyList()) }
         assertThrows(IllegalArgumentException::class.java) { OpenCodeConfig.content("http://10.0.0.2:1/v1", models) }
+        // Unknown context is refused instead of being announced as an invented number.
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenCodeConfig.content("http://127.0.0.1:1/v1", listOf(OpenCodeModel("m-x", "X", null)))
+        }
     }
 }

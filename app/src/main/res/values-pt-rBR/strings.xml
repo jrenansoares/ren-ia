@@ -76,6 +76,15 @@
   <string name="projeto_router_select_all">Selecionar todas as opções</string>
   <string name="projeto_router_clear">Limpar seleção</string>
   <string name="projeto_router_active">Roteador gratuito</string>
+  <string name="projeto_router_selection_mode">Modelo selecionado</string>
+  <string name="projeto_router_mode_auto">Automático</string>
+  <string name="projeto_router_mode_auto_desc">O roteamento automático decide, sem preferência pelo modelo selecionado.</string>
+  <string name="projeto_router_mode_preferred">Preferido</string>
+  <string name="projeto_router_mode_preferred_desc">O modelo selecionado vai primeiro quando elegível; a troca automática pode mudar.</string>
+  <string name="projeto_router_mode_pinned">Fixado</string>
+  <string name="projeto_router_mode_pinned_desc">Só o modelo selecionado é usado. Nunca é trocado ou substituído em silêncio.</string>
+  <string name="projeto_router_programming_consent">Permitir em Programação</string>
+  <string name="projeto_router_programming_consent_desc">Código e contexto do projeto serão enviados a este provedor. Consentimento separado do chat.</string>
   <string name="projeto_chat_welcome">O que você quer criar?</string>
   <string name="projeto_chat_welcome_desc">Faça uma pergunta, anexe um arquivo ou comece um projeto.</string>
   <string name="projeto_chat_suggestion_code">Me ajude a entender um código</string>
@@ -289,7 +298,7 @@
   <string name="ren_auto_description">Atualiza o catálogo ao abrir o app, no máximo a cada 12 horas. Verifica poucos candidatos, reutiliza resultados e aprende com sucesso, falhas e tempo de resposta.</string>
   <string name="ren_auto_start">Verificar e selecionar automaticamente</string>
   <string name="ren_auto_pause">Pausar verificações automáticas</string>
-  <string name="ren_auto_consent">O Ren poderá testar até quatro candidatos por provedor e habilitar os que responderem. Marque os provedores cujas cotas ou créditos podem ser usados nos testes e no chat, inclusive novos modelos do catálogo. O preço não é confirmado automaticamente. Autorizações individuais existentes continuam válidas.</string>
+  <string name="ren_auto_consent">O Ren poderá testar até quatro candidatos por provedor e habilitar os que responderem. Marque os provedores cujas cotas ou créditos podem ser usados nos testes e no chat, apenas nos modelos atuais do catálogo. Modelos novos que surgirem depois não são autorizados automaticamente. Desmarcar um provedor revoga essa autorização de testes e chat. O preço não é confirmado automaticamente. Autorizações individuais existentes continuam válidas.</string>
   <string name="ren_auto_openrouter_free">OpenRouter · somente rotas gratuitas confirmadas</string>
   <string name="ren_auto_starter_free">Ren Inicial · IA gratuita pronta para uso sem chave</string>
   <string name="ren_auto_confirm">Ativar e verificar</string>

@@ -27,24 +27,33 @@ import br.com.projetoia.app.data.datastore.findProvider
 import kotlin.uuid.Uuid
 
 internal data class FreeRoute(
+    /** Provider copy carrying exactly one explicit credential. */
     val provider: ProviderSetting,
     val model: Model,
     /** Live probe can override missing or stale catalog metadata. */
     val toolsVerified: Boolean = false,
+    val credentialId: String = "",
 )
 
-/** Explicit user-approved models only; OpenRouter additionally requires a free model ID. */
+/**
+ * Structural candidate check. A readable positive catalog price blocks
+ * automatic use everywhere; unknown price still needs scoped consent, which
+ * the route builders check with settings.
+ */
 internal fun isAutomaticRouteCandidate(provider: ProviderSetting, model: Model): Boolean {
     if (!canProbeModel(provider, model)) return false
-    val api = provider as? ProviderSetting.ApiKey ?: return provider is ProviderSetting.Account
-    val host = runCatching { java.net.URI(api.baseUrl).host?.lowercase(java.util.Locale.ROOT) }.getOrNull()
-    return host != "openrouter.ai" || isConfirmedFreeProbe(provider, model)
+    val pricing = model.pricing ?: return true
+    // Any positive component blocks; an unreadable component might be a
+    // positive charge in another shape, so it blocks too.
+    return pricing.components().all { component ->
+        component.toBigDecimalOrNull()?.let { it <= java.math.BigDecimal.ZERO } == true
+    }
 }
 
 /** Whether [model] on [provider] satisfies the free-router cost policy (confirmed free or cost-acknowledged). */
 internal fun Settings.isCostPolicyAllowed(provider: ProviderSetting, model: Model): Boolean =
     isAutomaticRouteCandidate(provider, model) &&
-        (isConfirmedFreeProbe(provider, model) || hasCostAcknowledged(provider, model))
+        (isConfirmedFreeProbe(provider, model) || hasChatConsent(provider, model))
 
 /**
  * Resolves a model for auxiliary/background tasks (titles, suggestions, memory, OCR, translation),
@@ -58,21 +67,46 @@ internal fun Settings.resolveAuxiliaryRoute(
 ): Pair<ProviderSetting, Model>? {
     val preferredModel = preferredModelId?.let { findModelById(it) }
     val preferredProvider = preferredModel?.findProvider(providers)
-    if (!enforceFreePolicy) {
-        return if (preferredModel != null && preferredProvider != null) preferredProvider to preferredModel else null
-    }
-    if (preferredModel != null && preferredProvider != null &&
-        isCostPolicyAllowed(preferredProvider, preferredModel) &&
-        (!requireTools || ModelAbility.TOOL in preferredModel.abilities || modelCheck(preferredProvider, preferredModel)?.toolsVerified == true) &&
-        (!requireVision || Modality.IMAGE in preferredModel.inputModalities)
-    ) {
-        return preferredProvider to preferredModel
+    if (preferredModel != null && preferredProvider != null) {
+        if (!enforceFreePolicy) {
+            // Even a manually configured auxiliary model executes through
+            // one explicit credential copy, never the multi-key field.
+            return explicitProviderCopy(preferredProvider, preferredModel) to preferredModel
+        }
+        // Consent and tool verification belong to one exact credential:
+        // "some key is consented" must never execute through another key.
+        val credential = preferredProvider.resolvedCredentials().firstOrNull { candidate ->
+            isCostPolicyAllowed(candidate.provider, preferredModel) &&
+                (!requireTools || ModelAbility.TOOL in preferredModel.abilities ||
+                    modelCheck(candidate.provider, preferredModel)?.toolsVerified == true) &&
+                (!requireVision || Modality.IMAGE in preferredModel.inputModalities)
+        }
+        if (credential != null) return credential.provider to preferredModel
     }
     val fallback = automaticRoutes(task = "", preferredModelId = preferredModelId).firstOrNull { route ->
         (!requireTools || ModelAbility.TOOL in route.model.abilities || route.toolsVerified) &&
             (!requireVision || Modality.IMAGE in route.model.inputModalities)
     } ?: return null
     return fallback.provider to fallback.model
+}
+
+/**
+ * One explicit credential copy for manual/pinned execution: prefer a
+ * credential consented and verified for [scope], then a consented one,
+ * then the first configured credential. The multi-key field itself is
+ * never handed to a provider client.
+ */
+internal fun Settings.explicitProviderCopy(
+    provider: ProviderSetting,
+    model: Model,
+    scope: ConsentScope = ConsentScope.CHAT,
+): ProviderSetting {
+    val credentials = provider.resolvedCredentials()
+    return (credentials.firstOrNull {
+        hasConsent(it.provider, model, scope) && hasPassedModelCheck(it.provider, model)
+    } ?: credentials.firstOrNull {
+        hasConsent(it.provider, model, scope)
+    } ?: credentials.firstOrNull())?.provider ?: provider
 }
 
 /** User-requested provider order for failover; a selected model always stays first. */
@@ -103,21 +137,39 @@ internal fun routeScore(model: Model, task: String): Int {
     return score
 }
 
-internal fun Settings.automaticRoutes(task: String, preferredModelId: Uuid? = null): List<FreeRoute> = providers.flatMap { provider ->
-    provider.models.filter {
-        it.id in freeRouter.approvedModelIds && it.id !in freeRouter.excludedModelIds &&
-            isAutomaticRouteCandidate(provider, it) &&
-            hasPassedModelCheck(provider, it) && catalogAllows(provider, it) && providerReady(provider) &&
-            (routeHealth(provider, it)?.cooldownUntil ?: 0) <= System.currentTimeMillis() &&
-            (isConfirmedFreeProbe(provider, it) || hasCostAcknowledged(provider, it))
-    }
-        .map { model -> FreeRoute(provider, model, modelCheck(provider, model)?.toolsVerified == true) }
-}.sortedWith(
-    compareBy<FreeRoute> { if (it.model.id == preferredModelId) 0 else 1 }
-        .thenBy { providerFallbackPriority(it.provider) }
-        .thenByDescending { routeScore(it.model, task) + routeLearningScore(routeHealth(it.provider, it.model)) }
-        .thenBy { freeRouter.approvedModelIds.indexOf(it.model.id) },
-)
+internal fun Settings.automaticRoutes(
+    task: String,
+    preferredModelId: Uuid? = null,
+    scope: ConsentScope = ConsentScope.CHAT,
+): List<FreeRoute> =
+    providers.flatMap { provider ->
+        // Every legacy key is its own logical credential with its own
+        // check, health, cooldown and consent. No invisible rotation.
+        provider.resolvedCredentials().flatMap { credential ->
+            provider.models.filter { model ->
+                model.id in freeRouter.approvedModelIds && model.id !in freeRouter.excludedModelIds &&
+                    isAutomaticRouteCandidate(credential.provider, model) &&
+                    hasPassedModelCheck(credential.provider, model) &&
+                    catalogAllows(provider, model) && providerReady(provider) &&
+                    (routeHealth(credential.provider, model)?.cooldownUntil ?: 0) <= System.currentTimeMillis() &&
+                    (isConfirmedFreeProbe(credential.provider, model) ||
+                        hasConsent(credential.provider, model, scope))
+            }.map { model ->
+                FreeRoute(
+                    credential.provider,
+                    model,
+                    modelCheck(credential.provider, model)?.toolsVerified == true,
+                    credential.credentialId,
+                )
+            }
+        }
+    }.sortedWith(
+        compareBy<FreeRoute> { if (it.model.id == preferredModelId) 0 else 1 }
+            .thenBy { providerFallbackPriority(it.provider) }
+            .thenByDescending { routeScore(it.model, task) + routeLearningScore(routeHealth(it.provider, it.model)) }
+            .thenBy { freeRouter.approvedModelIds.indexOf(it.model.id) }
+            .thenBy { it.credentialId },
+    )
 
 internal fun routingFailureCode(error: Throwable): Int? =
     (error as? ProviderHttpException)?.statusCode ?: error.cause?.let { routingFailureCode(it) } ?: Regex("(?<![0-9])(401|402|403|404|408|429|500|502|503|504)(?![0-9])")
@@ -134,7 +186,7 @@ internal class FreeRoutingProvider(
     var activeModelId: Uuid? = null
         private set
     private var preferred: FreeRoute? = null
-    private val blockedProviders = mutableSetOf<Uuid>()
+    private val blockedCredentials = mutableSetOf<String>()
 
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
 
@@ -147,11 +199,14 @@ internal class FreeRoutingProvider(
                 (cooldownUntil[cooldownKey(it)] ?: 0) <= now &&
                 (params.tools.isEmpty() || ModelAbility.TOOL in it.model.abilities || it.toolsVerified) &&
                 it.model.inputModalities.containsAll(params.model.inputModalities) &&
-                it.model.contextLength >= params.model.contextLength
+                // Unknown context never satisfies a known minimum requirement.
+                (params.model.contextLength == null ||
+                    (it.model.contextLength ?: 0) >= (params.model.contextLength ?: 0))
         }.sortedBy { if (it.model.id == preferred?.model?.id) 0 else 1 }.take(6)
     }
 
-    private fun cooldownKey(route: FreeRoute) = "${route.provider.id}:${route.model.id}:${providerConnectionFingerprint(route.provider)}"
+    private fun cooldownKey(route: FreeRoute) =
+        "${route.provider.id}:${route.model.id}:${route.credentialId}"
 
     private fun failed(route: FreeRoute, error: Throwable): Boolean {
         if (error is CancellationException) throw error
@@ -164,7 +219,7 @@ internal class FreeRoutingProvider(
             else -> 15_000L
         }
         cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + delay
-        if (code == 401 || code == 402) blockedProviders += route.provider.id
+        if (code == 401 || code == 402) blockedCredentials += route.credentialId
         return true
     }
 
@@ -187,7 +242,7 @@ internal class FreeRoutingProvider(
     override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): TextGenerationResult {
         var last: Throwable? = null
         for (route in routes(params)) {
-            if (route.provider.id in blockedProviders) continue
+            if (route.credentialId in blockedCredentials) continue
             select(route)
             val started = TimeSource.Monotonic.markNow()
             try {
@@ -207,7 +262,7 @@ internal class FreeRoutingProvider(
     override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): Flow<StreamChunk> = flow {
         var last: Throwable? = null
         for (route in routes(params)) {
-            if (route.provider.id in blockedProviders) continue
+            if (route.credentialId in blockedCredentials) continue
             select(route)
             var emitted = false
             var firstOutputMs: Long? = null

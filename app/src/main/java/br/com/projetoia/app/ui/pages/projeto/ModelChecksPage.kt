@@ -77,7 +77,7 @@ fun ModelChecksPage() {
     val pendingFreeModels = settings.providers.sumOf { provider ->
         provider.models.count {
             canProbeModel(provider, it) &&
-                (isConfirmedFreeProbe(provider, it) || settings.hasCostAcknowledged(provider, it)) &&
+                (settings.isConfirmedFreeProbe(provider, it) || settings.hasProbeConsent(provider, it)) &&
                 settings.modelCheck(provider, it)?.let { check -> check.toolsVerified || check.toolStatus != null } != true
         }
     }
@@ -161,7 +161,7 @@ fun ModelChecksPage() {
             }
             items(models, key = { (provider, model) -> "${provider.id}:${model.id}" }) { (provider, model) ->
                 val result = settings.modelCheck(provider, model)
-                val isFree = isConfirmedFreeProbe(provider, model)
+                val isFree = settings.isConfirmedFreeProbe(provider, model)
                 val canCheck = canProbeModel(provider, model)
                 CardGroup(modifier = Modifier.fillMaxWidth()) {
                     item(

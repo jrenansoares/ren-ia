@@ -93,6 +93,11 @@ internal fun AutomaticRoutingCard() {
                             providerAuthorizations = latest.freeRouter.providerAuthorizations.filterNot { a -> configured.any { it.id == a.providerId } }))
                         latest.providers.filter { p -> p.id in selected && configured.any { old -> old.id == p.id && providerConnectionFingerprint(old) == providerConnectionFingerprint(p) } }
                             .forEach { next = next.authorizeProviderRouting(it) }
+                        // Unchecking a provider revokes the automatic PROBE+CHAT
+                        // consent this dialog controls. An explicit PROGRAMMING
+                        // grant is separate and stays until revoked there.
+                        latest.providers.filter { p -> p.id !in selected && configured.any { it.id == p.id } }
+                            .forEach { next = next.revokeProviderConsent(it, setOf(ConsentScope.PROBE, ConsentScope.CHAT)) }
                         next
                     }
                     manager.start(force = true)

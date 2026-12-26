@@ -31,10 +31,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import br.com.projetoia.app.data.ai.isAutomaticRouteCandidate
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
+import br.com.projetoia.app.data.ai.ConsentScope
+import br.com.projetoia.app.data.ai.ModelSelectionMode
+import br.com.projetoia.app.data.ai.grantConsent
+import br.com.projetoia.app.data.ai.hasChatConsent
+import br.com.projetoia.app.data.ai.hasProgrammingConsent
+import br.com.projetoia.app.data.ai.isProgrammingRouteAllowed
+import br.com.projetoia.app.data.ai.revokeConsent
 import br.com.projetoia.app.data.ai.hasPassedModelCheck
-import br.com.projetoia.app.data.ai.hasCostAcknowledged
-import br.com.projetoia.app.data.ai.modelCheckFingerprint
-import br.com.projetoia.app.data.ai.ModelCostAcknowledgement
 import br.com.projetoia.app.data.ai.providerFallbackPriority
 import br.com.projetoia.app.data.ai.routeScore
 import br.com.projetoia.app.data.datastore.SettingsStore
@@ -92,7 +96,7 @@ fun FreeRouterPage() {
             }
             val approvedAndVerified = available.any { (provider, model) ->
                 model.id in settings.freeRouter.approvedModelIds && settings.hasPassedModelCheck(provider, model) &&
-                    (isConfirmedFreeProbe(provider, model) || settings.hasCostAcknowledged(provider, model))
+                    (settings.isConfirmedFreeProbe(provider, model) || settings.hasChatConsent(provider, model))
             }
             item {
                 CardGroup {
@@ -116,6 +120,46 @@ fun FreeRouterPage() {
                 }
             }
             item {
+                CardGroup {
+                    item(
+                        headlineContent = { Text(stringResource(R.string.projeto_router_selection_mode)) },
+                        supportingContent = {
+                            Text(stringResource(when (settings.freeRouter.selectionMode) {
+                                ModelSelectionMode.AUTO -> R.string.projeto_router_mode_auto_desc
+                                ModelSelectionMode.PREFERRED -> R.string.projeto_router_mode_preferred_desc
+                                ModelSelectionMode.PINNED -> R.string.projeto_router_mode_pinned_desc
+                            }))
+                        },
+                    )
+                    ModelSelectionMode.entries.forEach { mode ->
+                        item(
+                            onClick = {
+                                scope.launch { store.update { latest ->
+                                    latest.copy(freeRouter = latest.freeRouter.copy(selectionMode = mode))
+                                } }
+                            },
+                            headlineContent = {
+                                Text(stringResource(when (mode) {
+                                    ModelSelectionMode.AUTO -> R.string.projeto_router_mode_auto
+                                    ModelSelectionMode.PREFERRED -> R.string.projeto_router_mode_preferred
+                                    ModelSelectionMode.PINNED -> R.string.projeto_router_mode_pinned
+                                }))
+                            },
+                            trailingContent = {
+                                Checkbox(
+                                    checked = settings.freeRouter.selectionMode == mode,
+                                    onCheckedChange = {
+                                        scope.launch { store.update { latest ->
+                                            latest.copy(freeRouter = latest.freeRouter.copy(selectionMode = mode))
+                                        } }
+                                    },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            item {
                 Text(stringResource(R.string.projeto_router_terms), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (available.isEmpty()) item {
@@ -124,7 +168,7 @@ fun FreeRouterPage() {
             if (available.isNotEmpty()) item {
                 val selectable = available.filter { (provider, model) ->
                     settings.hasPassedModelCheck(provider, model) &&
-                        (isConfirmedFreeProbe(provider, model) || settings.hasCostAcknowledged(provider, model))
+                        (settings.isConfirmedFreeProbe(provider, model) || settings.hasChatConsent(provider, model))
                 }
                 val allSelected = selectable.isNotEmpty() && selectable.all { (_, model) -> model.id in settings.freeRouter.approvedModelIds }
                 TextButton(onClick = {
@@ -132,7 +176,7 @@ fun FreeRouterPage() {
                         val verifiedIds = latest.providers.flatMap { provider ->
                             provider.models.filter {
                                 isAutomaticRouteCandidate(provider, it) && latest.hasPassedModelCheck(provider, it) &&
-                                    (isConfirmedFreeProbe(provider, it) || latest.hasCostAcknowledged(provider, it))
+                                    (latest.isConfirmedFreeProbe(provider, it) || latest.hasChatConsent(provider, it))
                             }.map { it.id }
                         }
                         val clear = verifiedIds.isNotEmpty() && verifiedIds.all { it in latest.freeRouter.approvedModelIds }
@@ -148,8 +192,8 @@ fun FreeRouterPage() {
             items(available, key = { (provider, model) -> "${provider.id}:${model.id}" }) { (provider, model) ->
                 val checked = model.id in settings.freeRouter.approvedModelIds
                 val verified = settings.hasPassedModelCheck(provider, model)
-                val confirmedFree = isConfirmedFreeProbe(provider, model)
-                val costAcknowledged = settings.hasCostAcknowledged(provider, model)
+                val confirmedFree = settings.isConfirmedFreeProbe(provider, model)
+                val costAcknowledged = settings.hasChatConsent(provider, model)
                 val routeReady = verified && (confirmedFree || costAcknowledged)
                 fun toggle() {
                     if (!routeReady) {
@@ -173,6 +217,25 @@ fun FreeRouterPage() {
                         },
                         trailingContent = { Checkbox(checked = checked, enabled = routeReady || (verified && !confirmedFree), onCheckedChange = { toggle() }) },
                     )
+                    if (isProgrammingRouteAllowed(provider, model)) {
+                        val programmingConsented = settings.hasProgrammingConsent(provider, model)
+                        item(
+                            onClick = {
+                                scope.launch { store.update { latest ->
+                                    val currentProvider = latest.providers.firstOrNull { it.id == provider.id } ?: return@update latest
+                                    val currentModel = currentProvider.models.firstOrNull { it.id == model.id } ?: return@update latest
+                                    if (latest.hasProgrammingConsent(currentProvider, currentModel)) {
+                                        latest.revokeConsent(currentProvider, currentModel, ConsentScope.PROGRAMMING)
+                                    } else {
+                                        latest.grantConsent(currentProvider, listOf(currentModel), setOf(ConsentScope.PROGRAMMING))
+                                    }
+                                } }
+                            },
+                            headlineContent = { Text(stringResource(R.string.projeto_router_programming_consent)) },
+                            supportingContent = { Text(stringResource(R.string.projeto_router_programming_consent_desc)) },
+                            trailingContent = { Checkbox(checked = programmingConsented, onCheckedChange = null) },
+                        )
+                    }
                 }
             }
             item {
@@ -192,18 +255,16 @@ fun FreeRouterPage() {
                         val currentProvider = latest.providers.firstOrNull { it.id == provider.id } ?: return@update latest
                         val currentModel = currentProvider.models.firstOrNull { it.id == model.id } ?: return@update latest
                         if (!latest.hasPassedModelCheck(currentProvider, currentModel)) return@update latest
-                        val acknowledgement = ModelCostAcknowledgement(
-                            providerId = currentProvider.id,
-                            modelId = currentModel.id,
-                            fingerprint = modelCheckFingerprint(currentProvider, currentModel),
-                        )
-                        latest.copy(freeRouter = latest.freeRouter.copy(
-                            approvedModelIds = (latest.freeRouter.approvedModelIds + currentModel.id).distinct(),
-                            excludedModelIds = latest.freeRouter.excludedModelIds - currentModel.id,
-                            costAcknowledgements = (latest.freeRouter.costAcknowledgements.filterNot {
-                                it.providerId == acknowledgement.providerId && it.modelId == acknowledgement.modelId
-                            } + acknowledgement),
-                        ))
+                        latest.grantConsent(
+                            currentProvider,
+                            listOf(currentModel),
+                            setOf(ConsentScope.PROBE, ConsentScope.CHAT),
+                        ).let { granted ->
+                            granted.copy(freeRouter = granted.freeRouter.copy(
+                                approvedModelIds = (granted.freeRouter.approvedModelIds + currentModel.id).distinct(),
+                                excludedModelIds = granted.freeRouter.excludedModelIds - currentModel.id,
+                            ))
+                        }
                     } }
                 }) { Text(stringResource(R.string.projeto_router_cost_confirm)) }
             },

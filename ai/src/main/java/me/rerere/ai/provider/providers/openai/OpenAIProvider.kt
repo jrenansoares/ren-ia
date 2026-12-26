@@ -115,11 +115,71 @@ class OpenAIProvider(
                 val displayName = modelObj["name"]?.jsonPrimitive?.contentOrNull
                     ?.takeIf { it.isNotBlank() && it != id }
                     ?: id
-                val contextLength = (
-                    modelObj["context_length"]
-                        ?: modelObj["context_window"]
-                        ?: modelObj["max_model_len"]
-                    )?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: 1_000_000
+                val topProvider = modelObj["top_provider"] as? JsonObject
+                fun positiveInt(vararg values: kotlinx.serialization.json.JsonElement?): Int? =
+                    values.firstNotNullOfOrNull { it?.jsonPrimitive?.intOrNull?.takeIf { value -> value > 0 } }
+                // Unknown stays unknown (null); a catalog without limits must not invent 1M.
+                val contextLength = positiveInt(
+                    modelObj["context_length"],
+                    modelObj["context_window"],
+                    modelObj["max_model_len"],
+                    topProvider?.get("context_length"),
+                )
+                val maxOutputTokens = positiveInt(
+                    modelObj["max_completion_tokens"],
+                    modelObj["max_output_tokens"],
+                    topProvider?.get("max_completion_tokens"),
+                    topProvider?.get("max_output_tokens"),
+                )
+                val pricingObj = modelObj["pricing"] as? JsonObject
+                val pricing = pricingObj?.let { obj ->
+                    val knownNames = setOf(
+                        "prompt", "input", "completion", "output", "request", "image",
+                        "reasoning", "internal_reasoning",
+                        "input_cache_read", "cache_read", "input_cache_write", "cache_write",
+                    )
+                    // Preserve every other reported component verbatim. A
+                    // positive (or unreadable) unknown charge must block a
+                    // zero-price confirmation, never vanish in parsing.
+                    val other = obj.entries
+                        .filter { (name, _) -> name !in knownNames }
+                        .associate { (name, value) ->
+                            name to ((value as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                                ?: value.toString())
+                        }.toMutableMap()
+                    // Aliases of one component (prompt/input, completion/
+                    // output, ...) must agree. A divergent alias is kept in
+                    // `other` under its own name: if it is positive or
+                    // unreadable it blocks zero-price confirmation instead
+                    // of being silently discarded behind a zero canonical.
+                    fun price(vararg names: String): String? {
+                        val reported = names.mapNotNull { name ->
+                            obj[name]?.let { element ->
+                                name to ((element as? JsonPrimitive)?.contentOrNull?.trim()
+                                    ?.takeIf { it.isNotEmpty() } ?: element.toString())
+                            }
+                        }
+                        val canonical = reported.firstOrNull() ?: return null
+                        val canonicalValue = canonical.second.toBigDecimalOrNull()
+                        reported.drop(1).forEach { (name, value) ->
+                            val aliasValue = value.toBigDecimalOrNull()
+                            val agrees = canonicalValue != null && aliasValue != null &&
+                                canonicalValue.compareTo(aliasValue) == 0
+                            if (!agrees) other[name] = value
+                        }
+                        return canonical.second
+                    }
+                    me.rerere.ai.provider.ModelPricing(
+                        prompt = price("prompt", "input"),
+                        completion = price("completion", "output"),
+                        request = price("request"),
+                        image = price("image"),
+                        reasoning = price("reasoning", "internal_reasoning"),
+                        cacheRead = price("input_cache_read", "cache_read"),
+                        cacheWrite = price("input_cache_write", "cache_write"),
+                        other = other,
+                    ).takeIf { snapshot -> snapshot.components().isNotEmpty() }
+                }
 
                 val supportedParams = (modelObj["supported_parameters"] as? JsonArray)
                     ?.mapNotNull { it.jsonPrimitive.contentOrNull?.lowercase() }
@@ -162,6 +222,8 @@ class OpenAIProvider(
                     displayName = displayName,
                     chatSupported = catalogChatSupport(modelObj),
                     contextLength = contextLength,
+                    maxOutputTokens = maxOutputTokens,
+                    pricing = pricing,
                     abilities = abilities,
                     inputModalities = inputModalities,
                     outputModalities = outputModalities,

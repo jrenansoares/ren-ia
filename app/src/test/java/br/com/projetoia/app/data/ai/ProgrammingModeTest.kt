@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import me.rerere.ai.provider.CustomHeader
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
+import me.rerere.ai.provider.ModelPricing
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.TextGenerationParams
@@ -27,13 +28,25 @@ import org.junit.Test
 import kotlin.uuid.Uuid
 
 class ProgrammingModeTest {
-    private val free = Model(modelId = "qwen/coder:free", chatSupported = true, abilities = listOf(ModelAbility.TOOL))
+    private val free = Model(
+        modelId = "qwen/coder:free", chatSupported = true, abilities = listOf(ModelAbility.TOOL),
+        contextLength = 131_072, pricing = ModelPricing(prompt = "0", completion = "0"),
+    )
     private val provider = ProviderSetting.OpenAI(baseUrl = "https://openrouter.ai/api/v1", apiKey = "fake-test-key", models = listOf(free))
 
-    @Test fun onlyCanonicalFreeToolRoutesPass() {
+    @Test fun onlyKnownContextNonAliasRoutesPass() {
         assertTrue(isProgrammingRouteAllowed(provider, free))
-        assertTrue(isProgrammingRouteAllowed(provider, free.copy(modelId = "openrouter/free")))
-        assertFalse(isProgrammingRouteAllowed(provider, free.copy(modelId = "qwen/paid")))
+        // Opaque aliases and Pollinations never enter Programming.
+        assertFalse(isProgrammingRouteAllowed(provider, free.copy(modelId = "openrouter/free")))
+        val pollinations = ProviderSetting.OpenAI(
+            baseUrl = "https://text.pollinations.ai/openai/v1", apiKey = "", models = listOf(free),
+        )
+        assertFalse(isProgrammingRouteAllowed(pollinations, free.copy(modelId = "openai-fast")))
+        // Unknown or too-small context never passes.
+        assertFalse(isProgrammingRouteAllowed(provider, free.copy(contextLength = null)))
+        assertFalse(isProgrammingRouteAllowed(provider, free.copy(contextLength = 8192)))
+        // Positive price blocks even with a free-sounding name.
+        assertFalse(isProgrammingRouteAllowed(provider, free.copy(pricing = ModelPricing(prompt = "0.1", completion = "0"))))
         // The real synthetic tool call, not catalog metadata, gates programming eligibility.
         assertTrue(isProgrammingRouteAllowed(provider, free.copy(abilities = emptyList())))
         assertFalse(isProgrammingRouteAllowed(provider.copy(apiKey = ""), free))
@@ -60,11 +73,14 @@ class ProgrammingModeTest {
         assertTrue(unapproved.programmingRoutes().isEmpty())
         val approved = unapproved.copy(freeRouter = FreeRouterSettings(enabled = false, approvedModelIds = listOf(free.id, paid.id)))
             .recordModelCheck(ModelCheck(p.id, free.id, modelCheckFingerprint(p, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true))
-        assertEquals(listOf(free.id), approved.programmingRoutes().map { it.model.id })
+        // Zero price alone is not Programming consent.
+        assertTrue(approved.programmingRoutes().isEmpty())
+        val consented = approved.grantConsent(p, listOf(free), setOf(ConsentScope.PROGRAMMING))
+        assertEquals(listOf(free.id), consented.programmingRoutes().map { it.model.id })
     }
 
     @Test fun explicitlyConsentedModelsKeepCostConsentAndVerifiedToolSupport() {
-        val paid = Model(modelId = "llama-3.3-70b-versatile", chatSupported = true)
+        val paid = Model(modelId = "llama-3.3-70b-versatile", chatSupported = true, contextLength = 131_072)
         val groq = ProviderSetting.OpenAI(
             baseUrl = "https://api.groq.com/openai/v1",
             apiKey = "fake-test-key",
@@ -72,8 +88,8 @@ class ProgrammingModeTest {
         )
         val initial = Settings(
             providers = listOf(groq),
-            freeRouter = FreeRouterSettings(approvedModelIds = listOf(paid.id), costAcknowledgements = listOf(ModelCostAcknowledgement(groq.id, paid.id, modelCheckFingerprint(groq, paid)))),
-        )
+            freeRouter = FreeRouterSettings(approvedModelIds = listOf(paid.id)),
+        ).grantConsent(groq, listOf(paid), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
         val check = ModelCheck(
             providerId = groq.id,
             modelId = paid.id,
@@ -89,9 +105,12 @@ class ProgrammingModeTest {
         val updatedModel = updatedProvider.models.single()
         assertTrue(ModelAbility.TOOL in updatedModel.abilities)
         assertTrue(consented.hasCostAcknowledged(updatedProvider, updatedModel))
-        val withoutConsent = initial.copy(freeRouter = initial.freeRouter.copy(costAcknowledgements = emptyList())).recordModelCheck(check)
+        // Chat consent does not cover sending project code.
+        assertTrue(consented.programmingRoutes().isEmpty())
+        val programmingConsented = consented.grantConsent(groq, listOf(updatedModel), setOf(ConsentScope.PROGRAMMING))
+        assertEquals(listOf(paid.id), programmingConsented.programmingRoutes().map { it.model.id })
+        val withoutConsent = initial.copy(freeRouter = initial.freeRouter.copy(routeConsents = emptyList())).recordModelCheck(check)
         assertTrue(withoutConsent.programmingRoutes().isEmpty())
-        assertEquals(listOf(paid.id), consented.programmingRoutes().map { it.model.id })
     }
 
     @Test fun startingAndLeavingTheModeOnlyChangeTheCurrentConversation() {
@@ -152,13 +171,36 @@ class ProgrammingModeTest {
             candidates = Settings(
                 providers = listOf(provider.copy(models = listOf(free, paid))),
                 freeRouter = FreeRouterSettings(approvedModelIds = listOf(free.id, paid.id)),
-            ).recordModelCheck(ModelCheck(provider.id, free.id, modelCheckFingerprint(provider, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true)).programmingRoutes(),
+            ).grantConsent(provider, listOf(free), setOf(ConsentScope.PROGRAMMING))
+                .recordModelCheck(ModelCheck(provider.id, free.id, modelCheckFingerprint(provider, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true)).programmingRoutes(),
             status = MutableStateFlow(null),
             allowed = ::isProgrammingRouteAllowed,
         )
         assertEquals(1, router.streamText(provider, emptyList(), TextGenerationParams(free)).toList().size)
         assertEquals(1, calls)
         assertEquals(free.id, router.activeModelId)
+    }
+
+    @Test fun pinnedProgrammingRoutesOnlyThePinnedModel() {
+        val other = free.copy(id = Uuid.random(), modelId = "vendor/other:free")
+        val p = provider.copy(models = listOf(free, other))
+        var settings = Settings(
+            providers = listOf(p),
+            freeRouter = FreeRouterSettings(
+                approvedModelIds = listOf(free.id, other.id),
+                selectionMode = ModelSelectionMode.PINNED,
+            ),
+        ).grantConsent(p, listOf(free, other), setOf(ConsentScope.PROGRAMMING))
+        settings = settings.recordModelCheck(
+            ModelCheck(p.id, free.id, modelCheckFingerprint(p, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true),
+        ).recordModelCheck(
+            ModelCheck(p.id, other.id, modelCheckFingerprint(p, other), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true),
+        )
+        assertEquals(listOf(free.id), settings.programmingRoutesForSelection(selectedModelId = free.id).map { it.model.id })
+        // Pinned model without PROGRAMMING consent: empty, never the other model.
+        val revoked = settings.revokeConsent(p, free, ConsentScope.PROGRAMMING)
+        assertTrue(revoked.programmingRoutesForSelection(selectedModelId = free.id).isEmpty())
+        assertTrue(settings.programmingRoutesForSelection(selectedModelId = null).isEmpty())
     }
 
     @Test fun auxiliaryAssistantSettingsAreNotInheritedByProgramming() {

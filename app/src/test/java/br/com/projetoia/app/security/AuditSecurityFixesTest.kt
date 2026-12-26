@@ -2,7 +2,10 @@ package br.com.projetoia.app.security
 
 import br.com.projetoia.app.data.ai.ModelCheck
 import br.com.projetoia.app.data.ai.ModelCheckStatus
-import br.com.projetoia.app.data.ai.ModelCostAcknowledgement
+import br.com.projetoia.app.data.ai.ConsentScope
+import br.com.projetoia.app.data.ai.grantConsent
+import br.com.projetoia.app.data.ai.grantConsentToCredentials
+import br.com.projetoia.app.data.ai.resolvedCredentials
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.recordModelCheck
 import br.com.projetoia.app.data.ai.resolveAuxiliaryRoute
@@ -21,7 +24,7 @@ class AuditSecurityFixesTest {
     @Test
     fun `auxiliary route blocks paid OpenRouter fast model when free router is enabled`() {
         val paid = Model(modelId = "anthropic/claude-sonnet-4.6", chatSupported = true)
-        val free = Model(modelId = "qwen/qwen3-coder:free", chatSupported = true, abilities = listOf(ModelAbility.TOOL))
+        val free = Model(modelId = "qwen/qwen3-coder:free", chatSupported = true, abilities = listOf(ModelAbility.TOOL), pricing = me.rerere.ai.provider.ModelPricing(prompt = "0", completion = "0"))
         val openRouter = ProviderSetting.OpenAI(
             baseUrl = "https://openrouter.ai/api/v1",
             apiKey = "test-key",
@@ -92,16 +95,32 @@ class AuditSecurityFixesTest {
             freeRouter = FreeRouterSettings(
                 enabled = true,
                 approvedModelIds = listOf(textOnly.id, vision.id),
-                costAcknowledgements = listOf(
-                    ModelCostAcknowledgement(provider.id, vision.id, modelCheckFingerprint(provider, vision)),
-                ),
             ),
-        ).recordModelCheck(
+        ).grantConsent(provider, listOf(vision), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+            .recordModelCheck(
             ModelCheck(provider.id, vision.id, modelCheckFingerprint(provider, vision), 1L, 1L, ModelCheckStatus.OK)
         )
 
         val resolved = settings.resolveAuxiliaryRoute(settings.ocrModelId, requireVision = true)
         assertEquals(vision.id, resolved?.second?.id)
+    }
+
+    @Test
+    fun `auxiliary route executes only the consented credential`() {
+        val model = Model(modelId = "vendor/model", chatSupported = true, abilities = listOf(ModelAbility.TOOL))
+        val provider = ProviderSetting.OpenAI(
+            baseUrl = "https://example.test/v1",
+            apiKey = "fake-key-one, fake-key-two",
+            models = listOf(model),
+        )
+        val second = provider.resolvedCredentials()[1]
+        val settings = Settings(
+            providers = listOf(provider),
+            fastModelId = model.id,
+            freeRouter = FreeRouterSettings(enabled = true),
+        ).grantConsentToCredentials(provider, setOf(second.credentialId), listOf(model), setOf(ConsentScope.CHAT))
+        val resolved = settings.resolveAuxiliaryRoute(settings.fastModelId, enforceFreePolicy = true, requireTools = true)
+        assertEquals("fake-key-two", (resolved?.first as ProviderSetting.OpenAI).apiKey)
     }
 
     @Test

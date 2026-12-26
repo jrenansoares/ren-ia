@@ -1,8 +1,89 @@
 package br.com.projetoia.app.data.datastore
 
+import br.com.projetoia.app.data.ai.ConsentScope
+import br.com.projetoia.app.data.ai.grantConsentToCredentials
+import br.com.projetoia.app.data.ai.legacyModelCheckFingerprint
+import br.com.projetoia.app.data.ai.legacyProviderConnectionFingerprint
+import br.com.projetoia.app.data.ai.modelCheckFingerprint
+import br.com.projetoia.app.data.ai.providerConnectionFingerprint
+import br.com.projetoia.app.data.ai.resolvedCredentials
+
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
-    withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
+    // Legacy consent proof compares the stored fingerprint against the
+    // configuration exactly as loaded, before defaults/context migration
+    // rewrite it.
+    withLegacyConsentsMigrated().withLegacyContextUnknown().withBuiltInDefaults()
+        .withoutInvalidReferences().withValuesInRange()
+
+/**
+ * Legacy broad authorizations become scoped consents only when the stored
+ * fingerprint proves the exact same configuration — and therefore the same
+ * single credential — that the user authorized: PROBE + CHAT only, never
+ * PROGRAMMING and never future models. A multi-key field is ambiguous (the
+ * legacy grant cannot prove which key it covered), and a fingerprint
+ * mismatch means the key/endpoint/model changed since authorization; in
+ * both cases nothing is granted and the user re-authorizes explicitly.
+ * Legacy fields are cleared either way so migration runs once and
+ * revocation stays revoked.
+ */
+private fun Settings.withLegacyConsentsMigrated(): Settings {
+    if (freeRouter.providerAuthorizations.isEmpty() && freeRouter.costAcknowledgements.isEmpty()) return this
+    var migrated = this
+    providers.forEach { provider ->
+        val credentials = provider.resolvedCredentials()
+        val singleCredential = credentials.singleOrNull() ?: return@forEach
+        val broadProven = freeRouter.providerAuthorizations.any { authorization ->
+            authorization.providerId == provider.id &&
+                (authorization.fingerprint == legacyProviderConnectionFingerprint(provider) ||
+                    authorization.fingerprint == providerConnectionFingerprint(provider))
+        }
+        if (broadProven) {
+            migrated = migrated.grantConsentToCredentials(
+                provider,
+                setOf(singleCredential.credentialId),
+                provider.models,
+                setOf(ConsentScope.PROBE, ConsentScope.CHAT),
+            )
+        }
+        freeRouter.costAcknowledgements.filter { it.providerId == provider.id }.forEach { ack ->
+            val model = provider.models.firstOrNull { it.id == ack.modelId } ?: return@forEach
+            val proven = ack.fingerprint == legacyModelCheckFingerprint(provider, model) ||
+                ack.fingerprint == modelCheckFingerprint(singleCredential.provider, model)
+            if (proven) {
+                migrated = migrated.grantConsentToCredentials(
+                    provider,
+                    setOf(singleCredential.credentialId),
+                    listOf(model),
+                    setOf(ConsentScope.PROBE, ConsentScope.CHAT),
+                )
+            }
+        }
+    }
+    return migrated.copy(
+        freeRouter = migrated.freeRouter.copy(
+            providerAuthorizations = emptyList(),
+            costAcknowledgements = emptyList(),
+            costAcknowledgedModelIds = emptyList(),
+        ),
+    )
+}
+
+// Earlier versions invented 1_000_000 for every model without a catalog limit.
+// That exact legacy value becomes unknown again — once. The marker keeps a
+// genuine 1M window confirmed later by catalog or manual edit from being
+// erased by every subsequent normalization.
+private fun Settings.withLegacyContextUnknown(): Settings {
+    if (freeRouter.legacyContextMigrationDone) return this
+    return copy(
+        providers = providers.map { provider ->
+            provider.copyProvider(models = provider.models.map { model ->
+                if (model.contextLength == 1_000_000) model.copy(contextLength = null) else model
+            })
+        },
+        freeRouter = freeRouter.copy(legacyContextMigrationDone = true),
+    )
+}
 
 // 补齐缺失的内置提供商/助手/TTS，内置提供商的描述信息始终以代码里的为准
 internal fun Settings.withBuiltInDefaults(): Settings {
@@ -139,7 +220,7 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             excludedModelIds = settings.freeRouter.excludedModelIds.filter { it in validModelIds }.distinct(),
             catalogs = settings.freeRouter.catalogs.filter { item -> settings.providers.any { it.id == item.providerId } }.distinctBy { it.providerId },
             providerAuthorizations = settings.freeRouter.providerAuthorizations.filter { item -> settings.providers.any { it.id == item.providerId } }.distinctBy { it.providerId },
-            routeHealth = settings.freeRouter.routeHealth.filter { item -> settings.providers.any { p -> p.id == item.providerId && p.models.any { it.id == item.modelId } } }.distinctBy { it.providerId to it.modelId },
+            routeHealth = settings.freeRouter.routeHealth.filter { item -> settings.providers.any { p -> p.id == item.providerId && p.models.any { it.id == item.modelId } } }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) },
             approvedModelIds = settings.freeRouter.approvedModelIds.filter { it in validModelIds }.distinct(),
             costAcknowledgedModelIds = settings.freeRouter.costAcknowledgedModelIds.filter { it in validModelIds }.distinct(),
             costAcknowledgements = settings.freeRouter.costAcknowledgements.filter { acknowledgement ->
@@ -147,9 +228,15 @@ internal fun Settings.withoutInvalidReferences(): Settings {
                     provider.id == acknowledgement.providerId && provider.models.any { model -> model.id == acknowledgement.modelId }
                 }
             }.distinctBy { Triple(it.providerId, it.modelId, it.fingerprint) },
+            routeConsents = settings.freeRouter.routeConsents.filter { consent ->
+                settings.providers.any { provider ->
+                    provider.id == consent.providerId &&
+                        (consent.modelId == null || provider.models.any { it.id == consent.modelId })
+                }
+            }.distinctBy { Triple(it.providerId, it.credentialId, it.modelId) },
             modelChecks = settings.freeRouter.modelChecks.filter { check ->
                 settings.providers.any { provider -> provider.id == check.providerId && provider.models.any { it.id == check.modelId } }
-            }.distinctBy { it.providerId to it.modelId },
+            }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) },
         ),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },

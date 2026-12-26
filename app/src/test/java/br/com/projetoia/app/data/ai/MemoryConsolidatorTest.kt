@@ -8,6 +8,12 @@ import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import br.com.projetoia.app.data.ai.tools.MemoryToolNames
+import br.com.projetoia.app.data.datastore.FreeRouterSettings
+import br.com.projetoia.app.data.datastore.Settings
+import br.com.projetoia.app.data.model.Assistant
+import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelAbility
+import me.rerere.ai.provider.ProviderSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -178,5 +184,26 @@ class MemoryConsolidatorTest {
             """.trimIndent(),
             transcript,
         )
+    }
+}
+
+class MemoryConsolidationRouteTest {
+    @Test
+    fun consolidationExecutesOnlyConsentedCredential() {
+        val model = Model(modelId = "vendor/model", chatSupported = true, abilities = listOf(ModelAbility.TOOL))
+        val provider = ProviderSetting.OpenAI(
+            baseUrl = "https://example.test/v1",
+            apiKey = "fake-key-one, fake-key-two",
+            models = listOf(model),
+        )
+        val second = provider.resolvedCredentials()[1]
+        val settings = Settings(
+            providers = listOf(provider),
+            memoryModelId = model.id,
+            freeRouter = FreeRouterSettings(enabled = true),
+        ).grantConsentToCredentials(provider, setOf(second.credentialId), listOf(model), setOf(ConsentScope.CHAT))
+        val route = settings.consolidationRoute(null, Assistant())
+        assertEquals("fake-key-two", (route?.provider as ProviderSetting.OpenAI).apiKey)
+        assertEquals(model.id, route?.model?.id)
     }
 }

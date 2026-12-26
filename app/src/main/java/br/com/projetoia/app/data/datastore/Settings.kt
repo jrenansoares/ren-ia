@@ -215,4 +215,12 @@ data class FreeRouterSettings(
     val catalogs: List<br.com.projetoia.app.data.ai.ProviderCatalogState> = emptyList(),
     val providerAuthorizations: List<br.com.projetoia.app.data.ai.ProviderRoutingAuthorization> = emptyList(),
     val routeHealth: List<br.com.projetoia.app.data.ai.ModelRouteHealth> = emptyList(),
+    // Fase 0: consent separated by scope (PROBE/CHAT/PROGRAMMING), per credential and model.
+    val routeConsents: List<br.com.projetoia.app.data.ai.RouteConsent> = emptyList(),
+    val selectionMode: br.com.projetoia.app.data.ai.ModelSelectionMode =
+        br.com.projetoia.app.data.ai.ModelSelectionMode.PREFERRED,
+    // One-time marker: the invented legacy 1_000_000 context is nulled only
+    // once, so a genuine 1M window confirmed later by catalog/manual edit
+    // is never erased again by normalization.
+    val legacyContextMigrationDone: Boolean = false,
 )

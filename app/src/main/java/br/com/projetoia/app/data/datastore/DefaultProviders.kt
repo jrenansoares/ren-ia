@@ -22,7 +22,7 @@ val DEFAULT_PROVIDERS = listOf(
                 displayName = "Ren Inicial (Gratuita · Pollinations)",
                 chatSupported = true,
                 abilities = listOf(ModelAbility.TOOL),
-                contextLength = 32_768,
+                // Opaque keyless alias: context stays unknown, never invented.
             )
         ),
     ),
@@ -38,7 +38,7 @@ val DEFAULT_PROVIDERS = listOf(
                 modelId = "openrouter/free",
                 displayName = "OpenRouter gratuito",
                 abilities = listOf(ModelAbility.TOOL),
-                contextLength = 8192
+                // Opaque alias: context stays unknown, never invented.
             )
         ),
     ),

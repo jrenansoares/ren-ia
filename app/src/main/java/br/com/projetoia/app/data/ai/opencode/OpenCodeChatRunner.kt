@@ -11,6 +11,7 @@ import br.com.projetoia.app.data.ai.agent.AgentApprovals
 import br.com.projetoia.app.data.ai.agent.AgentProcessTransport
 import br.com.projetoia.app.data.ai.isAutomaticRouteCandidate
 import br.com.projetoia.app.data.ai.programmingRoutes
+import br.com.projetoia.app.data.ai.programmingRoutesForSelection
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.data.repository.WorkspaceRepository
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +76,9 @@ class OpenCodeChatRunner(
             val workspace = requireNotNull(turn.assistant.workspaceId).toString()
             ensureInstalled(workspace, status)
             val task = history.lastOrNull { it.role == MessageRole.USER }?.toText().orEmpty()
-            val initialRoutes = settingsStore.awaitLoaded().programmingRoutes(task, turn.model.id)
+            // PINNED: only the pinned model, if eligible/consented. An empty
+            // result is a visible error here, never a silent switch.
+            val initialRoutes = settingsStore.awaitLoaded().programmingRoutesForSelection(task, turn.model.id)
             check(initialRoutes.isNotEmpty()) {
                 "Nenhuma IA gratuita aprovada passou na verificação de chamada de ferramenta. Verifique as chaves e o catálogo."
             }
@@ -84,6 +87,7 @@ class OpenCodeChatRunner(
                     id = it.model.id.toString(),
                     name = it.model.displayName.ifBlank { it.model.modelId },
                     contextLength = it.model.contextLength,
+                    maxOutputTokens = it.model.maxOutputTokens,
                 )
             }
 
@@ -107,8 +111,19 @@ class OpenCodeChatRunner(
                     m.parts.any { it is UIMessagePart.Image } ||
                         m.getTools().any { t -> t.output.any { it is UIMessagePart.Image } }
                 }
-                val preferred = runCatching { Uuid.parse(request.model) }.getOrNull() ?: turn.model.id
-                val candidates = settings.programmingRoutes(task, preferred)
+                // In PINNED mode the gateway request cannot widen the route
+                // set: selection is anchored on the turn's pinned model.
+                val pinned = settings.freeRouter.selectionMode ==
+                    br.com.projetoia.app.data.ai.ModelSelectionMode.PINNED
+                val preferred = if (pinned) turn.model.id
+                    else runCatching { Uuid.parse(request.model) }.getOrNull() ?: turn.model.id
+                val candidates = if (pinned) {
+                    settings.programmingRoutesForSelection(task, preferred)
+                } else {
+                    // AUTO/PREFERRED: OpenCode's chosen model stays preferred
+                    // among eligible, consented routes.
+                    settings.programmingRoutes(task, preferred)
+                }
                     .filter { !needsVision || Modality.IMAGE in it.model.inputModalities }
                 val first = candidates.firstOrNull() ?: error("Nenhuma API gratuita autorizada compatível")
                 val router = FreeRoutingProvider(
@@ -128,7 +143,9 @@ class OpenCodeChatRunner(
                     request.messages,
                     TextGenerationParams(
                         model = first.model.copy(
-                            contextLength = 0,
+                            // The real programming minimum stays as the route
+                            // requirement; it is never disabled with 0/unknown.
+                            contextLength = br.com.projetoia.app.data.ai.PROGRAMMING_MIN_CONTEXT_TOKENS,
                             inputModalities = if (needsVision) listOf(Modality.TEXT, Modality.IMAGE) else listOf(Modality.TEXT),
                         ),
                         tools = request.tools,

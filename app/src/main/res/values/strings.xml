@@ -1818,6 +1818,15 @@
   <string name="projeto_router_select_all">Select all options</string>
   <string name="projeto_router_clear">Clear selection</string>
   <string name="projeto_router_active">Free router</string>
+  <string name="projeto_router_selection_mode">Selected model</string>
+  <string name="projeto_router_mode_auto">Automatic</string>
+  <string name="projeto_router_mode_auto_desc">Automatic routing decides, with no preference for the selected model.</string>
+  <string name="projeto_router_mode_preferred">Preferred</string>
+  <string name="projeto_router_mode_preferred_desc">The selected model goes first when eligible; automatic fallback may switch.</string>
+  <string name="projeto_router_mode_pinned">Pinned</string>
+  <string name="projeto_router_mode_pinned_desc">Only the selected model is used. It is never silently switched or replaced.</string>
+  <string name="projeto_router_programming_consent">Allow in Programming</string>
+  <string name="projeto_router_programming_consent_desc">Project code and context will be sent to this provider. Separate from chat consent.</string>
   <string name="projeto_chat_welcome">What would you like to create?</string>
   <string name="projeto_chat_welcome_desc">Ask a question, attach a file or start a project.</string>
   <string name="projeto_chat_suggestion_code">Help me understand some code</string>
@@ -2022,7 +2031,7 @@
   <string name="ren_auto_description">Refreshes the catalog when the app opens, at most every 12 hours. Checks a few candidates, reuses results and learns from success, failures and response time.</string>
   <string name="ren_auto_start">Check and select automatically</string>
   <string name="ren_auto_pause">Pause automatic checks</string>
-  <string name="ren_auto_consent">Ren may check up to four candidates per provider and enable those that respond. Select the providers whose quota or credits may be used for checks and chat, including new catalog models. Prices are not automatically confirmed. Existing individual authorizations remain valid.</string>
+  <string name="ren_auto_consent">Ren may check up to four candidates per provider and enable those that respond. Select the providers whose quota or credits may be used for checks and chat, only for the catalog models that exist now. New models appearing later are not authorized automatically. Unchecking a provider revokes this check and chat authorization. Prices are not automatically confirmed. Existing individual authorizations remain valid.</string>
   <string name="ren_auto_openrouter_free">OpenRouter · confirmed free routes only</string>
   <string name="ren_auto_starter_free">Ren Starter · free keyless AI ready to use</string>
   <string name="ren_auto_confirm">Enable and check</string>

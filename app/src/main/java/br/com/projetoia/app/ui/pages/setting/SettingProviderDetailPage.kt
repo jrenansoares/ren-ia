@@ -1184,12 +1184,12 @@ private val ContextLengthPresets = listOf(128_000, 200_000, 1_000_000)
 
 @Composable
 private fun ModelContextLengthSelector(
-    contextLength: Int,
-    onUpdateContextLength: (Int) -> Unit
+    contextLength: Int?,
+    onUpdateContextLength: (Int?) -> Unit
 ) {
-    var custom by remember { mutableStateOf(contextLength !in ContextLengthPresets) }
-    // 输入过程中允许为空，只有合法的正整数才写回模型
-    var customText by remember { mutableStateOf(contextLength.toString()) }
+    // Null means unknown; the custom field starts empty instead of inventing a value.
+    var custom by remember { mutableStateOf(contextLength == null || contextLength !in ContextLengthPresets) }
+    var customText by remember { mutableStateOf(contextLength?.toString().orEmpty()) }
 
     Text(
         stringResource(R.string.setting_provider_page_context_length),
@@ -1217,13 +1217,14 @@ private fun ModelContextLengthSelector(
             value = customText,
             onValueChange = { value ->
                 customText = value.filter { it.isDigit() }
-                customText.toIntOrNull()?.takeIf { it > 0 }?.let(onUpdateContextLength)
+                // Empty means unknown again; only a positive integer is a known context.
+                onUpdateContextLength(customText.toIntOrNull()?.takeIf { it > 0 })
             },
             modifier = Modifier.fillMaxWidth(),
             suffix = { Text("tokens") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
-            isError = (customText.toIntOrNull() ?: 0) <= 0,
+            isError = customText.isNotEmpty() && (customText.toIntOrNull() ?: 0) <= 0,
         )
     }
 }

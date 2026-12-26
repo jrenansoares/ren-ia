@@ -78,7 +78,9 @@ import me.rerere.hugeicons.stroke.Tools
 import br.com.projetoia.app.R
 import br.com.projetoia.app.data.ai.ConnectionService
 import br.com.projetoia.app.data.ai.ProviderCatalogManager
-import br.com.projetoia.app.data.ai.authorizeProviderRouting
+import br.com.projetoia.app.data.ai.ConsentScope
+import br.com.projetoia.app.data.ai.authorizeProviderProbes
+import br.com.projetoia.app.data.ai.revokeProviderConsent
 import br.com.projetoia.app.data.ai.conversationalCatalog
 import br.com.projetoia.app.data.ai.mergeProviderCatalog
 import br.com.projetoia.app.data.ai.routingFailureCode
@@ -760,8 +762,14 @@ private fun ChainOfThoughtScope.ApiKeyVaultToolStep(
                                                     val saved = next.providers.first { selectedService.matches(it) }
                                                     savedProviderId = saved.id
                                                     next = next.mergeProviderCatalog(saved, listed, System.currentTimeMillis())
-                                                    if (authorizeProbes && selectedService != ConnectionService.OPENROUTER) {
-                                                        next = next.authorizeProviderRouting(saved)
+                                                    if (selectedService != ConnectionService.OPENROUTER) {
+                                                        // Tests-only checkbox: PROBE grant,
+                                                        // never CHAT; unchecking revokes PROBE.
+                                                        next = if (authorizeProbes) {
+                                                            next.authorizeProviderProbes(saved)
+                                                        } else {
+                                                            next.revokeProviderConsent(saved, setOf(ConsentScope.PROBE))
+                                                        }
                                                     }
                                                     next
                                                 }

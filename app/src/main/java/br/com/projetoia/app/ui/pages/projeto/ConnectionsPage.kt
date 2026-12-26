@@ -235,7 +235,7 @@ fun ConnectionsPage() {
         var authorizeProbes by remember(service, existing) {
             mutableStateOf(
                 service == ConnectionService.OPENROUTER ||
-                    (existing != null && settings.hasProviderRoutingAuthorization(existing))
+                    (existing != null && settings.hasProviderProbeAuthorization(existing))
             )
         }
         var busy by remember(service) { mutableStateOf(false) }
@@ -286,8 +286,15 @@ fun ConnectionsPage() {
                                 var updated = latest.saveConnection(service, key, models + configured.models.filter { model -> model.modelId == "openrouter/free" })
                                 val saved = updated.providers.first { service.matches(it) }
                                 updated = updated.mergeProviderCatalog(saved, models, System.currentTimeMillis())
-                                if (authorizeProbes && service != ConnectionService.OPENROUTER) {
-                                    updated = updated.authorizeProviderRouting(saved)
+                                if (service != ConnectionService.OPENROUTER) {
+                                    // The checkbox promises automatic tests only:
+                                    // grant PROBE, never CHAT. Unchecking revokes
+                                    // the probe consent it controls.
+                                    updated = if (authorizeProbes) {
+                                        updated.authorizeProviderProbes(saved)
+                                    } else {
+                                        updated.revokeProviderConsent(saved, setOf(ConsentScope.PROBE))
+                                    }
                                 }
                                 updated
                             }

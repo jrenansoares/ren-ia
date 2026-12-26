@@ -8,7 +8,9 @@ import br.com.projetoia.app.data.ai.RouteObservation
 import br.com.projetoia.app.data.ai.FreeRoute
 import br.com.projetoia.app.data.ai.catalogAllows
 import br.com.projetoia.app.data.ai.catalogState
-import br.com.projetoia.app.data.ai.hasCostAcknowledged
+import br.com.projetoia.app.data.ai.hasChatConsent
+import br.com.projetoia.app.data.ai.hasProbeConsent
+import br.com.projetoia.app.data.ai.resolvedCredentials
 import br.com.projetoia.app.data.ai.hasPassedModelCheck
 import br.com.projetoia.app.data.ai.hasProviderRoutingAuthorization
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
@@ -178,7 +180,7 @@ internal fun buildListProvidersTool(settingsStore: SettingsStore): Tool = Tool(
                         put("enabled", provider.enabled)
                         put("has_key_in_vault", hasKeyInVault)
                         put("is_keyless_starter", keylessStarter)
-                        put("routing_authorized", settings.hasProviderRoutingAuthorization(provider))
+                        put("routing_authorized", provider.models.any { settings.hasChatConsent(provider, it) })
                         put("catalog_status", catalog?.status?.name ?: "NOT_CHECKED")
                         put("total_models", provider.models.size)
                         put("verified_models_count", verifiedModels.size)
@@ -188,7 +190,7 @@ internal fun buildListProvidersTool(settingsStore: SettingsStore): Tool = Tool(
                                 add(buildJsonObject {
                                     put("model_id", model.modelId)
                                     put("display_name", model.displayName.ifBlank { model.modelId })
-                                    put("confirmed_free", isConfirmedFreeProbe(provider, model))
+                                    put("confirmed_free", settings.isConfirmedFreeProbe(provider, model))
                                     put("verified_status", check?.status?.name ?: "NOT_TESTED")
                                     put("tools_supported", ModelAbility.TOOL in model.abilities || check?.toolsVerified == true)
                                 })
@@ -284,12 +286,30 @@ internal fun buildRefreshProviderTool(
                 requireAutomaticManagement = false,
                 limit = 4,
             )
-            if (candidates.isEmpty() && refreshedProvider.models.any { !isConfirmedFreeProbe(refreshedProvider, it) && !refreshedSettings.hasCostAcknowledged(refreshedProvider, it) }) {
+            if (candidates.isEmpty() && refreshedProvider.models.any { !refreshedSettings.isConfirmedFreeProbe(refreshedProvider, it) && !refreshedSettings.hasProbeConsent(refreshedProvider, it) }) {
                 needsAuthorization = true
             }
             val probe = ModelProbe({ providerManager.getProviderByType(it) })
             for (model in candidates) {
-                val check = probe.check(refreshedProvider, model)
+              for (credential in refreshedProvider.resolvedCredentials()) {
+                // Recheck per credential against the latest settings right
+                // before probing: candidate selection is provider-level, but
+                // consent and zero-price evidence belong to one exact key.
+                // A key without PROBE consent (and no confirmed zero price)
+                // is never probed.
+                val latest = settingsStore.awaitLoaded()
+                val currentProvider = latest.providers.firstOrNull { it.id == refreshedProvider.id }
+                val currentCredential = currentProvider?.resolvedCredentials()
+                    ?.firstOrNull { it.credentialId == credential.credentialId }
+                val currentModel = currentProvider?.models?.firstOrNull { it.id == model.id }
+                if (currentCredential == null || currentModel == null ||
+                    (!latest.isConfirmedFreeProbe(currentCredential.provider, currentModel) &&
+                        !latest.hasProbeConsent(currentCredential.provider, currentModel))
+                ) {
+                    needsAuthorization = true
+                    continue
+                }
+                val check = probe.check(currentCredential.provider, currentModel)
                 probeResults += model to check.status
                 settingsStore.update { current ->
                     var updated = current.recordModelCheck(check)
@@ -297,10 +317,10 @@ internal fun buildRefreshProviderTool(
                     val m = p?.models?.firstOrNull { it.id == model.id }
                     if (p != null && m != null) {
                         updated = updated.recordRouteObservation(
-                            FreeRoute(p, m),
+                            FreeRoute(credential.provider, m, credentialId = credential.credentialId),
                             RouteObservation(check.status == ModelCheckStatus.OK, check.durationMs, check.httpStatus),
                         )
-                        if (check.status == ModelCheckStatus.OK && (isConfirmedFreeProbe(p, m) || updated.hasCostAcknowledged(p, m))) {
+                        if (check.status == ModelCheckStatus.OK && (updated.isConfirmedFreeProbe(credential.provider, m) || updated.hasChatConsent(credential.provider, m))) {
                             updated = updated.copy(
                                 freeRouter = updated.freeRouter.copy(
                                     approvedModelIds = (updated.freeRouter.approvedModelIds + m.id).distinct()
@@ -311,6 +331,7 @@ internal fun buildRefreshProviderTool(
                     updated
                 }
                 if (check.status in setOf(ModelCheckStatus.AUTH_ERROR, ModelCheckStatus.QUOTA)) break
+              }
             }
         }
 
