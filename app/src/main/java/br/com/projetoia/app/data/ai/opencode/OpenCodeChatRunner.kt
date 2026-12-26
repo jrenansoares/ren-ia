@@ -78,22 +78,6 @@ class OpenCodeChatRunner(
             val workspace = requireNotNull(turn.assistant.workspaceId).toString()
             ensureInstalled(workspace, status)
             val task = history.lastOrNull { it.role == MessageRole.USER }?.toText().orEmpty()
-            // PINNED: only the pinned model, if eligible/consented. An empty
-            // result is a visible error here, never a silent switch.
-            val initialRoutes = settingsStore.awaitLoaded().programmingRoutesForSelection(task, turn.model.id)
-            check(initialRoutes.isNotEmpty()) {
-                "Nenhuma IA gratuita aprovada passou na verificação de chamada de ferramenta. Verifique as chaves e o catálogo."
-            }
-            val models = initialRoutes.map {
-                OpenCodeModel(
-                    id = it.model.id.toString(),
-                    name = it.model.displayName.ifBlank { it.model.modelId },
-                    contextLength = it.model.contextLength,
-                    maxOutputTokens = it.model.maxOutputTokens,
-                )
-            }
-
-            val active = AtomicReference<FreeRoute?>()
             val usage = AtomicReference<TokenUsage?>()
             val lastUsage = AtomicReference<TokenUsage?>()
             val activityAt = AtomicLong(System.nanoTime())
@@ -105,77 +89,45 @@ class OpenCodeChatRunner(
             }
             var steps = 0
 
-            val gateway = OpenAiCompatGateway(this) { request ->
-                inferenceLimiter.withRealInference {
-                    activity("Aguardando resposta da IA gratuita")
-                    // Authorizations and prices are read again for every model request, including retries.
-                    val settings = settingsStore.awaitLoaded()
-                    val needsVision = request.messages.any { m ->
-                        m.parts.any { it is UIMessagePart.Image } ||
-                            m.getTools().any { t -> t.output.any { it is UIMessagePart.Image } }
-                    }
-                    // In PINNED mode the gateway request cannot widen the route
-                    // set: selection is anchored on the turn's pinned model.
-                    val pinned = settings.freeRouter.selectionMode ==
-                        br.com.projetoia.app.data.ai.ModelSelectionMode.PINNED
-                    val preferred = if (pinned) turn.model.id
-                        else runCatching { Uuid.parse(request.model) }.getOrNull() ?: turn.model.id
-                    val candidates = if (pinned) {
-                        settings.programmingRoutesForSelection(task, preferred)
-                    } else {
-                        // AUTO/PREFERRED: OpenCode's chosen model stays preferred
-                        // among eligible, consented routes.
-                        settings.programmingRoutes(task, preferred)
-                    }
-                        .filter { !needsVision || Modality.IMAGE in it.model.inputModalities }
-                    val first = candidates.firstOrNull() ?: error("Nenhuma API gratuita autorizada compatível")
-                    val router = FreeRoutingProvider(
-                        { setting ->
-                            usageRecorder.wrap(
-                                providerManager.getProviderByType(setting),
-                                UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId),
-                            )
-                        },
-                        candidates,
-                        status,
-                        ::isAutomaticRouteCandidate,
-                        observe = RoutingObserver(settingsStore)::record,
-                        mode = br.com.projetoia.app.data.ai.TelemetryMode.PROGRAMMING,
-                        inferenceLimiter = inferenceLimiter,
+            // Primary, fallbacks and small_model are frozen per session via ProgrammingRanking;
+            // OpenCode cannot switch models without going through the app's ranking.
+            val sessionRouter = OpenCodeSessionRouter(
+                settingsProvider = settingsStore::awaitLoaded,
+                resolveProvider = { setting ->
+                    usageRecorder.wrap(
+                        providerManager.getProviderByType(setting),
+                        UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId),
                     )
-                val result = router.generateText(
-                    first.provider,
-                    request.messages,
-                    TextGenerationParams(
-                        model = first.model.copy(
-                            // The real programming minimum stays as the route
-                            // requirement; it is never disabled with 0/unknown.
-                            contextLength = br.com.projetoia.app.data.ai.PROGRAMMING_MIN_CONTEXT_TOKENS,
-                            inputModalities = if (needsVision) listOf(Modality.TEXT, Modality.IMAGE) else listOf(Modality.TEXT),
-                        ),
-                        tools = request.tools,
-                        maxTokens = request.maxTokens,
-                        sessionId = turn.conversationId.toString(),
-                    ),
-                )
-                    active.set(candidates.firstOrNull { it.model.id == router.activeModelId } ?: first)
-                    usage.set(usage.get().sum(result.usage))
-                    lastUsage.set(result.usage)
-                    steps++
-                    activity("OpenCode recebeu a resposta da IA")
-                    result
-                }
+                },
+                status = status,
+                task = task,
+                selectedModelId = turn.model.id,
+                conversationId = turn.conversationId,
+                observe = RoutingObserver(settingsStore)::record,
+                inferenceLimiter = inferenceLimiter,
+            )
+            val sessionPlan = sessionRouter.initializeSession()
+
+            val gateway = OpenAiCompatGateway(this) { request ->
+                activity("Aguardando resposta da IA gratuita")
+                val result = sessionRouter.completeStep(request)
+                usage.set(usage.get().sum(result.usage))
+                lastUsage.set(result.usage)
+                steps++
+                activity("OpenCode recebeu a resposta da IA")
+                result
             }
 
             var message = UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())
             fun snapshot(current: UIMessage): UIMessage {
-                val route = active.get()
+                val route = sessionRouter.activeRoute ?: sessionPlan.primary
                 return current.copy(
                     id = message.id,
-                    modelId = route?.model?.id,
-                    modelSnapshot = route?.let {
-                        ModelSnapshot(it.model.modelId, "OpenCode · ${it.model.displayName.ifBlank { it.model.modelId }}")
-                    },
+                    modelId = route.model.id,
+                    modelSnapshot = ModelSnapshot(
+                        route.model.modelId,
+                        "OpenCode · ${route.model.displayName.ifBlank { route.model.modelId }}",
+                    ),
                     usage = usage.get(),
                     lastUsage = lastUsage.get(),
                     stepCount = steps,
@@ -200,7 +152,7 @@ class OpenCodeChatRunner(
                 io.write(buildJsonObject {
                     put("url", url)
                     put("token", gateway.token)
-                    put("config", OpenCodeConfig.content(url, models))
+                    put("config", OpenCodeConfig.content(url, sessionPlan.openCodeModels, sessionPlan.smallModelId))
                     put("permission", OpenCodeConfig.permission())
                 })
                 fun send(frame: String) = io.write(Json.parseToJsonElement(frame).jsonObject)
