@@ -99,15 +99,25 @@ class RenManagerAndStarterTest {
             }
             override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): TextGenerationResult {
                 toolCallHadCustomBody = params.customBody.any { it.key == "provider" }
-                val operands = Regex("equal to (\\d+) \\+ (\\d+)").find(messages.single().toText())!!
-                val sum = operands.groupValues[1].toInt() + operands.groupValues[2].toInt()
-                val part = UIMessagePart.Tool("tc-1", "connection_probe", "{\"token\":\"$token\",\"sum\":$sum}")
-                return TextGenerationResult("id", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(part)))
+                return if (messages.size == 1) {
+                    val operands = Regex("equal to (\\d+) \\+ (\\d+)").find(messages.single().toText())!!
+                    val sum = operands.groupValues[1].toInt() + operands.groupValues[2].toInt()
+                    val part = UIMessagePart.Tool(
+                        "tc-1",
+                        "connection_probe",
+                        """{"token":"$token","sum":$sum,"options":{"mode":"verify","strict":true},"tags":["probe","v2"]}""",
+                    )
+                    TextGenerationResult("id-1", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(part)))
+                } else {
+                    val ack = Regex("ACK:([A-Za-z0-9_-]+)").find(messages.last().toText())!!.value
+                    TextGenerationResult("id-2", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text(ack))))
+                }
             }
         }
         val check = ModelProbe({ fake }, nonce = { token }).check(setting, model)
         assertEquals(ModelCheckStatus.OK, check.status)
         assertTrue(check.toolsVerified)
+        assertEquals(ToolCapabilityLevel.AGENT, check.toolLevel)
         assertEquals(CHAT_PROBE_MAX_TOKENS, textCallMaxTokens)
         assertFalse(textCallHadCustomBody)
         assertTrue(toolCallHadCustomBody)

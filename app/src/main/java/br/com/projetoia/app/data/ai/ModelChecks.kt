@@ -9,14 +9,20 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import me.rerere.ai.core.InputSchema
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.CustomBody
@@ -31,6 +37,7 @@ import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.provider.supportsConversation
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import kotlinx.serialization.json.Json
 import br.com.projetoia.app.data.datastore.Settings
 import kotlin.uuid.Uuid
@@ -39,11 +46,27 @@ internal const val CHAT_PROBE_TIMEOUT_MS = 12_000L
 internal const val CHAT_PROBE_MAX_TOKENS = 16
 internal const val CHAT_PROBE_PROMPT = "Reply with OK."
 internal const val PROBE_OBSERVATION_WEIGHT = 0.5
+/** Tool capability validations (BASIC / AGENT) expire after 30 days. */
+internal const val TOOL_VERIFICATION_TTL_MS = 30L * 24L * 60L * 60L * 1_000L
 
 private val probeJson = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
     explicitNulls = false
+}
+
+/**
+ * Verified tool-calling capability level for a route:
+ * - [NONE]: no verified tool capability (or verification expired/invalidated).
+ * - [BASIC]: passed structured tool-call schema probe (legacy `toolsVerified` migrates to at most BASIC).
+ * - [AGENT]: passed both BASIC schema probe and multi-turn continuation after `tool_result`.
+ * Only [AGENT] routes may enter automatic Programming/OpenCode.
+ */
+@Serializable
+enum class ToolCapabilityLevel {
+    NONE,
+    BASIC,
+    AGENT,
 }
 
 @Serializable
@@ -90,7 +113,29 @@ data class ModelCheck(
     val retryAfterMs: Long? = null,
     /** Structured numeric rate-limit counters parsed from known headers; never raw headers or bodies. */
     val rateLimit: RateLimitInfo? = null,
-)
+    /** Verified tool capability level. Null in legacy records (migrates to at most BASIC, never AGENT). */
+    val toolLevel: ToolCapabilityLevel? = null,
+    /** Epoch ms when [toolLevel] was verified (falls back to [checkedAt] in legacy records). */
+    val toolVerifiedAt: Long = 0L,
+    /** Outcome of the AGENT continuation stage (tool_result -> final response). */
+    val agentToolStatus: ModelCheckStatus? = null,
+    val agentToolHttpStatus: Int? = null,
+    val agentToolFailureType: String? = null,
+) {
+    fun rawToolLevel(): ToolCapabilityLevel =
+        toolLevel ?: if (toolsVerified) ToolCapabilityLevel.BASIC else ToolCapabilityLevel.NONE
+
+    fun isToolVerificationExpired(now: Long = System.currentTimeMillis()): Boolean {
+        val raw = rawToolLevel()
+        if (raw == ToolCapabilityLevel.NONE) return false
+        val verifiedAt = toolVerifiedAt.takeIf { it > 0L } ?: checkedAt
+        if (verifiedAt <= 0L) return true
+        return now - verifiedAt > TOOL_VERIFICATION_TTL_MS
+    }
+
+    fun effectiveToolLevel(now: Long = System.currentTimeMillis()): ToolCapabilityLevel =
+        if (isToolVerificationExpired(now)) ToolCapabilityLevel.NONE else rawToolLevel()
+}
 
 @Serializable
 data class ModelCostAcknowledgement(
@@ -134,6 +179,33 @@ internal fun Settings.modelCheck(provider: ProviderSetting, model: Model): Model
 
 internal fun Settings.hasPassedModelCheck(provider: ProviderSetting, model: Model): Boolean =
     modelCheck(provider, model)?.status == ModelCheckStatus.OK
+
+/**
+ * Effective verified tool level for [provider] + [model] at [now].
+ * Returns [ToolCapabilityLevel.NONE] if check is missing/failed, expired (> 30 days),
+ * or invalidated by a relevant change (fingerprint mismatch or observed actualModel drift).
+ */
+internal fun Settings.effectiveToolLevel(
+    provider: ProviderSetting,
+    model: Model,
+    now: Long = System.currentTimeMillis(),
+): ToolCapabilityLevel {
+    val check = modelCheck(provider, model) ?: return ToolCapabilityLevel.NONE
+    if (check.status != ModelCheckStatus.OK) return ToolCapabilityLevel.NONE
+    val observedActual = routeHealth(provider, model)?.lastActualModel
+    if (!check.actualModel.isNullOrBlank() && !observedActual.isNullOrBlank() &&
+        !check.actualModel.equals(observedActual, ignoreCase = true)
+    ) {
+        return ToolCapabilityLevel.NONE
+    }
+    return check.effectiveToolLevel(now)
+}
+
+internal fun Settings.hasAgentToolVerification(
+    provider: ProviderSetting,
+    model: Model,
+    now: Long = System.currentTimeMillis(),
+): Boolean = effectiveToolLevel(provider, model, now) == ToolCapabilityLevel.AGENT
 
 /**
  * Compatibility view for UI labels: some consent exists for this route.
@@ -258,6 +330,7 @@ internal class ModelProbe(
         provider: ProviderSetting,
         model: Model,
         includeToolProbe: Boolean = isProgrammingRouteAllowed(provider, model),
+        includeAgentToolProbe: Boolean = includeToolProbe,
     ): ModelCheck {
         val startedNanos = clockNanos()
         fun sanitizeFailureType(value: String?): String? =
@@ -277,6 +350,11 @@ internal class ModelProbe(
             actualModel: String? = null,
             retryAfterMs: Long? = null,
             rateLimit: RateLimitInfo? = null,
+            toolLevel: ToolCapabilityLevel = if (tools) ToolCapabilityLevel.BASIC else ToolCapabilityLevel.NONE,
+            toolVerifiedAt: Long = if (toolLevel != ToolCapabilityLevel.NONE) now() else 0L,
+            agentToolStatus: ModelCheckStatus? = null,
+            agentToolHttpStatus: Int? = null,
+            agentToolFailureType: String? = null,
         ) = ModelCheck(
             providerId = provider.id,
             modelId = model.id,
@@ -296,6 +374,11 @@ internal class ModelProbe(
             actualModel = sanitizeObservedModel(actualModel),
             retryAfterMs = retryAfterMs,
             rateLimit = rateLimit,
+            toolLevel = toolLevel,
+            toolVerifiedAt = toolVerifiedAt,
+            agentToolStatus = agentToolStatus,
+            agentToolHttpStatus = agentToolHttpStatus,
+            agentToolFailureType = sanitizeFailureType(agentToolFailureType),
         )
 
         if (!canProbeModel(provider, model)) return result(ModelCheckStatus.CONFIGURATION, durationMs = 0L)
@@ -379,12 +462,13 @@ internal class ModelProbe(
 
             val mergedMeta = responseMeta.mergedWithActualModel(actualModel)
 
-            // Tool probe runs ONLY for Programming candidates.
+            // Tool probes run ONLY for Programming candidates.
             if (!includeToolProbe) {
                 return result(
                     status = ModelCheckStatus.OK,
                     durationMs = chatTtftMs,
                     tools = false,
+                    toolLevel = ToolCapabilityLevel.NONE,
                     meaningfulTtftMs = chatTtftMs,
                     reasoningTtftMs = reasoningTtftMs,
                     actualModel = mergedMeta?.actualModel,
@@ -397,44 +481,83 @@ internal class ModelProbe(
             val b = 29
             val probeTool = Tool(
                 name = "connection_probe",
-                description = "A harmless connection check. Return the supplied token and sum. Nothing will be executed.",
+                description = "A harmless structured connection check with nested options and tags. Nothing will be executed.",
                 parameters = {
-                    InputSchema.Obj(buildJsonObject {
-                        putJsonObject("token") { put("type", "string") }
-                        putJsonObject("sum") { put("type", "integer") }
-                    }, required = listOf("token", "sum"))
+                    InputSchema.Obj(
+                        buildJsonObject {
+                            putJsonObject("token") { put("type", "string") }
+                            putJsonObject("sum") { put("type", "integer") }
+                            putJsonObject("options") {
+                                put("type", "object")
+                                putJsonObject("properties") {
+                                    putJsonObject("mode") {
+                                        put("type", "string")
+                                        put("enum", buildJsonArray {
+                                            add(JsonPrimitive("verify"))
+                                            add(JsonPrimitive("dry_run"))
+                                        })
+                                    }
+                                    putJsonObject("strict") { put("type", "boolean") }
+                                }
+                                put("required", buildJsonArray {
+                                    add(JsonPrimitive("mode"))
+                                    add(JsonPrimitive("strict"))
+                                })
+                            }
+                            putJsonObject("tags") {
+                                put("type", "array")
+                                putJsonObject("items") { put("type", "string") }
+                            }
+                        },
+                        required = listOf("token", "sum", "options", "tags"),
+                    )
                 },
                 execute = { error("Probe tools are never executed") },
             )
 
+            val toolModel = model.copy(abilities = (model.abilities + ModelAbility.TOOL).distinct())
+            val openRouterRequireParams = if (isOfficialOpenRouterEndpoint(provider)) listOf(
+                CustomBody("provider", buildJsonObject { put("require_parameters", true) }),
+            ) else emptyList()
+
+            val basicPrompt = "Call connection_probe exactly once with token '$token', sum equal to $a + $b, " +
+                "options {\"mode\":\"verify\",\"strict\":true}, and tags [\"probe\",\"v2\"]. Do not write text."
+
             var toolHttpStatus: Int? = null
             var toolFailureType: String? = null
+            var validBasicToolCall: UIMessagePart.Tool? = null
             val toolStatus = try {
                 val toolReply = withTimeoutOrNull(timeoutMs) {
                     providerClient.generateText(
                         provider,
-                        listOf(UIMessage.user("Call connection_probe exactly once with token '$token' and sum equal to $a + $b. Do not write text.")),
+                        listOf(UIMessage.user(basicPrompt)),
                         TextGenerationParams(
-                            model = model.copy(abilities = (model.abilities + ModelAbility.TOOL).distinct()),
+                            model = toolModel,
                             maxTokens = 1024,
                             tools = listOf(probeTool),
                             customHeaders = model.customHeaders,
-                            customBody = if (isOfficialOpenRouterEndpoint(provider)) listOf(
-                                CustomBody("provider", buildJsonObject { put("require_parameters", true) }),
-                            ) else emptyList(),
+                            customBody = openRouterRequireParams,
                         ),
                     )
                 }
                 val toolCalls = toolReply?.message?.getTools().orEmpty()
-                val validTool = toolCalls.size == 1 && toolCalls.single().toolName == probeTool.name &&
+                val singleCall = toolCalls.singleOrNull()
+                val validBasic = singleCall != null && singleCall.toolName == probeTool.name &&
                     runCatching {
-                        val args = probeJson.parseToJsonElement(toolCalls.single().input).jsonObject
-                        args.keys == setOf("token", "sum") && args["token"]?.jsonPrimitive?.contentOrNull == token &&
-                            args["sum"]?.jsonPrimitive?.intOrNull == a + b
+                        val args = probeJson.parseToJsonElement(singleCall.input).jsonObject
+                        val options = args["options"]?.jsonObject
+                        val tags = args["tags"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }
+                        args["token"]?.jsonPrimitive?.contentOrNull == token &&
+                            args["sum"]?.jsonPrimitive?.intOrNull == a + b &&
+                            options != null &&
+                            options["mode"]?.jsonPrimitive?.contentOrNull == "verify" &&
+                            options["strict"]?.jsonPrimitive?.booleanOrNull == true &&
+                            tags == listOf("probe", "v2")
                     }.getOrDefault(false)
+                if (validBasic) validBasicToolCall = singleCall
                 when {
                     toolReply == null -> ModelCheckStatus.TIMEOUT
-                    validTool -> ModelCheckStatus.OK
+                    validBasic -> ModelCheckStatus.OK
                     toolCalls.isEmpty() && toolReply.message.toText().isBlank() -> ModelCheckStatus.EMPTY
                     else -> ModelCheckStatus.INVALID_REPLY
                 }
@@ -447,17 +570,111 @@ internal class ModelProbe(
                 modelCheckFailure(failure)
             }
 
+            if (toolStatus != ModelCheckStatus.OK || validBasicToolCall == null) {
+                // Tool failure NEVER erases chat eligibility (status remains OK).
+                return result(
+                    status = ModelCheckStatus.OK,
+                    durationMs = chatTtftMs,
+                    tools = false,
+                    toolStatus = toolStatus,
+                    toolHttpStatus = toolHttpStatus,
+                    toolFailureType = toolFailureType,
+                    meaningfulTtftMs = chatTtftMs,
+                    reasoningTtftMs = reasoningTtftMs,
+                    actualModel = mergedMeta?.actualModel,
+                    rateLimit = mergedMeta?.rateLimit,
+                    toolLevel = ToolCapabilityLevel.NONE,
+                    toolVerifiedAt = 0L,
+                )
+            }
+
+            if (!includeAgentToolProbe) {
+                return result(
+                    status = ModelCheckStatus.OK,
+                    durationMs = chatTtftMs,
+                    tools = true,
+                    toolStatus = ModelCheckStatus.OK,
+                    meaningfulTtftMs = chatTtftMs,
+                    reasoningTtftMs = reasoningTtftMs,
+                    actualModel = mergedMeta?.actualModel,
+                    rateLimit = mergedMeta?.rateLimit,
+                    toolLevel = ToolCapabilityLevel.BASIC,
+                    toolVerifiedAt = now(),
+                )
+            }
+
+            // Stage 3: AGENT continuation probe after tool_result.
+            val receipt = "rcpt-${token.replace(Regex("[^A-Za-z0-9_-]"), "").take(12).ifEmpty { "ok" }}"
+            val toolResultMessage = UIMessage(
+                role = MessageRole.ASSISTANT,
+                parts = listOf(
+                    UIMessagePart.Tool(
+                        toolCallId = validBasicToolCall.toolCallId.ifBlank { "probe-call-1" },
+                        toolName = probeTool.name,
+                        input = validBasicToolCall.input,
+                        output = listOf(UIMessagePart.Text("""{"status":"ok","receipt":"$receipt"}""")),
+                    ),
+                ),
+            )
+            val continuationMessages = listOf(
+                UIMessage.user(basicPrompt),
+                toolResultMessage,
+                UIMessage.user("Tool execution finished. Reply with ACK:$receipt and do not call any tool."),
+            )
+            var agentHttpStatus: Int? = null
+            var agentFailureType: String? = null
+            val agentStatus = try {
+                val agentReply = withTimeoutOrNull(timeoutMs) {
+                    providerClient.generateText(
+                        provider,
+                        continuationMessages,
+                        TextGenerationParams(
+                            model = toolModel,
+                            maxTokens = 256,
+                            tools = listOf(probeTool),
+                            customHeaders = model.customHeaders,
+                            customBody = openRouterRequireParams,
+                        ),
+                    )
+                }
+                val replyText = agentReply?.message?.toText().orEmpty()
+                val repeatedTools = agentReply?.message?.getTools().orEmpty()
+                when {
+                    agentReply == null -> ModelCheckStatus.TIMEOUT
+                    repeatedTools.isEmpty() && replyText.contains("ACK:$receipt") -> ModelCheckStatus.OK
+                    repeatedTools.isEmpty() && replyText.isBlank() -> ModelCheckStatus.EMPTY
+                    else -> ModelCheckStatus.INVALID_REPLY
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                agentHttpStatus = routingFailureCode(failure)
+                agentFailureType = failure.javaClass.simpleName
+                modelCheckFailure(failure)
+            }
+
+            // Agent failure keeps chat eligibility (status = OK) and BASIC level, never entering OpenCode automatic.
+            val finalToolLevel = if (agentStatus == ModelCheckStatus.OK) {
+                ToolCapabilityLevel.AGENT
+            } else {
+                ToolCapabilityLevel.BASIC
+            }
+
             result(
                 status = ModelCheckStatus.OK,
                 durationMs = chatTtftMs,
-                tools = toolStatus == ModelCheckStatus.OK,
-                toolStatus = toolStatus,
-                toolHttpStatus = toolHttpStatus,
-                toolFailureType = toolFailureType,
+                tools = true,
+                toolStatus = ModelCheckStatus.OK,
                 meaningfulTtftMs = chatTtftMs,
                 reasoningTtftMs = reasoningTtftMs,
                 actualModel = mergedMeta?.actualModel,
                 rateLimit = mergedMeta?.rateLimit,
+                toolLevel = finalToolLevel,
+                toolVerifiedAt = now(),
+                agentToolStatus = agentStatus,
+                agentToolHttpStatus = agentHttpStatus,
+                agentToolFailureType = agentFailureType,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -473,6 +690,8 @@ internal class ModelProbe(
                 actualModel = errorMeta?.actualModel,
                 retryAfterMs = httpError?.retryAfterMs ?: errorMeta?.rateLimit?.retryAfterMs,
                 rateLimit = errorMeta?.rateLimit,
+                toolLevel = ToolCapabilityLevel.NONE,
+                toolVerifiedAt = 0L,
             )
         }
     }

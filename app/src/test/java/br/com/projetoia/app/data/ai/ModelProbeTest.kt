@@ -31,18 +31,29 @@ class ModelProbeTest {
                 toolCalls++
                 assertTrue(ModelAbility.TOOL in params.model.abilities)
                 assertEquals("connection_probe", params.tools.single().name)
-                val operands = Regex("equal to (\\d+) \\+ (\\d+)").find(messages.single().toText())!!
-                val sum = operands.groupValues[1].toInt() + operands.groupValues[2].toInt()
-                val part = UIMessagePart.Tool("test-call", "connection_probe", "{\"token\":\"$token\",\"sum\":$sum}")
-                return TextGenerationResult("test", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(part)))
+                return if (toolCalls == 1) {
+                    val operands = Regex("equal to (\\d+) \\+ (\\d+)").find(messages.single().toText())!!
+                    val sum = operands.groupValues[1].toInt() + operands.groupValues[2].toInt()
+                    val part = UIMessagePart.Tool(
+                        "test-call",
+                        "connection_probe",
+                        """{"token":"$token","sum":$sum,"options":{"mode":"verify","strict":true},"tags":["probe","v2"]}""",
+                    )
+                    TextGenerationResult("test-1", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(part)))
+                } else {
+                    val ack = Regex("ACK:([A-Za-z0-9_-]+)").find(messages.last().toText())!!.value
+                    TextGenerationResult("test-2", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(UIMessagePart.Text(ack))))
+                }
             }
         }
         val result = ModelProbe({ fake }, nonce = { token }).check(setting, model)
         assertEquals(1, streamCalls)
-        assertEquals(1, toolCalls)
+        assertEquals(2, toolCalls)
         assertEquals(ModelCheckStatus.OK, result.status)
         assertTrue(result.toolsVerified)
         assertEquals(ModelCheckStatus.OK, result.toolStatus)
+        assertEquals(ModelCheckStatus.OK, result.agentToolStatus)
+        assertEquals(ToolCapabilityLevel.AGENT, result.toolLevel)
         assertFalse(ModelAbility.TOOL in model.abilities)
     }
 }

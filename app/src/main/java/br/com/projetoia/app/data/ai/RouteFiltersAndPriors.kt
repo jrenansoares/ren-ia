@@ -218,11 +218,13 @@ internal fun Settings.evaluateAutomaticRoutes(
             fullProvider.models.forEach { model ->
                 val blockReason = evaluateRouteBlockReason(fullProvider, credential, model, spec)
                 if (blockReason == null) {
+                    val level = effectiveToolLevel(credential.provider, model, spec.now)
                     eligible += FreeRoute(
                         provider = credential.provider,
                         model = model,
-                        toolsVerified = modelCheck(credential.provider, model)?.toolsVerified == true,
+                        toolsVerified = level != ToolCapabilityLevel.NONE,
                         credentialId = credential.credentialId,
+                        toolLevel = level,
                     )
                 } else {
                     blocked += BlockedRoute(

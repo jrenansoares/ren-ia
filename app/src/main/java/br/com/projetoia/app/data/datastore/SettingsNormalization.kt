@@ -283,7 +283,21 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             }.distinctBy { Triple(it.providerId, it.credentialId, it.modelId) },
             modelChecks = settings.freeRouter.modelChecks.filter { check ->
                 settings.providers.any { provider -> provider.id == check.providerId && provider.models.any { it.id == check.modelId } }
-            }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) },
+            }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) }.map { check ->
+                if (check.toolLevel == null) {
+                    val migratedLevel = if (check.toolsVerified) {
+                        br.com.projetoia.app.data.ai.ToolCapabilityLevel.BASIC
+                    } else {
+                        br.com.projetoia.app.data.ai.ToolCapabilityLevel.NONE
+                    }
+                    check.copy(
+                        toolLevel = migratedLevel,
+                        toolVerifiedAt = if (check.toolsVerified && check.toolVerifiedAt == 0L) check.checkedAt else check.toolVerifiedAt,
+                    )
+                } else {
+                    check
+                }
+            },
             quotaStates = settings.freeRouter.quotaStates.filter { state ->
                 settings.providers.any { provider ->
                     provider.id == state.providerId &&

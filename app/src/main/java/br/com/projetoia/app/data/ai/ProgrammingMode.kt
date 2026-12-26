@@ -26,10 +26,11 @@ internal fun isProgrammingRouteAllowed(provider: ProviderSetting, model: Model):
 internal fun Settings.programmingRoutes(
     task: String = "programação código",
     preferredModelId: Uuid? = null,
-): List<FreeRoute> = automaticRoutes(task, preferredModelId, ConsentScope.PROGRAMMING)
+    now: Long = System.currentTimeMillis(),
+): List<FreeRoute> = automaticRoutes(task, preferredModelId, ConsentScope.PROGRAMMING, now)
     .filter { route ->
         isProgrammingRouteAllowed(route.provider, route.model) &&
-            modelCheck(route.provider, route.model)?.toolsVerified == true &&
+            hasAgentToolVerification(route.provider, route.model, now) &&
             // Sending project code needs its own consent, even on a
             // zero-price route. Legacy consent never covers Programming.
             hasProgrammingConsent(route.provider, route.model) &&
@@ -45,12 +46,13 @@ internal fun Settings.programmingRoutes(
 internal fun Settings.programmingRoutesForSelection(
     task: String = "programação código",
     selectedModelId: Uuid?,
+    now: Long = System.currentTimeMillis(),
 ): List<FreeRoute> = when (freeRouter.selectionMode) {
-    ModelSelectionMode.AUTO -> programmingRoutes(task, null)
-    ModelSelectionMode.PREFERRED -> programmingRoutes(task, selectedModelId)
+    ModelSelectionMode.AUTO -> programmingRoutes(task, null, now)
+    ModelSelectionMode.PREFERRED -> programmingRoutes(task, selectedModelId, now)
     ModelSelectionMode.PINNED ->
         if (selectedModelId == null) emptyList()
-        else programmingRoutes(task, selectedModelId).filter { it.model.id == selectedModelId }
+        else programmingRoutes(task, selectedModelId, now).filter { it.model.id == selectedModelId }
 }
 
 /** Keep user-wide assistant settings intact. Only the current conversation enters the mode. */

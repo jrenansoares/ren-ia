@@ -46,6 +46,7 @@ internal data class FreeRoute(
     val credentialId: String = "",
     val selectionReason: AutoSelectionReason? = null,
     val predictedTtftP75Ms: Double? = null,
+    val toolLevel: ToolCapabilityLevel = ToolCapabilityLevel.NONE,
 )
 
 /**

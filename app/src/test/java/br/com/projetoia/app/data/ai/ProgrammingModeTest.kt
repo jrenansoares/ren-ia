@@ -67,19 +67,26 @@ class ProgrammingModeTest {
     }
 
     @Test fun explicitApprovalsStillMatterWhenTheGlobalRouterIsOff() {
+        val now = System.currentTimeMillis()
         val paid = free.copy(id = Uuid.random(), modelId = "qwen/paid")
         val p = provider.copy(models = listOf(free, paid))
         val unapproved = Settings(providers = listOf(p))
-        assertTrue(unapproved.programmingRoutes().isEmpty())
+        assertTrue(unapproved.programmingRoutes(now = now).isEmpty())
         val approved = unapproved.copy(freeRouter = FreeRouterSettings(enabled = false, approvedModelIds = listOf(free.id, paid.id)))
-            .recordModelCheck(ModelCheck(p.id, free.id, modelCheckFingerprint(p, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true))
+            .recordModelCheck(
+                ModelCheck(
+                    p.id, free.id, modelCheckFingerprint(p, free), now, 1L, ModelCheckStatus.OK,
+                    toolsVerified = true, toolLevel = ToolCapabilityLevel.AGENT, toolVerifiedAt = now,
+                ),
+            )
         // Zero price alone is not Programming consent.
-        assertTrue(approved.programmingRoutes().isEmpty())
+        assertTrue(approved.programmingRoutes(now = now).isEmpty())
         val consented = approved.grantConsent(p, listOf(free), setOf(ConsentScope.PROGRAMMING))
-        assertEquals(listOf(free.id), consented.programmingRoutes().map { it.model.id })
+        assertEquals(listOf(free.id), consented.programmingRoutes(now = now).map { it.model.id })
     }
 
     @Test fun explicitlyConsentedModelsKeepCostConsentAndVerifiedToolSupport() {
+        val now = System.currentTimeMillis()
         val paid = Model(modelId = "llama-3.3-70b-versatile", chatSupported = true, contextLength = 131_072)
         val groq = ProviderSetting.OpenAI(
             baseUrl = "https://api.groq.com/openai/v1",
@@ -94,10 +101,12 @@ class ProgrammingModeTest {
             providerId = groq.id,
             modelId = paid.id,
             fingerprint = modelCheckFingerprint(groq, paid),
-            checkedAt = 1L,
+            checkedAt = now,
             durationMs = 1L,
             status = ModelCheckStatus.OK,
             toolsVerified = true,
+            toolLevel = ToolCapabilityLevel.AGENT,
+            toolVerifiedAt = now,
         )
 
         val consented = initial.recordModelCheck(check)
@@ -106,11 +115,11 @@ class ProgrammingModeTest {
         assertTrue(ModelAbility.TOOL in updatedModel.abilities)
         assertTrue(consented.hasCostAcknowledged(updatedProvider, updatedModel))
         // Chat consent does not cover sending project code.
-        assertTrue(consented.programmingRoutes().isEmpty())
+        assertTrue(consented.programmingRoutes(now = now).isEmpty())
         val programmingConsented = consented.grantConsent(groq, listOf(updatedModel), setOf(ConsentScope.PROGRAMMING))
-        assertEquals(listOf(paid.id), programmingConsented.programmingRoutes().map { it.model.id })
+        assertEquals(listOf(paid.id), programmingConsented.programmingRoutes(now = now).map { it.model.id })
         val withoutConsent = initial.copy(freeRouter = initial.freeRouter.copy(routeConsents = emptyList())).recordModelCheck(check)
-        assertTrue(withoutConsent.programmingRoutes().isEmpty())
+        assertTrue(withoutConsent.programmingRoutes(now = now).isEmpty())
     }
 
     @Test fun startingAndLeavingTheModeOnlyChangeTheCurrentConversation() {
@@ -155,6 +164,7 @@ class ProgrammingModeTest {
     }
 
     @Test fun theDispatchBoundaryNeverCallsPaidOrUnknownRoutes() = runBlocking {
+        val now = System.currentTimeMillis()
         val paid = free.copy(id = Uuid.random(), modelId = "vendor/paid")
         var calls = 0
         val fake = object : Provider<ProviderSetting> {
@@ -172,7 +182,12 @@ class ProgrammingModeTest {
                 providers = listOf(provider.copy(models = listOf(free, paid))),
                 freeRouter = FreeRouterSettings(approvedModelIds = listOf(free.id, paid.id)),
             ).grantConsent(provider, listOf(free), setOf(ConsentScope.PROGRAMMING))
-                .recordModelCheck(ModelCheck(provider.id, free.id, modelCheckFingerprint(provider, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true)).programmingRoutes(),
+                .recordModelCheck(
+                    ModelCheck(
+                        provider.id, free.id, modelCheckFingerprint(provider, free), now, 1L, ModelCheckStatus.OK,
+                        toolsVerified = true, toolLevel = ToolCapabilityLevel.AGENT, toolVerifiedAt = now,
+                    ),
+                ).programmingRoutes(now = now),
             status = MutableStateFlow(null),
             allowed = ::isProgrammingRouteAllowed,
         )
@@ -182,6 +197,7 @@ class ProgrammingModeTest {
     }
 
     @Test fun pinnedProgrammingRoutesOnlyThePinnedModel() {
+        val now = System.currentTimeMillis()
         val other = free.copy(id = Uuid.random(), modelId = "vendor/other:free")
         val p = provider.copy(models = listOf(free, other))
         var settings = Settings(
@@ -192,15 +208,21 @@ class ProgrammingModeTest {
             ),
         ).grantConsent(p, listOf(free, other), setOf(ConsentScope.PROGRAMMING))
         settings = settings.recordModelCheck(
-            ModelCheck(p.id, free.id, modelCheckFingerprint(p, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true),
+            ModelCheck(
+                p.id, free.id, modelCheckFingerprint(p, free), now, 1L, ModelCheckStatus.OK,
+                toolsVerified = true, toolLevel = ToolCapabilityLevel.AGENT, toolVerifiedAt = now,
+            ),
         ).recordModelCheck(
-            ModelCheck(p.id, other.id, modelCheckFingerprint(p, other), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true),
+            ModelCheck(
+                p.id, other.id, modelCheckFingerprint(p, other), now, 1L, ModelCheckStatus.OK,
+                toolsVerified = true, toolLevel = ToolCapabilityLevel.AGENT, toolVerifiedAt = now,
+            ),
         )
-        assertEquals(listOf(free.id), settings.programmingRoutesForSelection(selectedModelId = free.id).map { it.model.id })
+        assertEquals(listOf(free.id), settings.programmingRoutesForSelection(selectedModelId = free.id, now = now).map { it.model.id })
         // Pinned model without PROGRAMMING consent: empty, never the other model.
         val revoked = settings.revokeConsent(p, free, ConsentScope.PROGRAMMING)
-        assertTrue(revoked.programmingRoutesForSelection(selectedModelId = free.id).isEmpty())
-        assertTrue(settings.programmingRoutesForSelection(selectedModelId = null).isEmpty())
+        assertTrue(revoked.programmingRoutesForSelection(selectedModelId = free.id, now = now).isEmpty())
+        assertTrue(settings.programmingRoutesForSelection(selectedModelId = null, now = now).isEmpty())
     }
 
     @Test fun auxiliaryAssistantSettingsAreNotInheritedByProgramming() {
