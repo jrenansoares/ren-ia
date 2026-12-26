@@ -76,7 +76,10 @@ class ChatTurnContext(
     val programmingMode: Boolean = false,
     val programmingAutoApprove: Boolean = false,
     val openCode: Boolean = false,
-)
+) {
+    /** Ranked chat routes computed once for this turn (preserving exploration/hysteresis consistency). */
+    internal var automaticChatRoutes: List<FreeRoute> = emptyList()
+}
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
 class ChatRequestFactory(
@@ -146,15 +149,41 @@ class ChatRequestFactory(
             ModelSelectionMode.AUTO -> null
             ModelSelectionMode.PREFERRED, ModelSelectionMode.PINNED -> selectedModel?.id
         }
+        val isNewConversation = conversation.currentMessages.none {
+            it.role == me.rerere.ai.core.MessageRole.ASSISTANT
+        }
+        val lastConversationModelId = conversation.currentMessages.lastOrNull {
+            it.role == me.rerere.ai.core.MessageRole.ASSISTANT
+        }?.modelId
+        val rankedChatRoutes = if (!programming && settings.freeRouter.enabled && selectionMode != ModelSelectionMode.PINNED) {
+            settings.rankChatRoutes(
+                ChatRankingRequest(
+                    task = task,
+                    messages = conversation.currentMessages,
+                    preferredModelId = preferredModelId,
+                    selectionMode = selectionMode,
+                    lastConversationModelId = lastConversationModelId,
+                    isNewConversation = isNewConversation,
+                    requireVision = needsVision,
+                    requireTools = needsTools,
+                ),
+            ).routes
+        } else {
+            emptyList()
+        }
         val automatic = if ((settings.freeRouter.enabled || programming) &&
             (programming || selectionMode != ModelSelectionMode.PINNED)
         ) {
-            (if (programming) settings.programmingRoutes(task, preferredModelId) else settings.automaticRoutes(task, preferredModelId))
-                .filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == selectedModel?.id }
-                .firstOrNull {
-                (!needsVision || me.rerere.ai.provider.Modality.IMAGE in it.model.inputModalities) &&
-                    (!needsTools || me.rerere.ai.provider.ModelAbility.TOOL in it.model.abilities || it.toolsVerified)
-            }?.model
+            if (programming) {
+                settings.programmingRoutes(task, preferredModelId)
+                    .filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == selectedModel?.id }
+                    .firstOrNull {
+                        (!needsVision || me.rerere.ai.provider.Modality.IMAGE in it.model.inputModalities) &&
+                            (!needsTools || me.rerere.ai.provider.ModelAbility.TOOL in it.model.abilities || it.toolsVerified)
+                    }?.model
+            } else {
+                rankedChatRoutes.firstOrNull()?.model
+            }
                 ?: error(
                     context.getString(
                         if (programming) R.string.programming_route_required else R.string.projeto_router_empty
@@ -211,7 +240,9 @@ class ChatRequestFactory(
             programmingMode = programming,
             programmingAutoApprove = autoApprove,
             openCode = openCode,
-        )
+        ).apply {
+            automaticChatRoutes = rankedChatRoutes
+        }
     }
 
     /**
@@ -228,19 +259,22 @@ class ChatRequestFactory(
         val router = if ((turn.settings.freeRouter.enabled || turn.programmingMode) &&
             (turn.programmingMode || selectionMode != ModelSelectionMode.PINNED)
         ) {
-            FreeRoutingProvider(
-                { setting -> usageRecorder.wrap(providerManager.getProviderByType(setting), usageTag) },
-                (if (turn.programmingMode) {
-                    turn.settings.programmingRoutes(
-                        messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
-                        if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
-                    )
-                } else {
+            val candidates = if (turn.programmingMode) {
+                turn.settings.programmingRoutes(
+                    messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
+                    if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
+                )
+            } else {
+                turn.automaticChatRoutes.ifEmpty {
                     turn.settings.automaticRoutes(
                         messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
                         if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
                     )
-                }).filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == turn.model.id },
+                }
+            }.filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == turn.model.id }
+            FreeRoutingProvider(
+                { setting -> usageRecorder.wrap(providerManager.getProviderByType(setting), usageTag) },
+                candidates,
                 processingStatus,
                 allowed = if (turn.programmingMode) ::isProgrammingRouteAllowed else ::isAutomaticRouteCandidate,
                 observe = routingObserver::record,

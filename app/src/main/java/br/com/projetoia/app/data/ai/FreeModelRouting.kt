@@ -33,6 +33,8 @@ internal data class FreeRoute(
     /** Live probe can override missing or stale catalog metadata. */
     val toolsVerified: Boolean = false,
     val credentialId: String = "",
+    val selectionReason: AutoSelectionReason? = null,
+    val predictedTtftP75Ms: Double? = null,
 )
 
 /**
@@ -146,36 +148,37 @@ internal fun Settings.automaticRoutes(
     preferredModelId: Uuid? = null,
     scope: ConsentScope = ConsentScope.CHAT,
     now: Long = System.currentTimeMillis(),
-): List<FreeRoute> =
-    providers.flatMap { provider ->
-        // Every legacy key is its own logical credential with its own
-        // check, health, cooldown and consent. No invisible rotation.
-        provider.resolvedCredentials().flatMap { credential ->
-            provider.models.filter { model ->
-                model.id in freeRouter.approvedModelIds && model.id !in freeRouter.excludedModelIds &&
-                    isAutomaticRouteCandidate(credential.provider, model) &&
-                    hasPassedModelCheck(credential.provider, model) &&
-                    catalogAllows(provider, model) && providerReady(provider, now) &&
-                    !isCredentialInCooldown(credential.provider, now) &&
-                    effectiveRouteCooldownUntil(credential.provider, model) <= now &&
-                    (isConfirmedFreeProbe(credential.provider, model) ||
-                        hasConsent(credential.provider, model, scope))
-            }.map { model ->
-                FreeRoute(
-                    credential.provider,
-                    model,
-                    modelCheck(credential.provider, model)?.toolsVerified == true,
-                    credential.credentialId,
-                )
-            }
+): List<FreeRoute> {
+    if (scope == ConsentScope.CHAT) {
+        val mode = if (preferredModelId != null) {
+            if (freeRouter.selectionMode == ModelSelectionMode.PINNED) ModelSelectionMode.PINNED else ModelSelectionMode.PREFERRED
+        } else {
+            ModelSelectionMode.AUTO
         }
-    }.sortedWith(
+        return rankChatRoutes(
+            ChatRankingRequest(
+                task = task,
+                preferredModelId = preferredModelId,
+                selectionMode = mode,
+                isNewConversation = false,
+                now = now,
+                explorationRoll = 1.0,
+            ),
+        ).routes
+    }
+    return evaluateAutomaticRoutes(
+        RouteHardFilterSpec(
+            scope = scope,
+            now = now,
+        ),
+    ).eligible.sortedWith(
         compareBy<FreeRoute> { if (it.model.id == preferredModelId) 0 else 1 }
             .thenBy { providerFallbackPriority(it.provider) }
             .thenByDescending { routeScore(it.model, task) + routeLearningScore(routeHealth(it.provider, it.model)) }
             .thenBy { freeRouter.approvedModelIds.indexOf(it.model.id) }
             .thenBy { it.credentialId },
     )
+}
 
 internal fun routingFailureCode(error: Throwable): Int? =
     (error as? ProviderHttpException)?.statusCode ?: error.cause?.let { routingFailureCode(it) } ?: Regex("(?<![0-9])(401|402|403|404|408|429|500|502|503|504)(?![0-9])")
