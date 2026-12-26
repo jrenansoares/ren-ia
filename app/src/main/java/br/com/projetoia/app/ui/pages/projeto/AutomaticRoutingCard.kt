@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,10 +34,21 @@ internal fun AutomaticRoutingCard() {
     val manager = koinInject<ProviderCatalogManager>()
     val settings by store.settingsFlow.collectAsStateWithLifecycle()
     val progress by manager.progress.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     val configured = settings.providers.filter { p ->
         p.enabled && p is ProviderSetting.ApiKey && (p.apiKey.isNotBlank() || isPollinationsAnonymousProvider(p))
+    }
+    val currentChatPick = remember(settings) {
+        settings.rankChatRoutes(
+            ChatRankingRequest(
+                selectionMode = settings.freeRouter.selectionMode,
+                preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) null else settings.chatModelId,
+                isNewConversation = false,
+                explorationRoll = 1.0,
+            ),
+        ).selected
     }
     CardGroup(modifier = Modifier.fillMaxWidth()) {
         formItem {
@@ -47,6 +59,18 @@ internal fun AutomaticRoutingCard() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                currentChatPick?.let { pick ->
+                    val modelName = pick.route.model.displayName.ifBlank { pick.route.model.modelId }
+                    val shortReason = context.formatAutoSelectionReason(
+                        pick.reason,
+                        pick.breakdown.predictedTtftP75Ms.takeIf { pick.breakdown.ttftMeasured },
+                    )
+                    Text(
+                        stringResource(R.string.ren_auto_current_chat, pick.route.provider.name, modelName, shortReason),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (progress.running) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text(stringResource(R.string.ren_auto_progress, progress.completed, progress.total, progress.tested))

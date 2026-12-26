@@ -280,6 +280,7 @@ class ChatRequestFactory(
                 observe = routingObserver::record,
                 mode = if (turn.programmingMode) TelemetryMode.PROGRAMMING else TelemetryMode.CHAT,
                 inferenceLimiter = inferenceLimiter,
+                statusFormatter = { route, reason -> context.formatAutoRouteStatus(route, reason) },
             )
         } else {
             null

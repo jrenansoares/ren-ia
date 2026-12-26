@@ -26,9 +26,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import br.com.projetoia.app.data.ai.ChatRankingRequest
+import br.com.projetoia.app.data.ai.QUALITY_PRIOR_CATALOG_METADATA
+import br.com.projetoia.app.data.ai.RouteBlockReason
+import br.com.projetoia.app.data.ai.formatAutoSelectionReason
+import br.com.projetoia.app.data.ai.formatRouteBlockReason
 import br.com.projetoia.app.data.ai.isAutomaticRouteCandidate
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
 import br.com.projetoia.app.data.ai.ConsentScope
@@ -37,6 +43,7 @@ import br.com.projetoia.app.data.ai.grantConsent
 import br.com.projetoia.app.data.ai.hasChatConsent
 import br.com.projetoia.app.data.ai.hasProgrammingConsent
 import br.com.projetoia.app.data.ai.isProgrammingRouteAllowed
+import br.com.projetoia.app.data.ai.rankChatRoutes
 import br.com.projetoia.app.data.ai.revokeConsent
 import br.com.projetoia.app.data.ai.hasPassedModelCheck
 import br.com.projetoia.app.data.ai.providerFallbackPriority
@@ -58,9 +65,24 @@ import androidx.compose.runtime.setValue
 fun FreeRouterPage() {
     val store = koinInject<SettingsStore>()
     val settings by store.settingsFlow.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val nav = LocalNavController.current
     var pendingCostAuthorization by remember { mutableStateOf<Pair<ProviderSetting, Model>?>(null) }
+    val chatDecision = remember(settings) {
+        settings.rankChatRoutes(
+            ChatRankingRequest(
+                selectionMode = settings.freeRouter.selectionMode,
+                preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) null else settings.chatModelId,
+                isNewConversation = false,
+                explorationRoll = 1.0,
+            ),
+        )
+    }
+    val blockReasonsByRoute = remember(chatDecision) {
+        chatDecision.blocked.groupBy { it.provider.id to it.model.id }
+            .mapValues { (_, entries) -> entries.first().reason }
+    }
     val available = settings.providers.flatMap { provider ->
         provider.models.filter { isAutomaticRouteCandidate(provider, it) }.map { provider to it }
     }.sortedWith(compareBy<Pair<ProviderSetting, Model>> { providerFallbackPriority(it.first) }.thenBy { routeScore(it.second, "programação código") })
@@ -88,6 +110,31 @@ fun FreeRouterPage() {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            chatDecision.selected?.let { pick ->
+                item {
+                    val modelName = pick.route.model.displayName.ifBlank { pick.route.model.modelId }
+                    val shortReason = context.formatAutoSelectionReason(
+                        pick.reason,
+                        pick.breakdown.predictedTtftP75Ms.takeIf { pick.breakdown.ttftMeasured },
+                    )
+                    CardGroup {
+                        item(
+                            headlineContent = {
+                                Text(stringResource(R.string.ren_auto_current_chat, pick.route.provider.name, modelName, shortReason))
+                            },
+                            supportingContent = {
+                                Text(
+                                    stringResource(
+                                        R.string.ren_auto_prior_info,
+                                        QUALITY_PRIOR_CATALOG_METADATA.version,
+                                        QUALITY_PRIOR_CATALOG_METADATA.updatedDate,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
             }
             item {
                 TextButton(onClick = { nav.navigate(Screen.ModelChecks) }) {
@@ -195,6 +242,9 @@ fun FreeRouterPage() {
                 val confirmedFree = settings.isConfirmedFreeProbe(provider, model)
                 val costAcknowledged = settings.hasChatConsent(provider, model)
                 val routeReady = verified && (confirmedFree || costAcknowledged)
+                val blockReason = blockReasonsByRoute[provider.id to model.id]?.takeIf { reason ->
+                    checked && reason !in setOf(RouteBlockReason.NOT_APPROVED, RouteBlockReason.NOT_VERIFIED_CHECK)
+                }
                 fun toggle() {
                     if (!routeReady) {
                         if (verified && !confirmedFree && !costAcknowledged) pendingCostAuthorization = provider to model
@@ -213,7 +263,9 @@ fun FreeRouterPage() {
                         onClick = { toggle() },
                         headlineContent = { Text(model.displayName.ifBlank { model.modelId }) },
                         supportingContent = {
-                            Text("${provider.name} · ${if (verified) stringResource(R.string.projeto_model_check_ok) else stringResource(R.string.projeto_model_check_not_tested)} · ${stringResource(if (confirmedFree) R.string.projeto_router_price_free else if (costAcknowledged) R.string.projeto_router_price_confirmed else R.string.projeto_router_price_unknown)}")
+                            val base = "${provider.name} · ${if (verified) stringResource(R.string.projeto_model_check_ok) else stringResource(R.string.projeto_model_check_not_tested)} · ${stringResource(if (confirmedFree) R.string.projeto_router_price_free else if (costAcknowledged) R.string.projeto_router_price_confirmed else R.string.projeto_router_price_unknown)}"
+                            val withReason = if (blockReason != null) "$base · ${context.formatRouteBlockReason(blockReason)}" else base
+                            Text(withReason)
                         },
                         trailingContent = { Checkbox(checked = checked, enabled = routeReady || (verified && !confirmedFree), onCheckedChange = { toggle() }) },
                     )
