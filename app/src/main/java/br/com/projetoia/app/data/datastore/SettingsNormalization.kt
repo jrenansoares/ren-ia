@@ -295,6 +295,11 @@ internal fun Settings.withoutInvalidReferences(): Settings {
                     provider.id == stats.providerId && provider.models.any { it.id == stats.modelId }
                 }
             }.distinctBy { listOf(it.providerId, it.credentialId, it.modelId, it.mode, it.inputBucket) },
+            probeBudget = settings.freeRouter.probeBudget.copy(
+                records = settings.freeRouter.probeBudget.records.filter { record ->
+                    settings.providers.any { it.id == record.providerId }
+                },
+            ),
         ),
         modeInjections = settings.modeInjections.distinctBy { it.id },
         lorebooks = settings.lorebooks.distinctBy { it.id },

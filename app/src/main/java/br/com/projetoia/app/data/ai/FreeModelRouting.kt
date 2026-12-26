@@ -190,6 +190,7 @@ internal class FreeRoutingProvider(
     private val observe: suspend (FreeRoute, RouteObservation) -> Unit = { _, _ -> },
     private val mode: TelemetryMode = TelemetryMode.CHAT,
     private val clockNanos: () -> Long = System::nanoTime,
+    private val inferenceLimiter: InferenceActivityLimiter? = null,
 ) : Provider<ProviderSetting> {
     var activeModelId: Uuid? = null
         private set
@@ -222,6 +223,7 @@ internal class FreeRoutingProvider(
         if (error !is IOException && code == null) return null
         val classification = classifyRoutingFailure(error = error, httpStatus = code)
         cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
+        inferenceLimiter?.recordFailureSignal(route.provider.id, route.credentialId, route.model.id, classification)
         if (classification.cooldownScope == CooldownScope.CREDENTIAL) {
             blockedCredentials += route.credentialId
         }
@@ -248,200 +250,214 @@ internal class FreeRoutingProvider(
         ((clockNanos() - startNanos) / 1_000_000L).coerceAtLeast(1L)
 
     override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): TextGenerationResult {
-        var last: Throwable? = null
-        val bucket = inputSizeBucketForMessages(messages, params.tools.size)
-        for (route in routes(params)) {
-            if (route.credentialId in blockedCredentials) continue
-            select(route)
-            val startedNanos = clockNanos()
-            try {
-                val result = resolve(route.provider).generateText(route.provider, messages, params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies))
-                val totalMs = elapsedMsSince(startedNanos)
-                val meta = result.metadata.mergedWithActualModel(result.model)
-                if (!result.message.hasMeaningfulOutput()) {
-                    val classification = classifyRoutingFailure(semanticFailure = FailureClass.EMPTY_OUTPUT)
-                    cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
+        val lease = inferenceLimiter?.beginRealInference()
+        return try {
+            var last: Throwable? = null
+            val bucket = inputSizeBucketForMessages(messages, params.tools.size)
+            for (route in routes(params)) {
+                if (route.credentialId in blockedCredentials) continue
+                select(route)
+                val startedNanos = clockNanos()
+                try {
+                    val result = resolve(route.provider).generateText(route.provider, messages, params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies))
+                    val totalMs = elapsedMsSince(startedNanos)
+                    val meta = result.metadata.mergedWithActualModel(result.model)
+                    if (!result.message.hasMeaningfulOutput()) {
+                        val classification = classifyRoutingFailure(semanticFailure = FailureClass.EMPTY_OUTPUT)
+                        cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
+                        inferenceLimiter?.recordFailureSignal(route.provider.id, route.credentialId, route.model.id, classification)
+                        report(route, RouteObservation(
+                            succeeded = false,
+                            durationMs = totalMs,
+                            totalLatencyMs = totalMs,
+                            httpStatus = meta?.httpStatus,
+                            responseMetadata = meta,
+                            actualModel = meta?.actualModel,
+                            failureClass = FailureClass.EMPTY_OUTPUT,
+                            cooldownScope = classification.cooldownScope,
+                            mode = mode,
+                            inputBucket = bucket,
+                            emptyOutput = true,
+                        ))
+                        last = IOException("Provider returned empty response")
+                        continue
+                    }
+                    inferenceLimiter?.clearBackoff(route.provider.id, route.credentialId, route.model.id)
+                    val completionTokens = result.usage?.completionTokens?.takeIf { it > 0 }
+                    val tps = completionTokens?.let { (it * 1_000.0) / totalMs }
+                    report(route, RouteObservation(
+                        succeeded = true,
+                        durationMs = totalMs,
+                        meaningfulTtftMs = null,
+                        totalLatencyMs = totalMs,
+                        completionTokens = completionTokens,
+                        outputTokensPerSecond = tps,
+                        httpStatus = meta?.httpStatus,
+                        responseMetadata = meta,
+                        actualModel = meta?.actualModel,
+                        mode = mode,
+                        inputBucket = bucket,
+                    ))
+                    return result
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    val totalMs = elapsedMsSince(startedNanos)
+                    val httpError = error as? ProviderHttpException
+                    val classification = classifyRoutingFailure(error = error)
                     report(route, RouteObservation(
                         succeeded = false,
                         durationMs = totalMs,
                         totalLatencyMs = totalMs,
-                        httpStatus = meta?.httpStatus,
-                        responseMetadata = meta,
-                        actualModel = meta?.actualModel,
-                        failureClass = FailureClass.EMPTY_OUTPUT,
+                        httpStatus = routingFailureCode(error),
+                        retryAfterMs = httpError?.retryAfterMs,
+                        responseMetadata = httpError?.metadata,
+                        failureClass = classification.failureClass,
                         cooldownScope = classification.cooldownScope,
                         mode = mode,
                         inputBucket = bucket,
-                        emptyOutput = true,
                     ))
-                    last = IOException("Provider returned empty response")
-                    continue
+                    if (failed(route, error) == null) throw error
+                    last = error
                 }
-                val completionTokens = result.usage?.completionTokens?.takeIf { it > 0 }
-                val tps = completionTokens?.let { (it * 1_000.0) / totalMs }
-                report(route, RouteObservation(
-                    succeeded = true,
-                    durationMs = totalMs,
-                    meaningfulTtftMs = null,
-                    totalLatencyMs = totalMs,
-                    completionTokens = completionTokens,
-                    outputTokensPerSecond = tps,
-                    httpStatus = meta?.httpStatus,
-                    responseMetadata = meta,
-                    actualModel = meta?.actualModel,
-                    mode = mode,
-                    inputBucket = bucket,
-                ))
-                return result
-            } catch (error: Exception) {
-                currentCoroutineContext().ensureActive()
-                val totalMs = elapsedMsSince(startedNanos)
-                val httpError = error as? ProviderHttpException
-                val classification = classifyRoutingFailure(error = error)
-                report(route, RouteObservation(
-                    succeeded = false,
-                    durationMs = totalMs,
-                    totalLatencyMs = totalMs,
-                    httpStatus = routingFailureCode(error),
-                    retryAfterMs = httpError?.retryAfterMs,
-                    responseMetadata = httpError?.metadata,
-                    failureClass = classification.failureClass,
-                    cooldownScope = classification.cooldownScope,
-                    mode = mode,
-                    inputBucket = bucket,
-                ))
-                if (failed(route, error) == null) throw error
-                last = error
             }
+            throw IllegalStateException("Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde.", last)
+        } finally {
+            if (lease != null) inferenceLimiter.endRealInference(lease)
         }
-        throw IllegalStateException("Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde.", last)
     }
 
     override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): Flow<StreamChunk> = flow {
-        var last: Throwable? = null
-        val bucket = inputSizeBucketForMessages(messages, params.tools.size)
-        for (route in routes(params)) {
-            if (route.credentialId in blockedCredentials) continue
-            select(route)
-            var emittedUserFacing = false
-            var hasMeaningfulOutput = false
-            var firstMeaningfulOutputMs: Long? = null
-            var firstReasoningMs: Long? = null
-            var responseMeta: me.rerere.ai.provider.ProviderResponseMetadata? = null
-            var actualModel: String? = null
-            var mergedUsage: me.rerere.ai.core.TokenUsage? = null
-            var pendingFinish: StreamChunk.Finish? = null
-            val startedNanos = clockNanos()
-            try {
-                resolve(route.provider).streamText(route.provider, messages, params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies)).collect { chunk ->
-                    when (chunk) {
-                        is StreamChunk.ResponseMetadata -> {
-                            responseMeta = chunk.metadata
-                        }
-                        is StreamChunk.Usage -> {
-                            mergedUsage = if (mergedUsage == null) chunk.usage else me.rerere.ai.core.TokenUsage(
-                                promptTokens = maxOf(mergedUsage!!.promptTokens, chunk.usage.promptTokens),
-                                completionTokens = maxOf(mergedUsage!!.completionTokens, chunk.usage.completionTokens),
-                                totalTokens = maxOf(mergedUsage!!.totalTokens, chunk.usage.totalTokens),
-                                cachedTokens = maxOf(mergedUsage!!.cachedTokens, chunk.usage.cachedTokens),
-                            )
-                            emit(chunk)
-                        }
-                        is StreamChunk.Annotations -> {
-                            emit(chunk)
-                        }
-                        is StreamChunk.Finish -> {
-                            actualModel = sanitizeObservedModel(chunk.model) ?: actualModel
-                            pendingFinish = chunk
-                        }
-                        is StreamChunk.ReasoningDelta -> {
-                            if (chunk.isReasoningContentChunk() && firstReasoningMs == null) {
-                                firstReasoningMs = elapsedMsSince(startedNanos)
+        val lease = inferenceLimiter?.beginRealInference()
+        try {
+            var last: Throwable? = null
+            val bucket = inputSizeBucketForMessages(messages, params.tools.size)
+            for (route in routes(params)) {
+                if (route.credentialId in blockedCredentials) continue
+                select(route)
+                var emittedUserFacing = false
+                var hasMeaningfulOutput = false
+                var firstMeaningfulOutputMs: Long? = null
+                var firstReasoningMs: Long? = null
+                var responseMeta: me.rerere.ai.provider.ProviderResponseMetadata? = null
+                var actualModel: String? = null
+                var mergedUsage: me.rerere.ai.core.TokenUsage? = null
+                var pendingFinish: StreamChunk.Finish? = null
+                val startedNanos = clockNanos()
+                try {
+                    resolve(route.provider).streamText(route.provider, messages, params.copy(model = requestModel(route), customHeaders = route.model.customHeaders, customBody = route.model.customBodies)).collect { chunk ->
+                        when (chunk) {
+                            is StreamChunk.ResponseMetadata -> {
+                                responseMeta = chunk.metadata
                             }
-                            emittedUserFacing = true
-                            emit(chunk)
-                        }
-                        else -> {
-                            if (chunk.isMeaningfulOutputChunk()) {
-                                hasMeaningfulOutput = true
-                                if (firstMeaningfulOutputMs == null) {
-                                    firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
+                            is StreamChunk.Usage -> {
+                                mergedUsage = if (mergedUsage == null) chunk.usage else me.rerere.ai.core.TokenUsage(
+                                    promptTokens = maxOf(mergedUsage!!.promptTokens, chunk.usage.promptTokens),
+                                    completionTokens = maxOf(mergedUsage!!.completionTokens, chunk.usage.completionTokens),
+                                    totalTokens = maxOf(mergedUsage!!.totalTokens, chunk.usage.totalTokens),
+                                    cachedTokens = maxOf(mergedUsage!!.cachedTokens, chunk.usage.cachedTokens),
+                                )
+                                emit(chunk)
+                            }
+                            is StreamChunk.Annotations -> {
+                                emit(chunk)
+                            }
+                            is StreamChunk.Finish -> {
+                                actualModel = sanitizeObservedModel(chunk.model) ?: actualModel
+                                pendingFinish = chunk
+                            }
+                            is StreamChunk.ReasoningDelta -> {
+                                if (chunk.isReasoningContentChunk() && firstReasoningMs == null) {
+                                    firstReasoningMs = elapsedMsSince(startedNanos)
                                 }
-                            }
-                            if (!chunk.isMetadataOrFramingChunk()) {
                                 emittedUserFacing = true
+                                emit(chunk)
                             }
-                            emit(chunk)
+                            else -> {
+                                if (chunk.isMeaningfulOutputChunk()) {
+                                    hasMeaningfulOutput = true
+                                    if (firstMeaningfulOutputMs == null) {
+                                        firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
+                                    }
+                                }
+                                if (!chunk.isMetadataOrFramingChunk()) {
+                                    emittedUserFacing = true
+                                }
+                                emit(chunk)
+                            }
                         }
                     }
-                }
-                val totalMs = elapsedMsSince(startedNanos)
-                val mergedMeta = responseMeta.mergedWithActualModel(actualModel)
-                if (!hasMeaningfulOutput) {
-                    val classification = classifyRoutingFailure(semanticFailure = FailureClass.EMPTY_OUTPUT)
-                    cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
+                    val totalMs = elapsedMsSince(startedNanos)
+                    val mergedMeta = responseMeta.mergedWithActualModel(actualModel)
+                    if (!hasMeaningfulOutput) {
+                        val classification = classifyRoutingFailure(semanticFailure = FailureClass.EMPTY_OUTPUT)
+                        cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
+                        inferenceLimiter?.recordFailureSignal(route.provider.id, route.credentialId, route.model.id, classification)
+                        report(route, RouteObservation(
+                            succeeded = false,
+                            durationMs = totalMs,
+                            totalLatencyMs = totalMs,
+                            reasoningTtftMs = firstReasoningMs,
+                            httpStatus = mergedMeta?.httpStatus,
+                            responseMetadata = mergedMeta,
+                            actualModel = mergedMeta?.actualModel,
+                            failureClass = FailureClass.EMPTY_OUTPUT,
+                            cooldownScope = classification.cooldownScope,
+                            mode = mode,
+                            inputBucket = bucket,
+                            emptyOutput = true,
+                        ))
+                        if (!emittedUserFacing) {
+                            last = IOException("Provider returned empty response")
+                            continue
+                        }
+                        pendingFinish?.let { emit(it) }
+                        return@flow
+                    }
+                    inferenceLimiter?.clearBackoff(route.provider.id, route.credentialId, route.model.id)
+                    pendingFinish?.let { emit(it) }
+                    val completionTokens = mergedUsage?.completionTokens?.takeIf { it > 0 }
+                    val genWindowMs = (totalMs - (firstMeaningfulOutputMs ?: firstReasoningMs ?: 0L)).coerceAtLeast(1L)
+                    val tps = completionTokens?.let { (it * 1_000.0) / genWindowMs }
+                    report(route, RouteObservation(
+                        succeeded = true,
+                        durationMs = firstMeaningfulOutputMs ?: totalMs,
+                        meaningfulTtftMs = firstMeaningfulOutputMs,
+                        reasoningTtftMs = firstReasoningMs,
+                        totalLatencyMs = totalMs,
+                        completionTokens = completionTokens,
+                        outputTokensPerSecond = tps,
+                        httpStatus = mergedMeta?.httpStatus,
+                        responseMetadata = mergedMeta,
+                        actualModel = mergedMeta?.actualModel,
+                        mode = mode,
+                        inputBucket = bucket,
+                    ))
+                    return@flow
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    val totalMs = elapsedMsSince(startedNanos)
+                    val httpError = error as? ProviderHttpException
+                    val classification = classifyRoutingFailure(error = error)
                     report(route, RouteObservation(
                         succeeded = false,
                         durationMs = totalMs,
                         totalLatencyMs = totalMs,
                         reasoningTtftMs = firstReasoningMs,
-                        httpStatus = mergedMeta?.httpStatus,
-                        responseMetadata = mergedMeta,
-                        actualModel = mergedMeta?.actualModel,
-                        failureClass = FailureClass.EMPTY_OUTPUT,
+                        httpStatus = routingFailureCode(error),
+                        retryAfterMs = httpError?.retryAfterMs,
+                        responseMetadata = httpError?.metadata ?: responseMeta,
+                        failureClass = classification.failureClass,
                         cooldownScope = classification.cooldownScope,
                         mode = mode,
                         inputBucket = bucket,
-                        emptyOutput = true,
                     ))
-                    if (!emittedUserFacing) {
-                        last = IOException("Provider returned empty response")
-                        continue
-                    }
-                    pendingFinish?.let { emit(it) }
-                    return@flow
+                    if (emittedUserFacing || failed(route, error) == null) throw error
+                    last = error
                 }
-                pendingFinish?.let { emit(it) }
-                val completionTokens = mergedUsage?.completionTokens?.takeIf { it > 0 }
-                val genWindowMs = (totalMs - (firstMeaningfulOutputMs ?: firstReasoningMs ?: 0L)).coerceAtLeast(1L)
-                val tps = completionTokens?.let { (it * 1_000.0) / genWindowMs }
-                report(route, RouteObservation(
-                    succeeded = true,
-                    durationMs = firstMeaningfulOutputMs ?: totalMs,
-                    meaningfulTtftMs = firstMeaningfulOutputMs,
-                    reasoningTtftMs = firstReasoningMs,
-                    totalLatencyMs = totalMs,
-                    completionTokens = completionTokens,
-                    outputTokensPerSecond = tps,
-                    httpStatus = mergedMeta?.httpStatus,
-                    responseMetadata = mergedMeta,
-                    actualModel = mergedMeta?.actualModel,
-                    mode = mode,
-                    inputBucket = bucket,
-                ))
-                return@flow
-            } catch (error: Exception) {
-                currentCoroutineContext().ensureActive()
-                val totalMs = elapsedMsSince(startedNanos)
-                val httpError = error as? ProviderHttpException
-                val classification = classifyRoutingFailure(error = error)
-                report(route, RouteObservation(
-                    succeeded = false,
-                    durationMs = totalMs,
-                    totalLatencyMs = totalMs,
-                    reasoningTtftMs = firstReasoningMs,
-                    httpStatus = routingFailureCode(error),
-                    retryAfterMs = httpError?.retryAfterMs,
-                    responseMetadata = httpError?.metadata ?: responseMeta,
-                    failureClass = classification.failureClass,
-                    cooldownScope = classification.cooldownScope,
-                    mode = mode,
-                    inputBucket = bucket,
-                ))
-                if (emittedUserFacing || failed(route, error) == null) throw error
-                last = error
             }
+            throw IllegalStateException("Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde.", last)
+        } finally {
+            if (lease != null) inferenceLimiter.endRealInference(lease)
         }
-        throw IllegalStateException("Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde.", last)
     }
 }

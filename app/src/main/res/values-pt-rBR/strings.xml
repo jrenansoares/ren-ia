@@ -299,6 +299,8 @@
   <string name="ren_auto_description">Atualiza o catálogo ao abrir o app, no máximo a cada 12 horas. Verifica poucos candidatos, reutiliza resultados e aprende com sucesso, falhas e tempo de resposta.</string>
   <string name="ren_auto_start">Verificar e selecionar automaticamente</string>
   <string name="ren_auto_pause">Pausar verificações automáticas</string>
+  <string name="ren_auto_resume">Retomar verificações automáticas</string>
+  <string name="ren_auto_paused_note">Reavaliação automática pausada.</string>
   <string name="ren_auto_consent">O Ren poderá testar até quatro candidatos por provedor e habilitar os que responderem. Marque os provedores cujas cotas ou créditos podem ser usados nos testes e no chat, apenas nos modelos atuais do catálogo. Modelos novos que surgirem depois não são autorizados automaticamente. Desmarcar um provedor revoga essa autorização de testes e chat. O preço não é confirmado automaticamente. Autorizações individuais existentes continuam válidas.</string>
   <string name="ren_auto_openrouter_free">OpenRouter · somente rotas gratuitas confirmadas</string>
   <string name="ren_auto_starter_free">Ren Inicial · IA gratuita pronta para uso sem chave</string>

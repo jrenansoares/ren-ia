@@ -88,6 +88,7 @@ class ChatRequestFactory(
     templateTransformer: TemplateTransformer,
     private val workspaceRepository: WorkspaceRepository,
     private val routingObserver: RoutingObserver,
+    private val inferenceLimiter: InferenceActivityLimiter = InferenceActivityLimiter(),
 ) {
     private val inputTransformers: List<InputMessageTransformer> = listOf(
         TimeReminderTransformer,
@@ -244,14 +245,18 @@ class ChatRequestFactory(
                 allowed = if (turn.programmingMode) ::isProgrammingRouteAllowed else ::isAutomaticRouteCandidate,
                 observe = routingObserver::record,
                 mode = if (turn.programmingMode) TelemetryMode.PROGRAMMING else TelemetryMode.CHAT,
+                inferenceLimiter = inferenceLimiter,
             )
         } else {
             null
         }
         val request = AgentRequest(
-            provider = router ?: usageRecorder.wrap(
-                providerManager.getProviderByType(turn.providerSetting),
-                usageTag,
+            provider = router ?: InferenceTrackingProvider(
+                usageRecorder.wrap(
+                    providerManager.getProviderByType(turn.providerSetting),
+                    usageTag,
+                ),
+                inferenceLimiter,
             ),
             providerSetting = turn.providerSetting,
             messages = messages,
@@ -321,11 +326,15 @@ class ChatRequestFactory(
                     allowed = if (turn.programmingMode) ::isProgrammingRouteAllowed else ::isAutomaticRouteCandidate,
                     observe = routingObserver::record,
                     mode = if (turn.programmingMode) TelemetryMode.PROGRAMMING else TelemetryMode.CHAT,
+                    inferenceLimiter = inferenceLimiter,
                 )
             } else {
-                usageRecorder.wrap(
-                    providerManager.getProviderByType(turn.providerSetting),
-                    UsageTag(UsageSource.COMPRESSION, turn.assistant.id, turn.conversationId),
+                InferenceTrackingProvider(
+                    usageRecorder.wrap(
+                        providerManager.getProviderByType(turn.providerSetting),
+                        UsageTag(UsageSource.COMPRESSION, turn.assistant.id, turn.conversationId),
+                    ),
+                    inferenceLimiter,
                 )
             }).generateText(
                 providerSetting = turn.providerSetting,

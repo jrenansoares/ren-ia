@@ -64,6 +64,8 @@ class OpenCodeChatRunner(
     private val providerManager: ProviderManager,
     private val usageRecorder: UsageRecorder,
     private val approvals: AgentApprovals,
+    private val inferenceLimiter: br.com.projetoia.app.data.ai.InferenceActivityLimiter =
+        br.com.projetoia.app.data.ai.InferenceActivityLimiter(),
 ) {
     fun run(
         turn: ChatTurnContext,
@@ -104,41 +106,43 @@ class OpenCodeChatRunner(
             var steps = 0
 
             val gateway = OpenAiCompatGateway(this) { request ->
-                activity("Aguardando resposta da IA gratuita")
-                // Authorizations and prices are read again for every model request, including retries.
-                val settings = settingsStore.awaitLoaded()
-                val needsVision = request.messages.any { m ->
-                    m.parts.any { it is UIMessagePart.Image } ||
-                        m.getTools().any { t -> t.output.any { it is UIMessagePart.Image } }
-                }
-                // In PINNED mode the gateway request cannot widen the route
-                // set: selection is anchored on the turn's pinned model.
-                val pinned = settings.freeRouter.selectionMode ==
-                    br.com.projetoia.app.data.ai.ModelSelectionMode.PINNED
-                val preferred = if (pinned) turn.model.id
-                    else runCatching { Uuid.parse(request.model) }.getOrNull() ?: turn.model.id
-                val candidates = if (pinned) {
-                    settings.programmingRoutesForSelection(task, preferred)
-                } else {
-                    // AUTO/PREFERRED: OpenCode's chosen model stays preferred
-                    // among eligible, consented routes.
-                    settings.programmingRoutes(task, preferred)
-                }
-                    .filter { !needsVision || Modality.IMAGE in it.model.inputModalities }
-                val first = candidates.firstOrNull() ?: error("Nenhuma API gratuita autorizada compatível")
-                val router = FreeRoutingProvider(
-                    { setting ->
-                        usageRecorder.wrap(
-                            providerManager.getProviderByType(setting),
-                            UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId),
-                        )
-                    },
-                    candidates,
-                    status,
-                    ::isAutomaticRouteCandidate,
-                    observe = RoutingObserver(settingsStore)::record,
-                    mode = br.com.projetoia.app.data.ai.TelemetryMode.PROGRAMMING,
-                )
+                inferenceLimiter.withRealInference {
+                    activity("Aguardando resposta da IA gratuita")
+                    // Authorizations and prices are read again for every model request, including retries.
+                    val settings = settingsStore.awaitLoaded()
+                    val needsVision = request.messages.any { m ->
+                        m.parts.any { it is UIMessagePart.Image } ||
+                            m.getTools().any { t -> t.output.any { it is UIMessagePart.Image } }
+                    }
+                    // In PINNED mode the gateway request cannot widen the route
+                    // set: selection is anchored on the turn's pinned model.
+                    val pinned = settings.freeRouter.selectionMode ==
+                        br.com.projetoia.app.data.ai.ModelSelectionMode.PINNED
+                    val preferred = if (pinned) turn.model.id
+                        else runCatching { Uuid.parse(request.model) }.getOrNull() ?: turn.model.id
+                    val candidates = if (pinned) {
+                        settings.programmingRoutesForSelection(task, preferred)
+                    } else {
+                        // AUTO/PREFERRED: OpenCode's chosen model stays preferred
+                        // among eligible, consented routes.
+                        settings.programmingRoutes(task, preferred)
+                    }
+                        .filter { !needsVision || Modality.IMAGE in it.model.inputModalities }
+                    val first = candidates.firstOrNull() ?: error("Nenhuma API gratuita autorizada compatível")
+                    val router = FreeRoutingProvider(
+                        { setting ->
+                            usageRecorder.wrap(
+                                providerManager.getProviderByType(setting),
+                                UsageTag(UsageSource.CHAT, turn.assistant.id, turn.conversationId),
+                            )
+                        },
+                        candidates,
+                        status,
+                        ::isAutomaticRouteCandidate,
+                        observe = RoutingObserver(settingsStore)::record,
+                        mode = br.com.projetoia.app.data.ai.TelemetryMode.PROGRAMMING,
+                        inferenceLimiter = inferenceLimiter,
+                    )
                 val result = router.generateText(
                     first.provider,
                     request.messages,
@@ -154,12 +158,13 @@ class OpenCodeChatRunner(
                         sessionId = turn.conversationId.toString(),
                     ),
                 )
-                active.set(candidates.firstOrNull { it.model.id == router.activeModelId } ?: first)
-                usage.set(usage.get().sum(result.usage))
-                lastUsage.set(result.usage)
-                steps++
-                activity("OpenCode recebeu a resposta da IA")
-                result
+                    active.set(candidates.firstOrNull { it.model.id == router.activeModelId } ?: first)
+                    usage.set(usage.get().sum(result.usage))
+                    lastUsage.set(result.usage)
+                    steps++
+                    activity("OpenCode recebeu a resposta da IA")
+                    result
+                }
             }
 
             var message = UIMessage(role = MessageRole.ASSISTANT, parts = emptyList())

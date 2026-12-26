@@ -113,6 +113,16 @@ val appModule = module {
         )
     }
 
+    single { br.com.projetoia.app.data.ai.InferenceActivityLimiter() }
+    single {
+        br.com.projetoia.app.data.ai.ProbeScheduler(
+            store = get(),
+            providerManager = get(),
+            limiter = get(),
+            scope = get<AppScope>(),
+        )
+    }
+
     single {
         ChatRequestFactory(
             context = get(),
@@ -123,20 +133,21 @@ val appModule = module {
             templateTransformer = get(),
             workspaceRepository = get(),
             routingObserver = get(),
+            inferenceLimiter = get(),
         )
     }
 
     single { RoutingObserver(get()) }
-    single { ProviderCatalogManager(get(), get(), get<AppScope>()) }
+    single { ProviderCatalogManager(get(), get(), get<AppScope>(), get()) }
     single { AgentApprovals() }
     single {
         ModelCheckManager(
             store = get(),
-            manager = get(),
             scope = get<AppScope>(),
+            probeScheduler = get(),
         )
     }
-    single { br.com.projetoia.app.data.ai.opencode.OpenCodeChatRunner(get(), get(), get(), get(), get()) }
+    single { br.com.projetoia.app.data.ai.opencode.OpenCodeChatRunner(get(), get(), get(), get(), get(), get()) }
     single {
         ChatService(
             context = get(),

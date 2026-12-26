@@ -88,11 +88,17 @@ internal fun Settings.automaticProbeCandidates(provider: ProviderSetting, force:
 
 internal data class AutomaticSelectionProgress(val running: Boolean = false, val completed: Int = 0, val total: Int = 0, val activeProviders: Set<Uuid> = emptySet(), val tested: Int = 0, val failedToSave: Boolean = false)
 
-/** Provider metadata is checked at most twice daily; inference probes need explicit/free consent. */
+/** Provider metadata is checked at most twice daily; inference probes go through the single budgeted ProbeScheduler. */
 internal class ProviderCatalogManager(
     private val store: SettingsStore,
     private val providers: ProviderManager,
     private val scope: CoroutineScope,
+    private val probeScheduler: ProbeScheduler = ProbeScheduler(
+        store = store,
+        providerManager = providers,
+        limiter = InferenceActivityLimiter(),
+        scope = scope,
+    ),
 ) {
     private val mutableProgress = MutableStateFlow(AutomaticSelectionProgress())
     val progress = mutableProgress.asStateFlow()
@@ -153,6 +159,16 @@ internal class ProviderCatalogManager(
 
     @Synchronized fun cancel() { pendingForce = false; pendingProviderId = null; job?.cancel() }
 
+    suspend fun pauseReevaluation() {
+        cancel()
+        probeScheduler.pauseReevaluation()
+    }
+
+    suspend fun resumeReevaluation() {
+        probeScheduler.resumeReevaluation()
+        probeScheduler.scheduleDrain()
+    }
+
     private suspend fun refresh(original: ProviderSetting, force: Boolean, explicitProvider: Boolean = false) {
         val listed: List<Model>
         try {
@@ -171,69 +187,17 @@ internal class ProviderCatalogManager(
         val provider = settings.providers.firstOrNull { it.id == original.id } ?: return
         val canAutoProbe = settings.freeRouter.automaticManagement || explicitProvider
         if (providerConnectionFingerprint(provider) != providerConnectionFingerprint(original) || !canAutoProbe) return
-        val now = System.currentTimeMillis()
-        val maxCandidates = if (explicitProvider) 8 else 4
-        val maxPassed = if (explicitProvider) 4 else 2
-        val candidates = settings.providerProbeCandidates(
-            provider = provider,
-            force = force,
-            now = now,
-            requireAutomaticManagement = !explicitProvider,
-            limit = maxCandidates,
-        )
-        var passed = 0
-        var probed = 0
-        // Each credential is probed separately; the probe budget counts
-        // credential+model pairs, never an invisible rotation.
-        credentialLoop@ for (credential in provider.resolvedCredentials()) {
-            for (model in candidates) {
-                if (probed >= maxCandidates || passed >= maxPassed) break@credentialLoop
-                val latest = store.awaitLoaded()
-                val currentProvider = latest.providers.firstOrNull { it.id == provider.id } ?: return
-                val currentCredential = currentProvider.resolvedCredentials()
-                    .firstOrNull { it.credentialId == credential.credentialId } ?: continue
-                val currentModel = currentProvider.models.firstOrNull { it.id == model.id } ?: continue
-                if ((!explicitProvider && !latest.freeRouter.automaticManagement) ||
-                    modelCheckFingerprint(currentCredential.provider, currentModel) !=
-                    modelCheckFingerprint(credential.provider, model)
-                ) return
-                if (!latest.isConfirmedFreeProbe(currentCredential.provider, currentModel) &&
-                    !latest.hasProbeConsent(currentCredential.provider, currentModel)
-                ) continue
-                probed++
-                val check = ModelProbe({ providers.getProviderByType(it) })
-                    .check(currentCredential.provider, currentModel)
-                store.update { current ->
-                    var updated = current.recordModelCheck(check)
-                    val p = updated.providers.firstOrNull { it.id == currentProvider.id }
-                    val m = p?.models?.firstOrNull { it.id == currentModel.id }
-                    if (p != null && m != null &&
-                        updated.modelCheck(currentCredential.provider, m)?.checkedAt == check.checkedAt
-                    ) {
-                        probeObservationOrNull(check)?.let { observation ->
-                            updated = updated.recordRouteObservation(
-                                FreeRoute(currentCredential.provider, m, credentialId = credential.credentialId),
-                                observation,
-                                now = check.checkedAt,
-                            )
-                        }
-                    }
-                    if (p != null && m != null && m.id !in updated.freeRouter.excludedModelIds &&
-                        (updated.freeRouter.automaticManagement || explicitProvider) &&
-                        updated.modelCheck(currentCredential.provider, m)?.status == ModelCheckStatus.OK &&
-                        (updated.isConfirmedFreeProbe(currentCredential.provider, m) ||
-                            updated.hasChatConsent(currentCredential.provider, m))
-                    ) {
-                        updated = updated.copy(freeRouter = updated.freeRouter.copy(
-                            enabled = updated.freeRouter.enabled || updated.freeRouter.automaticManagement,
-                            approvedModelIds = (updated.freeRouter.approvedModelIds + m.id).distinct(),
-                        ))
-                    }
-                    updated
+        if (!settings.freeRouter.probesPaused) {
+            val priority = if (explicitProvider) ProbePriority.ONBOARDING else ProbePriority.STEADY_STATE
+            probeScheduler.enqueueProviderCandidates(
+                providerId = provider.id,
+                priority = priority,
+                force = force,
+            )
+            probeScheduler.drainOnce { _, check, _ ->
+                if (check != null) {
+                    mutableProgress.update { it.copy(tested = it.tested + 1) }
                 }
-                mutableProgress.update { it.copy(tested = it.tested + 1) }
-                if (check.status == ModelCheckStatus.OK) passed++
-                if (check.status in setOf(ModelCheckStatus.AUTH_ERROR, ModelCheckStatus.QUOTA)) break
             }
         }
         // Previously checked models are reused without sending another prompt.

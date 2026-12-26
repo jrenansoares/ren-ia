@@ -2032,6 +2032,8 @@
   <string name="ren_auto_description">Refreshes the catalog when the app opens, at most every 12 hours. Checks a few candidates, reuses results and learns from success, failures and response time.</string>
   <string name="ren_auto_start">Check and select automatically</string>
   <string name="ren_auto_pause">Pause automatic checks</string>
+  <string name="ren_auto_resume">Resume automatic checks</string>
+  <string name="ren_auto_paused_note">Automatic re-evaluation is paused.</string>
   <string name="ren_auto_consent">Ren may check up to four candidates per provider and enable those that respond. Select the providers whose quota or credits may be used for checks and chat, only for the catalog models that exist now. New models appearing later are not authorized automatically. Unchecking a provider revokes this check and chat authorization. Prices are not automatically confirmed. Existing individual authorizations remain valid.</string>
   <string name="ren_auto_openrouter_free">OpenRouter · confirmed free routes only</string>
   <string name="ren_auto_starter_free">Ren Starter · free keyless AI ready to use</string>

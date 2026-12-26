@@ -60,9 +60,25 @@ internal fun AutomaticRoutingCard() {
                     ) {
                         Text(stringResource(R.string.ren_auto_start))
                     }
-                    if (settings.freeRouter.automaticManagement) TextButton(onClick = {
-                        scope.launch { manager.cancel(); store.update { it.copy(freeRouter = it.freeRouter.copy(automaticManagement = false)) } }
-                    }) { Text(stringResource(R.string.ren_auto_pause)) }
+                    if (settings.freeRouter.automaticManagement) {
+                        if (settings.freeRouter.probesPaused) {
+                            Text(
+                                stringResource(R.string.ren_auto_paused_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = {
+                                scope.launch {
+                                    manager.resumeReevaluation()
+                                    manager.start(force = false)
+                                }
+                            }) { Text(stringResource(R.string.ren_auto_resume)) }
+                        } else {
+                            TextButton(onClick = {
+                                scope.launch { manager.pauseReevaluation() }
+                            }) { Text(stringResource(R.string.ren_auto_pause)) }
+                        }
+                    }
                 }
                 if (progress.failedToSave) Text(stringResource(R.string.projeto_model_checks_save_error), color = MaterialTheme.colorScheme.error)
             }
@@ -89,7 +105,7 @@ internal fun AutomaticRoutingCard() {
                 confirm = false
                 scope.launch {
                     store.update { latest ->
-                        var next = latest.copy(freeRouter = latest.freeRouter.copy(automaticManagement = true,
+                        var next = latest.copy(freeRouter = latest.freeRouter.copy(automaticManagement = true, probesPaused = false,
                             providerAuthorizations = latest.freeRouter.providerAuthorizations.filterNot { a -> configured.any { it.id == a.providerId } }))
                         latest.providers.filter { p -> p.id in selected && configured.any { old -> old.id == p.id && providerConnectionFingerprint(old) == providerConnectionFingerprint(p) } }
                             .forEach { next = next.authorizeProviderRouting(it) }
@@ -100,6 +116,7 @@ internal fun AutomaticRoutingCard() {
                             .forEach { next = next.revokeProviderConsent(it, setOf(ConsentScope.PROBE, ConsentScope.CHAT)) }
                         next
                     }
+                    manager.resumeReevaluation()
                     manager.start(force = true)
                 }
             }) { Text(stringResource(R.string.ren_auto_confirm)) } },

@@ -228,4 +228,7 @@ data class FreeRouterSettings(
     // Fase 1.2: exponentially-decayed telemetry per route, mode and input bucket.
     val routeTelemetry: List<br.com.projetoia.app.data.ai.RouteTelemetryStats> = emptyList(),
     val legacyHealthTelemetryMigrated: Boolean = false,
+    // Fase 1.4: pause/resume state and rolling 24h probe budget (provider UUID + timestamp only).
+    val probesPaused: Boolean = false,
+    val probeBudget: br.com.projetoia.app.data.ai.ProbeBudgetState = br.com.projetoia.app.data.ai.ProbeBudgetState(),
 )
