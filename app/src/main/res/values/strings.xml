@@ -1980,6 +1980,7 @@
   <string name="projeto_model_checks_paid_body">The price of %2$s at %1$s cannot be confirmed automatically. The check may send up to two requests and consume quota or credits. It will not enable paid routing.</string>
   <string name="projeto_model_checks_confirm">Check once</string>
   <string name="projeto_model_check_ok">Responding</string>
+  <string name="projeto_model_check_inconclusive">Inconclusive (reasoning only)</string>
   <string name="projeto_model_check_not_tested">Not tested</string>
   <string name="projeto_model_check_timeout">Timed out</string>
   <string name="projeto_model_check_auth">Key rejected</string>

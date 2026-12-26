@@ -247,6 +247,7 @@
   <string name="projeto_model_checks_paid_body">Não foi possível confirmar o preço de %2$s em %1$s. A verificação pode enviar até dois pedidos e consumir cota ou créditos. Ela não habilita o roteamento pago.</string>
   <string name="projeto_model_checks_confirm">Testar uma vez</string>
   <string name="projeto_model_check_ok">Respondendo</string>
+  <string name="projeto_model_check_inconclusive">Inconclusivo (apenas raciocínio)</string>
   <string name="projeto_model_check_not_tested">Não testado</string>
   <string name="projeto_model_check_timeout">Tempo esgotado</string>
   <string name="projeto_model_check_auth">Chave rejeitada</string>

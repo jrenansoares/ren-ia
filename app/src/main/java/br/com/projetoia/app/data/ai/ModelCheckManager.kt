@@ -111,7 +111,23 @@ internal class ModelCheckManager(
                                         credentialId = route.credentialId,
                                     ) else probe.check(currentProvider, currentModel)
                                     currentCoroutineContext().ensureActive()
-                                    store.update { it.recordModelCheck(check) }
+                                    store.update { latestSettings ->
+                                        var updated = latestSettings.recordModelCheck(check)
+                                        val p = updated.providers.firstOrNull { it.id == currentProvider.id }
+                                        val m = p?.models?.firstOrNull { it.id == currentModel.id }
+                                        if (p != null && m != null &&
+                                            updated.modelCheck(currentProvider, m)?.checkedAt == check.checkedAt
+                                        ) {
+                                            probeObservationOrNull(check)?.let { observation ->
+                                                updated = updated.recordRouteObservation(
+                                                    FreeRoute(currentProvider, m, credentialId = route.credentialId),
+                                                    observation,
+                                                    now = check.checkedAt,
+                                                )
+                                            }
+                                        }
+                                        updated
+                                    }
                                     if (check.status in setOf(ModelCheckStatus.AUTH_ERROR, ModelCheckStatus.QUOTA)) blockStatus = check.status
                                     mutableProgress.update { it.copy(
                                         completed = it.completed + 1,

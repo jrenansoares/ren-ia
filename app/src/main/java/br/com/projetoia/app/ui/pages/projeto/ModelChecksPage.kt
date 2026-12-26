@@ -243,6 +243,7 @@ fun ModelChecksPage() {
 @Composable
 private fun statusLabel(status: ModelCheckStatus): Int = when (status) {
     ModelCheckStatus.OK -> R.string.projeto_model_check_ok
+    ModelCheckStatus.INCONCLUSIVE -> R.string.projeto_model_check_inconclusive
     ModelCheckStatus.TIMEOUT -> R.string.projeto_model_check_timeout
     ModelCheckStatus.AUTH_ERROR -> R.string.projeto_model_check_auth
     ModelCheckStatus.QUOTA -> R.string.projeto_model_check_quota

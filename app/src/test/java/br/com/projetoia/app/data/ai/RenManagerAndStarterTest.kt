@@ -74,9 +74,14 @@ class RenManagerAndStarterTest {
     }
 
     @Test
-    fun openRouterPlainTextProbeOmitsRequireParametersAndUses1024MaxTokens() = runBlocking {
+    fun openRouterStreamingChatProbeOmitsRequireParametersAndUses16MaxTokens() = runBlocking {
         val token = "probe-or"
-        val model = Model(modelId = "deepseek/deepseek-r1:free", chatSupported = true)
+        val model = Model(
+            modelId = "deepseek/deepseek-r1:free",
+            chatSupported = true,
+            contextLength = PROGRAMMING_MIN_CONTEXT_TOKENS,
+            pricing = me.rerere.ai.provider.ModelPricing(prompt = "0", completion = "0"),
+        )
         val setting = ProviderSetting.OpenAI(
             baseUrl = "https://openrouter.ai/api/v1",
             apiKey = "fake",
@@ -85,28 +90,25 @@ class RenManagerAndStarterTest {
         var textCallMaxTokens: Int? = null
         var textCallHadCustomBody = true
         var toolCallHadCustomBody = false
-        var sum = 0
         val fake = object : Provider<ProviderSetting> {
             override suspend fun listModels(providerSetting: ProviderSetting) = listOf(model)
-            override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): Flow<StreamChunk> = error("unused")
+            override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): Flow<StreamChunk> = kotlinx.coroutines.flow.flow {
+                textCallMaxTokens = params.maxTokens
+                textCallHadCustomBody = params.customBody.isNotEmpty()
+                emit(StreamChunk.TextDelta("t1", "OK"))
+            }
             override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): TextGenerationResult {
-                val part = if (params.tools.isEmpty()) {
-                    textCallMaxTokens = params.maxTokens
-                    textCallHadCustomBody = params.customBody.isNotEmpty()
-                    val operands = Regex("Compute (\\d+) \\+ (\\d+)").find(messages.single().toText())!!
-                    sum = operands.groupValues[1].toInt() + operands.groupValues[2].toInt()
-                    UIMessagePart.Text("$token|$sum")
-                } else {
-                    toolCallHadCustomBody = params.customBody.any { it.key == "provider" }
-                    UIMessagePart.Tool("tc-1", "connection_probe", "{\"token\":\"$token\",\"sum\":$sum}")
-                }
+                toolCallHadCustomBody = params.customBody.any { it.key == "provider" }
+                val operands = Regex("equal to (\\d+) \\+ (\\d+)").find(messages.single().toText())!!
+                val sum = operands.groupValues[1].toInt() + operands.groupValues[2].toInt()
+                val part = UIMessagePart.Tool("tc-1", "connection_probe", "{\"token\":\"$token\",\"sum\":$sum}")
                 return TextGenerationResult("id", model.modelId, UIMessage(role = MessageRole.ASSISTANT, parts = listOf(part)))
             }
         }
         val check = ModelProbe({ fake }, nonce = { token }).check(setting, model)
         assertEquals(ModelCheckStatus.OK, check.status)
         assertTrue(check.toolsVerified)
-        assertEquals(1024, textCallMaxTokens)
+        assertEquals(CHAT_PROBE_MAX_TOKENS, textCallMaxTokens)
         assertFalse(textCallHadCustomBody)
         assertTrue(toolCallHadCustomBody)
     }

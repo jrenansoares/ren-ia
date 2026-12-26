@@ -210,10 +210,13 @@ internal class ProviderCatalogManager(
                     if (p != null && m != null &&
                         updated.modelCheck(currentCredential.provider, m)?.checkedAt == check.checkedAt
                     ) {
-                        updated = updated.recordRouteObservation(
-                            FreeRoute(currentCredential.provider, m, credentialId = credential.credentialId),
-                            RouteObservation(check.status == ModelCheckStatus.OK, check.durationMs, check.httpStatus),
-                        )
+                        probeObservationOrNull(check)?.let { observation ->
+                            updated = updated.recordRouteObservation(
+                                FreeRoute(currentCredential.provider, m, credentialId = credential.credentialId),
+                                observation,
+                                now = check.checkedAt,
+                            )
+                        }
                     }
                     if (p != null && m != null && m.id !in updated.freeRouter.excludedModelIds &&
                         (updated.freeRouter.automaticManagement || explicitProvider) &&

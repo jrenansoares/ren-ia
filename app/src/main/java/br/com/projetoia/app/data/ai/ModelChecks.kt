@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -16,19 +17,28 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import me.rerere.ai.core.InputSchema
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.CustomBody
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.Provider
+import me.rerere.ai.provider.ProviderHttpException
+import me.rerere.ai.provider.ProviderResponseMetadata
 import me.rerere.ai.provider.ProviderSetting
+import me.rerere.ai.provider.RateLimitInfo
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.provider.supportsConversation
+import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import kotlinx.serialization.json.Json
 import br.com.projetoia.app.data.datastore.Settings
-import kotlin.time.TimeSource
 import kotlin.uuid.Uuid
+
+internal const val CHAT_PROBE_TIMEOUT_MS = 12_000L
+internal const val CHAT_PROBE_MAX_TOKENS = 16
+internal const val CHAT_PROBE_PROMPT = "Reply with OK."
+internal const val PROBE_OBSERVATION_WEIGHT = 0.5
 
 private val probeJson = Json {
     ignoreUnknownKeys = true
@@ -38,7 +48,19 @@ private val probeJson = Json {
 
 @Serializable
 enum class ModelCheckStatus {
-    OK, TIMEOUT, AUTH_ERROR, QUOTA, UNAVAILABLE, NETWORK, EMPTY, INVALID_REPLY, CONFIGURATION, ERROR, BLOCKED_AUTH, BLOCKED_QUOTA,
+    OK,
+    INCONCLUSIVE,
+    TIMEOUT,
+    AUTH_ERROR,
+    QUOTA,
+    UNAVAILABLE,
+    NETWORK,
+    EMPTY,
+    INVALID_REPLY,
+    CONFIGURATION,
+    ERROR,
+    BLOCKED_AUTH,
+    BLOCKED_QUOTA,
 }
 
 @Serializable
@@ -58,6 +80,16 @@ data class ModelCheck(
     val toolFailureType: String? = null,
     /** Logical credential this check belongs to. Empty only in legacy records. */
     val credentialId: String = "",
+    /** Meaningful output TTFT measured on the streaming chat probe (excludes metadata & reasoning). */
+    val meaningfulTtftMs: Long? = null,
+    /** First reasoning token time measured on the streaming chat probe, kept separate from TTFT. */
+    val reasoningTtftMs: Long? = null,
+    /** Actual model name reported by response headers or stream finish, when exposed. */
+    val actualModel: String? = null,
+    /** Structured Retry-After delay from HTTP error headers, if present. */
+    val retryAfterMs: Long? = null,
+    /** Structured numeric rate-limit counters parsed from known headers; never raw headers or bodies. */
+    val rateLimit: RateLimitInfo? = null,
 )
 
 @Serializable
@@ -155,69 +187,226 @@ internal fun modelCheckFailure(error: Throwable): ModelCheckStatus = when (routi
     else -> if (error is java.net.SocketTimeoutException) ModelCheckStatus.TIMEOUT else if (error is IOException) ModelCheckStatus.NETWORK else ModelCheckStatus.ERROR
 }
 
-/** Two short checks; tool calls are validated locally and never executed. */
+/**
+ * Converts a [ModelCheck] into a passive [RouteObservation].
+ * Inconclusive (reasoning-only), blocked, or configuration checks return null so they NEVER punish health.
+ */
+internal fun probeObservationOrNull(check: ModelCheck): RouteObservation? {
+    if (check.status in setOf(
+            ModelCheckStatus.INCONCLUSIVE,
+            ModelCheckStatus.BLOCKED_AUTH,
+            ModelCheckStatus.BLOCKED_QUOTA,
+            ModelCheckStatus.CONFIGURATION,
+        )
+    ) {
+        return null
+    }
+    val succeeded = check.status == ModelCheckStatus.OK
+    val failureClass = if (succeeded) null else when (check.status) {
+        ModelCheckStatus.AUTH_ERROR -> FailureClass.AUTH
+        ModelCheckStatus.QUOTA -> if (check.httpStatus == 402) FailureClass.BILLING_OR_CREDITS else FailureClass.RATE_LIMIT
+        ModelCheckStatus.TIMEOUT -> FailureClass.TIMEOUT
+        ModelCheckStatus.NETWORK -> FailureClass.NETWORK
+        ModelCheckStatus.EMPTY -> FailureClass.EMPTY_OUTPUT
+        ModelCheckStatus.UNAVAILABLE -> if (check.httpStatus == 404) FailureClass.NOT_FOUND_OR_DEPRECATED else FailureClass.SERVER_ERROR
+        ModelCheckStatus.INVALID_REPLY -> FailureClass.UNKNOWN
+        ModelCheckStatus.ERROR -> FailureClass.UNKNOWN
+        else -> null
+    }
+    val responseMeta = if (check.httpStatus != null || check.rateLimit != null || check.actualModel != null) {
+        ProviderResponseMetadata(
+            httpStatus = check.httpStatus,
+            actualModel = check.actualModel,
+            rateLimit = check.rateLimit,
+        )
+    } else null
+    return RouteObservation(
+        succeeded = succeeded,
+        durationMs = check.durationMs.coerceAtLeast(1L),
+        httpStatus = check.httpStatus,
+        retryAfterMs = check.retryAfterMs ?: check.rateLimit?.retryAfterMs,
+        responseMetadata = responseMeta,
+        actualModel = check.actualModel,
+        failureClass = failureClass,
+        mode = TelemetryMode.CHAT,
+        inputBucket = InputSizeBucket.SHORT,
+        meaningfulTtftMs = if (succeeded) check.meaningfulTtftMs else null,
+        reasoningTtftMs = check.reasoningTtftMs,
+        totalLatencyMs = check.durationMs.takeIf { it > 0L },
+        observationWeight = PROBE_OBSERVATION_WEIGHT,
+        emptyOutput = check.status == ModelCheckStatus.EMPTY,
+    )
+}
+
+/**
+ * Economical streaming chat probe:
+ * - 1 streaming call, short prompt, maxTokens = 16, timeout = 12s, stops immediately on first meaningful text token;
+ * - reasoning without text is [ModelCheckStatus.INCONCLUSIVE] and never punishes route health;
+ * - tool probe runs ONLY for Programming candidates (and only after chat probe passes).
+ */
 internal class ModelProbe(
     private val resolve: (ProviderSetting) -> Provider<ProviderSetting>,
-    private val timeoutMs: Long = 20_000,
+    private val timeoutMs: Long = CHAT_PROBE_TIMEOUT_MS,
     private val now: () -> Long = System::currentTimeMillis,
+    private val clockNanos: () -> Long = System::nanoTime,
     private val nonce: () -> String = { Uuid.random().toString() },
 ) {
-    suspend fun check(provider: ProviderSetting, model: Model): ModelCheck {
-        val started = TimeSource.Monotonic.markNow()
+    private fun elapsedMsSince(startNanos: Long): Long =
+        ((clockNanos() - startNanos) / 1_000_000L).coerceAtLeast(1L)
+
+    suspend fun check(
+        provider: ProviderSetting,
+        model: Model,
+        includeToolProbe: Boolean = isProgrammingRouteAllowed(provider, model),
+    ): ModelCheck {
+        val startedNanos = clockNanos()
+        fun sanitizeFailureType(value: String?): String? =
+            value?.takeIf { it.length in 1..80 && it.all { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '$' } }
+
         fun result(
             status: ModelCheckStatus,
+            durationMs: Long = elapsedMsSince(startedNanos),
             tools: Boolean = false,
             httpStatus: Int? = null,
             failureType: String? = null,
             toolStatus: ModelCheckStatus? = null,
             toolHttpStatus: Int? = null,
             toolFailureType: String? = null,
+            meaningfulTtftMs: Long? = null,
+            reasoningTtftMs: Long? = null,
+            actualModel: String? = null,
+            retryAfterMs: Long? = null,
+            rateLimit: RateLimitInfo? = null,
         ) = ModelCheck(
-            provider.id, model.id, modelCheckFingerprint(provider, model), now(),
-            started.elapsedNow().inWholeMilliseconds, status, tools, httpStatus,
-            failureType?.takeIf { value -> value.length in 1..80 && value.all { it.isLetterOrDigit() || it == '_' || it == '$' } },
-            toolStatus, toolHttpStatus,
-            toolFailureType?.takeIf { value -> value.length in 1..80 && value.all { it.isLetterOrDigit() || it == '_' || it == '$' } },
+            providerId = provider.id,
+            modelId = model.id,
+            fingerprint = modelCheckFingerprint(provider, model),
+            checkedAt = now(),
+            durationMs = durationMs,
+            status = status,
+            toolsVerified = tools,
+            httpStatus = httpStatus,
+            failureType = sanitizeFailureType(failureType),
+            toolStatus = toolStatus,
+            toolHttpStatus = toolHttpStatus,
+            toolFailureType = sanitizeFailureType(toolFailureType),
             credentialId = provider.resolvedCredentials().firstOrNull()?.credentialId.orEmpty(),
+            meaningfulTtftMs = meaningfulTtftMs,
+            reasoningTtftMs = reasoningTtftMs,
+            actualModel = sanitizeObservedModel(actualModel),
+            retryAfterMs = retryAfterMs,
+            rateLimit = rateLimit,
         )
-        if (!canProbeModel(provider, model)) return result(ModelCheckStatus.CONFIGURATION)
-        val token = nonce()
-        val a = 17 + (token.hashCode().toLong().let { if (it < 0) -it else it } % 70).toInt()
-        val b = 29
-        val probeTool = Tool(
-            name = "connection_probe",
-            description = "A harmless connection check. Return the supplied token and sum. Nothing will be executed.",
-            parameters = {
-                InputSchema.Obj(buildJsonObject {
-                    putJsonObject("token") { put("type", "string") }
-                    putJsonObject("sum") { put("type", "integer") }
-                }, required = listOf("token", "sum"))
-            },
-            execute = { error("Probe tools are never executed") },
-        )
-        val prompt = "Compute $a + $b. Reply with exactly '$token|SUM', replacing SUM with the integer result."
+
+        if (!canProbeModel(provider, model)) return result(ModelCheckStatus.CONFIGURATION, durationMs = 0L)
+
+        var responseMeta: ProviderResponseMetadata? = null
+        var actualModel: String? = null
+        var meaningfulTtftMs: Long? = null
+        var reasoningTtftMs: Long? = null
+        var sawReasoning = false
+        var sawUnexpectedTool = false
+
         return try {
             val providerClient = resolve(provider)
-            val reply = withTimeoutOrNull(timeoutMs) {
-                providerClient.generateText(
+            val streamOutcome = withTimeoutOrNull(timeoutMs) {
+                providerClient.streamText(
                     provider,
-                    listOf(UIMessage.user(prompt)),
+                    listOf(UIMessage.user(CHAT_PROBE_PROMPT)),
                     TextGenerationParams(
                         model = model,
-                        maxTokens = 1024,
+                        maxTokens = CHAT_PROBE_MAX_TOKENS,
                         tools = emptyList(),
+                        reasoningLevel = ReasoningLevel.OFF,
                         customHeaders = model.customHeaders,
                         customBody = emptyList(),
                     ),
-                )
-            } ?: return result(ModelCheckStatus.TIMEOUT)
-            val calls = reply.message.getTools()
-            val textValid = calls.isEmpty() && reply.message.toText().let { text ->
-                    Regex("(?s).*${Regex.escape(token)}\\s*(?:[|:=]\\s*|\\s+)${a + b}(?:\\D|$).*").matches(text)
+                ).firstOrNull { chunk ->
+                    when (chunk) {
+                        is StreamChunk.ResponseMetadata -> {
+                            responseMeta = chunk.metadata
+                            actualModel = sanitizeObservedModel(chunk.metadata.actualModel) ?: actualModel
+                            false
+                        }
+                        is StreamChunk.Finish -> {
+                            actualModel = sanitizeObservedModel(chunk.model) ?: actualModel
+                            false
+                        }
+                        is StreamChunk.ReasoningDelta -> {
+                            if (chunk.isReasoningContentChunk()) {
+                                sawReasoning = true
+                                if (reasoningTtftMs == null) reasoningTtftMs = elapsedMsSince(startedNanos)
+                            }
+                            false
+                        }
+                        is StreamChunk.TextDelta -> {
+                            if (chunk.isMeaningfulOutputChunk()) {
+                                meaningfulTtftMs = elapsedMsSince(startedNanos)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        is StreamChunk.ToolCallStart, is StreamChunk.ToolCallDelta -> {
+                            sawUnexpectedTool = true
+                            false
+                        }
+                        else -> false
+                    }
+                }
+                true
             }
-            if (!textValid) return result(if (reply.message.toText().isBlank()) ModelCheckStatus.EMPTY else ModelCheckStatus.INVALID_REPLY)
 
-            // Tool support is tested independently so a text-capable model remains available to normal chat.
+            val chatTtftMs = meaningfulTtftMs
+            if (chatTtftMs == null) {
+                val mergedMeta = responseMeta.mergedWithActualModel(actualModel)
+                val status = when {
+                    // Reasoning without meaningful text (on stream close or timeout) is inconclusive
+                    // and never punishes health.
+                    sawReasoning -> ModelCheckStatus.INCONCLUSIVE
+                    streamOutcome == null -> ModelCheckStatus.TIMEOUT
+                    sawUnexpectedTool -> ModelCheckStatus.INVALID_REPLY
+                    else -> ModelCheckStatus.EMPTY
+                }
+                return result(
+                    status = status,
+                    httpStatus = mergedMeta?.httpStatus?.takeIf { it >= 400 },
+                    reasoningTtftMs = reasoningTtftMs,
+                    actualModel = mergedMeta?.actualModel,
+                    rateLimit = mergedMeta?.rateLimit,
+                )
+            }
+
+            val mergedMeta = responseMeta.mergedWithActualModel(actualModel)
+
+            // Tool probe runs ONLY for Programming candidates.
+            if (!includeToolProbe) {
+                return result(
+                    status = ModelCheckStatus.OK,
+                    durationMs = chatTtftMs,
+                    tools = false,
+                    meaningfulTtftMs = chatTtftMs,
+                    reasoningTtftMs = reasoningTtftMs,
+                    actualModel = mergedMeta?.actualModel,
+                    rateLimit = mergedMeta?.rateLimit,
+                )
+            }
+
+            val token = nonce()
+            val a = 17 + (token.hashCode().toLong().let { if (it < 0) -it else it } % 70).toInt()
+            val b = 29
+            val probeTool = Tool(
+                name = "connection_probe",
+                description = "A harmless connection check. Return the supplied token and sum. Nothing will be executed.",
+                parameters = {
+                    InputSchema.Obj(buildJsonObject {
+                        putJsonObject("token") { put("type", "string") }
+                        putJsonObject("sum") { put("type", "integer") }
+                    }, required = listOf("token", "sum"))
+                },
+                execute = { error("Probe tools are never executed") },
+            )
+
             var toolHttpStatus: Int? = null
             var toolFailureType: String? = null
             val toolStatus = try {
@@ -257,21 +446,33 @@ internal class ModelProbe(
                 toolFailureType = failure.javaClass.simpleName
                 modelCheckFailure(failure)
             }
+
             result(
-                ModelCheckStatus.OK,
+                status = ModelCheckStatus.OK,
+                durationMs = chatTtftMs,
                 tools = toolStatus == ModelCheckStatus.OK,
                 toolStatus = toolStatus,
                 toolHttpStatus = toolHttpStatus,
                 toolFailureType = toolFailureType,
+                meaningfulTtftMs = chatTtftMs,
+                reasoningTtftMs = reasoningTtftMs,
+                actualModel = mergedMeta?.actualModel,
+                rateLimit = mergedMeta?.rateLimit,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
+            val httpError = failure as? ProviderHttpException
+            val errorMeta = httpError?.metadata ?: responseMeta
             result(
-                modelCheckFailure(failure),
+                status = modelCheckFailure(failure),
                 httpStatus = routingFailureCode(failure),
                 failureType = failure.javaClass.simpleName,
+                reasoningTtftMs = reasoningTtftMs,
+                actualModel = errorMeta?.actualModel,
+                retryAfterMs = httpError?.retryAfterMs ?: errorMeta?.rateLimit?.retryAfterMs,
+                rateLimit = errorMeta?.rateLimit,
             )
         }
     }
@@ -281,11 +482,12 @@ internal class ModelProbe(
 internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
     val provider = providers.firstOrNull { it.id == check.providerId } ?: return this
     val model = provider.models.firstOrNull { it.id == check.modelId } ?: return this
-    val credential = provider.resolvedCredentials().firstOrNull {
+    val allCredentials = provider.resolvedCredentials()
+    val credential = allCredentials.firstOrNull {
         check.credentialId.isEmpty() || it.credentialId == check.credentialId
     } ?: return this
     val fingerprintMatches = check.fingerprint == modelCheckFingerprint(credential.provider, model) ||
-        (check.credentialId.isEmpty() && provider.resolvedCredentials().size == 1 &&
+        (check.credentialId.isEmpty() && allCredentials.size == 1 &&
             check.fingerprint == legacyModelCheckFingerprint(provider, model))
     if (!fingerprintMatches) return this
     val verifiedModel = if (check.status == ModelCheckStatus.OK) model.copy(
@@ -296,7 +498,7 @@ internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
     val checkedFingerprint = modelCheckFingerprint(credential.provider, verifiedModel)
     val recorded = check.copy(fingerprint = checkedFingerprint, credentialId = credential.credentialId)
     val previousCatalog = catalogState(provider)
-    val catalogs = if (check.httpStatus in setOf(401, 402)) {
+    val catalogs = if (allCredentials.size == 1 && check.httpStatus in setOf(401, 402)) {
         freeRouter.catalogs.filterNot { it.providerId == provider.id } + ProviderCatalogState(provider.id,
             providerCatalogFingerprint(provider), check.checkedAt, checkedAt = previousCatalog?.checkedAt ?: 0,
             status = if (check.httpStatus == 401) ModelCheckStatus.AUTH_ERROR else ModelCheckStatus.QUOTA,
