@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -206,7 +207,7 @@ internal fun ModelSelectorButton(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(
             onClick = state::open,
-            modifier = modifier,
+            modifier = modifier.testTag("model_selector_button"),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),

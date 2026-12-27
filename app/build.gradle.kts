@@ -70,6 +70,15 @@ android {
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
         }
         debug {
+            // Emulator CI passes -PrenTestAbi=x86_64 for a test-only APK.
+            // Debug-only + whitelist: release can never pick this up.
+            val testAbi = (project.findProperty("renTestAbi") as String?)?.trim()
+            if (!testAbi.isNullOrEmpty()) {
+                require(testAbi in listOf("arm64-v8a", "x86_64")) {
+                    "renTestAbi inválido: $testAbi (use arm64-v8a ou x86_64)"
+                }
+                ndk { abiFilters.clear(); abiFilters += testAbi }
+            }
             applicationIdSuffix = ".debug"
             buildConfigField("String", "VERSION_NAME", "\"${android.defaultConfig.versionName}\"")
             buildConfigField("String", "VERSION_CODE", "\"${android.defaultConfig.versionCode}\"")
@@ -347,6 +356,7 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
     androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.androidx.uiautomator)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
 }
