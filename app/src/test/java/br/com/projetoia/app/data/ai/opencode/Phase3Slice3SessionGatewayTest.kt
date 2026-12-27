@@ -1,6 +1,8 @@
 package br.com.projetoia.app.data.ai.opencode
 
 import br.com.projetoia.app.data.ai.ConsentScope
+import br.com.projetoia.app.data.ai.withProviderTrust
+import br.com.projetoia.app.data.ai.revokeProviderTrust
 import br.com.projetoia.app.data.ai.FailureClass
 import br.com.projetoia.app.data.ai.ModelCheck
 import br.com.projetoia.app.data.ai.ModelCheckStatus

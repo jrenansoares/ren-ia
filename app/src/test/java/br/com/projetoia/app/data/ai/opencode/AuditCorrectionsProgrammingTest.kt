@@ -1,6 +1,9 @@
 package br.com.projetoia.app.data.ai.opencode
 
 import br.com.projetoia.app.data.ai.ConsentScope
+import br.com.projetoia.app.data.ai.withProviderTrust
+import br.com.projetoia.app.data.ai.hasChatTrust
+import br.com.projetoia.app.data.ai.hasProgrammingTrust
 import br.com.projetoia.app.data.ai.ModelCheck
 import br.com.projetoia.app.data.ai.ModelCheckStatus
 import br.com.projetoia.app.data.ai.ModelSelectionMode
