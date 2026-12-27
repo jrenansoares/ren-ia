@@ -109,6 +109,7 @@ fun FreeRouterPage() {
             contentPadding = padding + PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item { GuidedReleaseBanner(settings = settings) }
             item {
                 Text(
                     stringResource(R.string.projeto_router_intro),

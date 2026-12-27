@@ -84,6 +84,7 @@ import br.com.projetoia.app.data.ai.automaticRoutes
 import br.com.projetoia.app.data.ai.programmingRoutes
 import br.com.projetoia.app.data.ai.voiceModeAllowed
 import br.com.projetoia.app.data.ai.providerFallbackPriority
+import br.com.projetoia.app.ui.pages.projeto.GuidedReleaseBanner
 import br.com.projetoia.app.ui.pages.projeto.ProgrammingModePanel
 import br.com.projetoia.app.data.model.isAwaitingToolApproval
 import br.com.projetoia.app.data.datastore.Settings
@@ -395,6 +396,12 @@ private fun ChatPageContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().widthIn(max = 768.dp)) {
+                        if (conversation.config?.programmingMode != true) {
+                            GuidedReleaseBanner(
+                                settings = setting,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
                         ProgrammingModePanel(
                         conversation = conversation,
                         settings = setting,
