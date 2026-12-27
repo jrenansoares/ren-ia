@@ -102,7 +102,7 @@ class ProbeCorrectionsRound2Test {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val limiter = InferenceActivityLimiter(now = { nowMs })
@@ -196,11 +196,7 @@ class ProbeCorrectionsRound2Test {
         val badSettings = Settings(
             providers = listOf(badProvider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            badProvider,
-            badProvider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
+        ).withProviderTrust(badProvider, chat = true, programming = true)
         val badRepo = InMemoryProbeRepo(badSettings)
         val calls = AtomicInteger(0)
         val badScheduler = ProbeScheduler(
@@ -223,12 +219,11 @@ class ProbeCorrectionsRound2Test {
         val report = badScheduler.drainOnce()
         assertEquals(1, report.executed)
         assertEquals(0, report.passed)
-        // Chat eligibility stands in the recorded check...
+        // Chat eligibility stands in the recorded check; the tool stage
+        // stays in quota.
         val check = badRepo.current.modelCheck(cred.provider, badModel)!!
         assertEquals(ModelCheckStatus.OK, check.status)
         assertEquals(ModelCheckStatus.QUOTA, check.toolStatus)
-        // ...but the model is not approved for the free router.
-        assertTrue(badRepo.current.freeRouter.approvedModelIds.isEmpty())
     }
 
     @Test
@@ -243,11 +238,7 @@ class ProbeCorrectionsRound2Test {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            provider,
-            provider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
+        ).withProviderTrust(provider, chat = true, programming = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val scheduler = ProbeScheduler(
@@ -277,15 +268,14 @@ class ProbeCorrectionsRound2Test {
         )
 
         val report = scheduler.drainOnce()
-        // Bad key: chat+tool 429 (not a pass). Good key: clean pass and
-        // approval. The third task is stopped by the onboarding call
+        // Bad key: chat+tool 429 (not a pass). Good key: clean pass.
+        // The third task is stopped by the onboarding call
         // budget (4 calls spent), NOT by the pass target: only one clean
         // pass was counted, so the target of 2 was never met.
         assertEquals(2, report.executed)
         assertEquals(1, report.passed)
         assertEquals(1, report.skippedByReason[ProbeSkipReason.BUDGET_EXHAUSTED])
         assertEquals(null, report.skippedByReason[ProbeSkipReason.ONBOARDING_TARGET_MET])
-        assertEquals(listOf(first.id), repo.current.freeRouter.approvedModelIds)
     }
 
     @Test
@@ -295,7 +285,7 @@ class ProbeCorrectionsRound2Test {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val limiter = InferenceActivityLimiter(now = { nowMs })
@@ -351,7 +341,7 @@ class ProbeCorrectionsRound2Test {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val entered = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
@@ -420,7 +410,7 @@ class ProbeCorrectionsRound2Test {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val limiter = InferenceActivityLimiter(now = { nowMs })
@@ -534,7 +524,7 @@ class ProbeCorrectionsRound2Test {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = FailingProbeRepo(settings, updateFailuresRemaining = 1)
         val calls = AtomicInteger(0)
         val limiter = InferenceActivityLimiter(now = { nowMs })
@@ -590,7 +580,7 @@ class ProbeCorrectionsRound2Test {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         // First task defers (inference active); reading settings for the
         // second task throws mid-round.
         val repo = FailingProbeRepo(settings, failOnReadNumber = 2)

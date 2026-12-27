@@ -340,7 +340,7 @@ internal fun SettingsStore.asProbeSettingsRepository(): ProbeSettingsRepository 
  * - shared inference limiter + 30s quiet window after real chat/OpenCode inference;
  * - known quota reserve preservation;
  * - pause/resume re-evaluation;
- * - fresh PROBE consent / confirmed zero-price recheck immediately before EVERY probe.
+ * - fresh chat-trust / confirmed zero-price recheck immediately before EVERY probe.
  */
 internal class ProbeScheduler(
     private val settingsRepo: ProbeSettingsRepository,
@@ -448,7 +448,7 @@ internal class ProbeScheduler(
         provider.resolvedCredentials().forEach { credential ->
             models.forEach { model ->
                 if (settings.isConfirmedFreeProbe(credential.provider, model) ||
-                    settings.hasConsentForCredential(provider, credential.credentialId, model, ConsentScope.PROBE)
+                    settings.hasChatTrustForCredential(provider, credential.credentialId)
                 ) {
                     enqueue(
                         ProbeTask(
@@ -615,12 +615,12 @@ internal class ProbeScheduler(
                 continue
             }
 
-            // Recheck exact per-credential PROBE consent / confirmed zero-price immediately before execution.
+            // Recheck exact per-credential chat trust / confirmed zero-price immediately before execution.
             val manualPaidAllowed = isManual && task.allowNonFreeManual
             val policyAllowed = manualPaidAllowed || (
                 isAutomaticRouteCandidate(currentCredential.provider, currentModel) &&
                     (latest.isConfirmedFreeProbe(currentCredential.provider, currentModel) ||
-                        latest.hasConsentForCredential(currentProvider, currentCredential.credentialId, currentModel, ConsentScope.PROBE))
+                        latest.hasChatTrustForCredential(currentProvider, currentCredential.credentialId))
                 )
             if (!policyAllowed) {
                 recordSkip(task, ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED)
@@ -710,7 +710,7 @@ internal class ProbeScheduler(
                     (manualPaidAllowed || (
                         isAutomaticRouteCandidate(freshCred.provider, freshModel) &&
                             (freshSettings.isConfirmedFreeProbe(freshCred.provider, freshModel) ||
-                                freshSettings.hasConsentForCredential(freshProvider, freshCred.credentialId, freshModel, ConsentScope.PROBE))
+                                freshSettings.hasChatTrustForCredential(freshProvider, freshCred.credentialId))
                         ))
                 if (!stillAllowed) {
                     recordSkip(task, ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED)
@@ -718,11 +718,11 @@ internal class ProbeScheduler(
                 }
                 // Tool/agent probe is a Programming capability check: the
                 // structural gate alone never suffices, exact per-credential
-                // PROGRAMMING consent is required on top of PROBE policy.
+                // Programming trust is required on top of chat policy.
                 val includeTools = (task.includeToolProbe ?: true) &&
                     isProgrammingRouteAllowed(freshCred.provider, freshModel) &&
-                    freshSettings.hasConsentForCredential(
-                        freshProvider, freshCred.credentialId, freshModel, ConsentScope.PROGRAMMING,
+                    freshSettings.hasProgrammingTrustForCredential(
+                        freshProvider, freshCred.credentialId,
                     )
                 probe.check(
                     freshCred.provider,
@@ -730,7 +730,7 @@ internal class ProbeScheduler(
                     includeToolProbe = includeTools,
                     beforeCall = { stage ->
                         // Binding per-call reservation: recheck policy (and
-                        // PROGRAMMING consent for tool stages) against the
+                        // Programming trust for tool stages) against the
                         // latest settings and persist the budget spend
                         // BEFORE the HTTP call, so process death mid-call
                         // cannot erase the count. Every stage counts:
@@ -749,12 +749,12 @@ internal class ProbeScheduler(
                                 (manualPaidAllowed || (
                                     isAutomaticRouteCandidate(gateCred.provider, gateModel) &&
                                         (current.isConfirmedFreeProbe(gateCred.provider, gateModel) ||
-                                            current.hasConsentForCredential(
-                                                gateProvider, gateCred.credentialId, gateModel, ConsentScope.PROBE,
+                                            current.hasChatTrustForCredential(
+                                                gateProvider, gateCred.credentialId,
                                             ))
                                     )) &&
-                                (stage == ProbeCallStage.CHAT || current.hasConsentForCredential(
-                                    gateProvider, gateCred.credentialId, gateModel, ConsentScope.PROGRAMMING,
+                                (stage == ProbeCallStage.CHAT || current.hasProgrammingTrustForCredential(
+                                    gateProvider, gateCred.credentialId,
                                 ))
                             // Quiet window is rechecked immediately before
                             // EVERY call, not only at task start: if real
@@ -886,23 +886,9 @@ internal class ProbeScheduler(
                         )
                     }
                 }
-                // A tool-stage auth/quota failure never approves the model
-                // for the free router, even though chat passed; approval
-                // waits for a clean pass (e.g. the healthy sibling key).
-                if (p != null && m != null && m.id !in updated.freeRouter.excludedModelIds &&
-                    (updated.freeRouter.automaticManagement || task.priority == ProbePriority.ONBOARDING) &&
-                    check.toolAuthOrQuotaFailure() == null &&
-                    updated.modelCheck(currentCredential.provider, m)?.status == ModelCheckStatus.OK &&
-                    (updated.isConfirmedFreeProbe(currentCredential.provider, m) ||
-                        updated.hasChatConsent(currentCredential.provider, m))
-                ) {
-                    updated = updated.copy(
-                        freeRouter = updated.freeRouter.copy(
-                            enabled = updated.freeRouter.enabled || updated.freeRouter.automaticManagement,
-                            approvedModelIds = (updated.freeRouter.approvedModelIds + m.id).distinct(),
-                        ),
-                    )
-                }
+                // Modelos v2: a probe only records health/cooldown. Pool
+                // membership comes from catalog + trust, never from passing
+                // a check, so there is no approval to write here.
                 updated
             }
 

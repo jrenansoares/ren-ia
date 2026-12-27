@@ -106,10 +106,9 @@ class Phase3GateTest {
             providers = listOf(openRouter),
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = openRouter.models.map { it.id },
                 selectionMode = ModelSelectionMode.AUTO,
             ),
-        ).grantConsent(openRouter, openRouter.models, setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING))
+        ).withProviderTrust(openRouter, chat = true, programming = true)
             .recordModelCheck(strongCheck)
             .recordModelCheck(fastMidCheck)
             .recordModelCheck(fastWeakCheck)

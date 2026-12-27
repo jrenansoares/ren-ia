@@ -80,14 +80,17 @@ import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.MessageAdd01
 import br.com.projetoia.app.R
 import br.com.projetoia.app.Screen
-import br.com.projetoia.app.data.ai.automaticRoutes
+import br.com.projetoia.app.data.ai.ModelSelectionMode
+import br.com.projetoia.app.data.ai.hasChatTrust
+import br.com.projetoia.app.data.ai.hasNonPositiveReadablePricing
+import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
 import br.com.projetoia.app.data.ai.programmingRoutes
 import br.com.projetoia.app.data.ai.voiceModeAllowed
 import br.com.projetoia.app.data.ai.providerFallbackPriority
-import br.com.projetoia.app.ui.pages.projeto.GuidedReleaseBanner
 import br.com.projetoia.app.ui.pages.projeto.ProgrammingModePanel
 import br.com.projetoia.app.data.model.isAwaitingToolApproval
 import br.com.projetoia.app.data.datastore.Settings
+import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.data.datastore.findProvider
 import br.com.projetoia.app.data.datastore.getSelectedASRProvider
 import br.com.projetoia.app.data.files.FilesManager
@@ -344,20 +347,54 @@ private fun ChatPageContent(
             )
         }.orEmpty()
     }
-    val automaticModelSelection = setting.freeRouter.enabled || conversation.config?.programmingMode == true
+    // Programming picker stays restricted to eligible code routes. Chat
+    // picker shows every model: the selected one is the manual model
+    // (pinned, or visible fallback in Automatic), warned on unknown cost.
     val routeModelIds = remember(setting, conversation.config?.programmingMode, currentChatModel?.id) {
-        if (!automaticModelSelection) null
-        else if (conversation.config?.programmingMode == true) {
+        if (conversation.config?.programmingMode == true) {
             setting.programmingRoutes(preferredModelId = currentChatModel?.id).mapTo(HashSet()) { it.model.id }
         } else {
-            setting.automaticRoutes(task = "", preferredModelId = currentChatModel?.id).mapTo(HashSet()) { it.model.id }
+            null
         }
     }
     val modelPickerProviders = remember(setting.providers, routeModelIds) {
-        if (routeModelIds == null) setting.providers
-        else setting.providers.sortedBy(::providerFallbackPriority).map { provider ->
-            provider.copyProvider(models = provider.models.filter { it.id in routeModelIds })
+        if (routeModelIds == null) {
+            setting.providers.sortedBy(::providerFallbackPriority)
+        } else {
+            setting.providers.sortedBy(::providerFallbackPriority).map { provider ->
+                provider.copyProvider(models = provider.models.filter { it.id in routeModelIds })
+            }
         }
+    }
+    val settingsStore: SettingsStore = koinInject()
+    var pendingManualModel by remember { mutableStateOf<Model?>(null) }
+
+    pendingManualModel?.let { model ->
+        val provider = model.findProvider(setting.providers)
+        AlertDialog(
+            onDismissRequest = { pendingManualModel = null },
+            title = { Text(stringResource(R.string.ren_manual_cost_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.ren_manual_cost_body,
+                        provider?.name.orEmpty(),
+                        model.displayName.ifBlank { model.modelId },
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingManualModel = null
+                    vm.setChatModel(model)
+                }) { Text(stringResource(R.string.ren_manual_cost_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingManualModel = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     TTSAutoPlay(vm = vm, setting = setting, conversation = conversation)
@@ -396,11 +433,53 @@ private fun ChatPageContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().widthIn(max = 768.dp)) {
-                        if (conversation.config?.programmingMode != true) {
-                            GuidedReleaseBanner(
-                                settings = setting,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
+                        if (setting.freeRouter.providerTrustNoticePending) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                shape = MaterialTheme.shapes.medium,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.ren_migration_notice_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        stringResource(R.string.ren_migration_notice_body),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                settingsStore.update { latest ->
+                                                    latest.copy(
+                                                        freeRouter = latest.freeRouter.copy(
+                                                            providerTrustNoticePending = false,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                            navController.navigate(Screen.FreeRouter)
+                                        }) { Text(stringResource(R.string.ren_migration_notice_open)) }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                settingsStore.update { latest ->
+                                                    latest.copy(
+                                                        freeRouter = latest.freeRouter.copy(
+                                                            providerTrustNoticePending = false,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }) { Text(stringResource(R.string.ren_migration_notice_dismiss)) }
+                                    }
+                                }
+                            }
                         }
                         ProgrammingModePanel(
                         conversation = conversation,
@@ -463,7 +542,14 @@ private fun ChatPageContent(
                         }
                         inputState.clearInput()
                     },
-                    onUpdateChatModel = vm::setChatModel,
+                    onUpdateChatModel = { model ->
+                        val provider = model.findProvider(setting.providers)
+                        val warnCost = conversation.config?.programmingMode != true &&
+                            provider != null &&
+                            !setting.isConfirmedFreeProbe(provider, model) &&
+                            (!setting.hasChatTrust(provider) || !hasNonPositiveReadablePricing(model))
+                        if (warnCost) pendingManualModel = model else vm.setChatModel(model)
+                    },
                     onUpdateAssistant = vm::updateAssistant,
                     onMoreClick = {
                         showFilesSheet = true
@@ -702,9 +788,12 @@ private fun TopBar(
         title = {
             val editTitleWarning = stringResource(R.string.chat_page_edit_title_warning)
             val provider = chatModel?.findProvider(providers = settings.providers, checkOverwrite = false)
-            val isAutoFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
             val subtitleText = when {
-                isAutoFree -> stringResource(R.string.projeto_router_active)
+                conversation.config?.programmingMode == true ->
+                    stringResource(R.string.ren_mode_programming)
+                settings.freeRouter.selectionMode == ModelSelectionMode.PINNED && chatModel != null ->
+                    stringResource(R.string.ren_mode_pinned) + " · " + chatModel.displayName
+                settings.freeRouter.enabled -> stringResource(R.string.ren_mode_automatic)
                 chatModel != null && provider != null -> chatModel.displayName
                 else -> null
             }

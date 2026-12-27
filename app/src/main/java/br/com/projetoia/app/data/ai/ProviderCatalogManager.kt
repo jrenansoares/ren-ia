@@ -68,6 +68,14 @@ internal fun Settings.recordCatalogFailure(provider: ProviderSetting, error: Thr
     return copy(freeRouter = freeRouter.copy(catalogs = freeRouter.catalogs.filterNot { it.providerId == current.id } + state))
 }
 
+/**
+ * Background health-probe candidates (modelos v2): confirmed-free routes
+ * and chat-trusted providers only, never a paid/unreadable price, never an
+ * excluded model, never during cooldown. No per-model authorization and
+ * no mandatory screen: the scheduler budget (4/provider/day, 12/day) and
+ * the quiet window bound execution, and a failed probe leaves the pool
+ * through the existing cooldown until a later probe heals it.
+ */
 internal fun Settings.providerProbeCandidates(
     provider: ProviderSetting,
     force: Boolean,
@@ -77,8 +85,9 @@ internal fun Settings.providerProbeCandidates(
 ): List<Model> {
     if (requireAutomaticManagement && !freeRouter.automaticManagement) return emptyList()
     return provider.models.filter { model ->
-        model.id !in freeRouter.excludedModelIds && canProbeModel(provider, model) && catalogAllows(provider, model) &&
-            (isConfirmedFreeProbe(provider, model) || hasProbeConsent(provider, model)) &&
+        model.id !in freeRouter.excludedModelIds && canProbeModel(provider, model) &&
+            isAutomaticRouteCandidate(provider, model) && catalogAllows(provider, model) &&
+            (isConfirmedFreeProbe(provider, model) || hasChatTrust(provider)) &&
             (routeHealth(provider, model)?.cooldownUntil ?: 0) <= now &&
             (force || modelCheck(provider, model)?.hasFreshOkCheck(now) != true)
     }.sortedWith(compareByDescending<Model> { routeScore(it, "programação código análise") + routeLearningScore(routeHealth(provider, it)) }
@@ -203,20 +212,9 @@ internal class ProviderCatalogManager(
                 }
             }
         }
-        // Previously checked models are reused without sending another prompt.
-        store.update { current ->
-            val p = current.providers.firstOrNull { it.id == provider.id } ?: return@update current
-            if (!current.freeRouter.automaticManagement && !explicitProvider) return@update current
-            val ready = p.models.filter { model ->
-                model.id !in current.freeRouter.excludedModelIds && current.catalogAllows(p, model) &&
-                    p.resolvedCredentials().any { credential ->
-                        current.hasPassedModelCheck(credential.provider, model) &&
-                            (current.isConfirmedFreeProbe(credential.provider, model) ||
-                                current.hasChatConsent(credential.provider, model))
-                    }
-            }.map { it.id }
-            current.copy(freeRouter = current.freeRouter.copy(enabled = current.freeRouter.enabled || (current.freeRouter.automaticManagement && ready.isNotEmpty()),
-                approvedModelIds = (current.freeRouter.approvedModelIds + ready).distinct()))
-        }
+        // Modelos v2: catalog merge alone puts confirmed-free (and, under
+        // provider trust, unknown-cost) models in the automatic pool.
+        // There is no approval list to maintain and no check to pass first;
+        // probes above only feed health/cooldown in the background.
     }
 }

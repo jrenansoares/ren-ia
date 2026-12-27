@@ -1,7 +1,10 @@
 package br.com.projetoia.app.data.datastore
 
 import br.com.projetoia.app.data.ai.ConsentScope
-import br.com.projetoia.app.data.ai.grantConsentToCredentials
+import br.com.projetoia.app.data.ai.ProviderTrustSource
+import br.com.projetoia.app.data.ai.hasUsableCredential
+import br.com.projetoia.app.data.ai.isPollinationsAnonymousProvider
+import br.com.projetoia.app.data.ai.withProviderTrustForCredentials
 import br.com.projetoia.app.data.ai.legacyModelCheckFingerprint
 import br.com.projetoia.app.data.ai.legacyProviderConnectionFingerprint
 import br.com.projetoia.app.data.ai.migrateLegacyHealthToTelemetry
@@ -14,6 +17,7 @@ internal fun Settings.normalized(): Settings =
     // Legacy consent and legacy health proof compare stored fingerprints against
     // the configuration exactly as loaded, before defaults/context migration rewrite it.
     withLegacyConsentsMigrated()
+        .withProviderTrustMigration()
         .withLegacyHealthTelemetryMigrated()
         .withLegacyContextUnknown()
         .withBuiltInDefaults()
@@ -43,24 +47,14 @@ private fun Settings.withLegacyConsentsMigrated(): Settings {
                     authorization.fingerprint == providerConnectionFingerprint(provider))
         }
         if (broadProven) {
-            migrated = migrated.grantConsentToCredentials(
-                provider,
-                setOf(singleCredential.credentialId),
-                provider.models,
-                setOf(ConsentScope.PROBE, ConsentScope.CHAT),
-            )
+            migrated = migrated.withProviderTrustForCredentials(provider, setOf(singleCredential.credentialId), chat = true)
         }
         freeRouter.costAcknowledgements.filter { it.providerId == provider.id }.forEach { ack ->
             val model = provider.models.firstOrNull { it.id == ack.modelId } ?: return@forEach
             val proven = ack.fingerprint == legacyModelCheckFingerprint(provider, model) ||
                 ack.fingerprint == modelCheckFingerprint(singleCredential.provider, model)
             if (proven) {
-                migrated = migrated.grantConsentToCredentials(
-                    provider,
-                    setOf(singleCredential.credentialId),
-                    listOf(model),
-                    setOf(ConsentScope.PROBE, ConsentScope.CHAT),
-                )
+                migrated = migrated.withProviderTrustForCredentials(provider, setOf(singleCredential.credentialId), chat = true)
             }
         }
     }
@@ -69,6 +63,65 @@ private fun Settings.withLegacyConsentsMigrated(): Settings {
             providerAuthorizations = emptyList(),
             costAcknowledgements = emptyList(),
             costAcknowledgedModelIds = emptyList(),
+        ),
+    )
+}
+
+/**
+ * Modelos v2 migration, once: providers the user already configured with a
+ * key gain chat trust so automatic chat works on first open instead of
+ * falling into an empty pool that demands per-model reconsent. A one-time
+ * visible notice explains the change and where to revoke it. Programming
+ * trust is only preserved for credentials that already held a PROGRAMMING
+ * grant — sending code never gains trust silently. The done flag means a
+ * later revocation is never re-granted by normalization, and providers
+ * connected after the migration need their own confirmation at save time.
+ */
+private fun Settings.withProviderTrustMigration(now: Long = System.currentTimeMillis()): Settings {
+    if (freeRouter.providerTrustMigrationDone) return this
+    var migrated = this
+    var grantedChat = false
+    providers.forEach { provider ->
+        if (!provider.enabled || !provider.hasUsableCredential()) return@forEach
+        if (isPollinationsAnonymousProvider(provider)) return@forEach
+        provider.resolvedCredentials().forEach { credential ->
+            val hadProgramming = freeRouter.routeConsents.any { consent ->
+                consent.providerId == provider.id &&
+                    consent.credentialId == credential.credentialId &&
+                    ConsentScope.PROGRAMMING in consent.scopes
+            }
+            migrated = migrated.withProviderTrustForCredentials(
+                provider = provider,
+                credentialIds = setOf(credential.credentialId),
+                chat = true,
+                programming = if (hadProgramming) true else null,
+                source = ProviderTrustSource.MIGRATION,
+                now = now,
+            )
+            grantedChat = true
+        }
+    }
+    return migrated.copy(
+        freeRouter = migrated.freeRouter.copy(
+            providerTrustMigrationDone = true,
+            providerTrustNoticePending =
+                migrated.freeRouter.providerTrustNoticePending || grantedChat,
+            // Automatic chat on from first open when trust was granted;
+            // a pinned model stays pinned, the old preferred hybrid
+            // becomes plain Automatic (manual model = visible fallback).
+            enabled = migrated.freeRouter.enabled || grantedChat,
+            automaticManagement = migrated.freeRouter.automaticManagement || grantedChat,
+            selectionMode = if (
+                grantedChat &&
+                migrated.freeRouter.selectionMode == br.com.projetoia.app.data.ai.ModelSelectionMode.PREFERRED
+            ) {
+                br.com.projetoia.app.data.ai.ModelSelectionMode.AUTO
+            } else {
+                migrated.freeRouter.selectionMode
+            },
+            // Per-model consent records are converted/neutralized; do not
+            // keep them as a second source of truth.
+            routeConsents = emptyList(),
         ),
     )
 }
@@ -268,13 +321,15 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             catalogs = settings.freeRouter.catalogs.filter { item -> settings.providers.any { it.id == item.providerId } }.distinctBy { it.providerId },
             providerAuthorizations = settings.freeRouter.providerAuthorizations.filter { item -> settings.providers.any { it.id == item.providerId } }.distinctBy { it.providerId },
             routeHealth = settings.freeRouter.routeHealth.filter { item -> settings.providers.any { p -> p.id == item.providerId && p.models.any { it.id == item.modelId } } }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) },
-            approvedModelIds = settings.freeRouter.approvedModelIds.filter { it in validModelIds }.distinct(),
             costAcknowledgedModelIds = settings.freeRouter.costAcknowledgedModelIds.filter { it in validModelIds }.distinct(),
             costAcknowledgements = settings.freeRouter.costAcknowledgements.filter { acknowledgement ->
                 settings.providers.any { provider ->
                     provider.id == acknowledgement.providerId && provider.models.any { model -> model.id == acknowledgement.modelId }
                 }
             }.distinctBy { Triple(it.providerId, it.modelId, it.fingerprint) },
+            providerTrusts = settings.freeRouter.providerTrusts.filter { trust ->
+                settings.providers.any { it.id == trust.providerId }
+            }.distinctBy { it.providerId to it.credentialId },
             routeConsents = settings.freeRouter.routeConsents.filter { consent ->
                 settings.providers.any { provider ->
                     provider.id == consent.providerId &&

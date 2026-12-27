@@ -27,19 +27,17 @@ class Phase3Slice2ProgrammingRankingTest {
         toolVerifiedAtByModel: Map<kotlin.uuid.Uuid, Long> = emptyMap(),
         grantProgramming: Set<kotlin.uuid.Uuid> = providers.flatMap { it.models }.map { it.id }.toSet(),
     ): Settings {
-        val allIds = providers.flatMap { it.models }.map { it.id }
         var s = Settings(
             providers = providers,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = allIds,
                 selectionMode = ModelSelectionMode.AUTO,
             ),
         )
         providers.forEach { provider ->
             val progModels = provider.models.filter { it.id in grantProgramming }
             if (progModels.isNotEmpty()) {
-                s = s.grantConsent(provider, progModels, setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING))
+                s = s.withProviderTrust(provider, chat = true, programming = true)
             }
             provider.resolvedCredentials().forEach { cred ->
                 provider.models.forEach { model ->

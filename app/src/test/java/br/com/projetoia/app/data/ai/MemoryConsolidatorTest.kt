@@ -201,7 +201,7 @@ class MemoryConsolidationRouteTest {
             providers = listOf(provider),
             memoryModelId = model.id,
             freeRouter = FreeRouterSettings(enabled = true),
-        ).grantConsentToCredentials(provider, setOf(second.credentialId), listOf(model), setOf(ConsentScope.CHAT))
+        ).withProviderTrustForCredentials(provider, setOf(second.credentialId), chat = true)
         val route = settings.consolidationRoute(null, Assistant())
         assertEquals("fake-key-two", (route?.provider as ProviderSetting.OpenAI).apiKey)
         assertEquals(model.id, route?.model?.id)

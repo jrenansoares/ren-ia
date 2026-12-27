@@ -271,133 +271,6 @@ internal fun routeFingerprint(provider: ProviderSetting, model: Model): String {
     return routeIdentityHex(material)
 }
 
-/**
- * Whether this consent covers [model]: provider-wide future-model grants
- * cover any model of the provider; model-specific grants require the same
- * UUID and the same textual catalog id they were granted for.
- */
-internal fun RouteConsent.matchesModel(model: Model): Boolean =
-    (includeFutureModels && modelId == null) ||
-        (modelId == model.id && modelTextId != null && modelTextId == model.modelId)
-
-/**
- * Consent lookup. Route builders pass a single-credential provider copy, so
- * the check is exact per credential. Provider-level UI/probe queries pass the
- * full multi-key provider and mean "some credential of this provider is
- * consented" — never just the first key in the field.
- */
-internal fun Settings.hasConsent(provider: ProviderSetting, model: Model, scope: ConsentScope): Boolean {
-    val credentialIds = provider.resolvedCredentials().map { it.credentialId }.toSet()
-    if (credentialIds.isEmpty()) return false
-    return freeRouter.routeConsents.any { consent ->
-        consent.providerId == provider.id &&
-            consent.credentialId in credentialIds &&
-            scope in consent.scopes &&
-            consent.matchesModel(model)
-    }
-}
-
-/** Exact per-credential consent, for probe/route execution rechecks. */
-internal fun Settings.hasConsentForCredential(
-    provider: ProviderSetting,
-    credentialId: String,
-    model: Model,
-    scope: ConsentScope,
-): Boolean = freeRouter.routeConsents.any { consent ->
-    consent.providerId == provider.id &&
-        consent.credentialId == credentialId &&
-        scope in consent.scopes &&
-        consent.matchesModel(model)
-}
-
-internal fun Settings.hasProbeConsent(provider: ProviderSetting, model: Model): Boolean =
-    hasConsent(provider, model, ConsentScope.PROBE)
-
-internal fun Settings.hasChatConsent(provider: ProviderSetting, model: Model): Boolean =
-    hasConsent(provider, model, ConsentScope.CHAT)
-
-internal fun Settings.hasProgrammingConsent(provider: ProviderSetting, model: Model): Boolean =
-    hasConsent(provider, model, ConsentScope.PROGRAMMING)
-
-/** Grants [scopes] for every current credential of [provider] and the given models. */
-internal fun Settings.grantConsent(
-    provider: ProviderSetting,
-    models: List<Model>,
-    scopes: Set<ConsentScope>,
-    freeTierDeclared: Boolean = false,
-    now: Long = System.currentTimeMillis(),
-): Settings = grantConsentToCredentials(
-    provider,
-    provider.resolvedCredentials().map { it.credentialId }.toSet(),
-    models,
-    scopes,
-    freeTierDeclared,
-    now,
-)
-
-/**
- * Grants [scopes] only to the named credentials. Legacy migration uses this:
- * an ambiguous legacy grant must never spread to every key in the field.
- */
-internal fun Settings.grantConsentToCredentials(
-    provider: ProviderSetting,
-    credentialIds: Set<String>,
-    models: List<Model>,
-    scopes: Set<ConsentScope>,
-    freeTierDeclared: Boolean = false,
-    now: Long = System.currentTimeMillis(),
-): Settings {
-    val grants = provider.resolvedCredentials().filter { it.credentialId in credentialIds }.flatMap { credential ->
-        models.map { model ->
-            RouteConsent(
-                providerId = provider.id,
-                credentialId = credential.credentialId,
-                modelId = model.id,
-                modelTextId = model.modelId,
-                scopes = scopes,
-                freeTierDeclared = freeTierDeclared,
-                grantedAt = now,
-            )
-        }
-    }
-    val merged = (freeRouter.routeConsents + grants)
-        .groupBy { listOf(it.providerId.toString(), it.credentialId, it.modelId.toString(), it.modelTextId.orEmpty()) }
-        .values.map { group ->
-            group.first().copy(
-                scopes = group.flatMap { it.scopes }.toSet(),
-                includeFutureModels = group.any { it.includeFutureModels },
-                freeTierDeclared = group.any { it.freeTierDeclared },
-                grantedAt = group.maxOf { it.grantedAt },
-            )
-        }
-    return copy(freeRouter = freeRouter.copy(routeConsents = merged))
-}
-
-/**
- * Revokes [scopes] for every model/credential of [provider]. Unchecking a
- * provider in automatic-management UI calls this with PROBE+CHAT; an explicit
- * PROGRAMMING grant is only removed when the caller names it.
- */
-internal fun Settings.revokeProviderConsent(provider: ProviderSetting, scopes: Set<ConsentScope>): Settings =
-    copy(freeRouter = freeRouter.copy(routeConsents = freeRouter.routeConsents.mapNotNull { consent ->
-        if (consent.providerId == provider.id) {
-            consent.copy(scopes = consent.scopes - scopes).takeIf { it.scopes.isNotEmpty() }
-        } else {
-            consent
-        }
-    }))
-
-internal fun Settings.revokeConsent(provider: ProviderSetting, model: Model, scope: ConsentScope): Settings {
-    val credentialIds = provider.resolvedCredentials().map { it.credentialId }.toSet()
-    return copy(freeRouter = freeRouter.copy(routeConsents = freeRouter.routeConsents.mapNotNull { consent ->
-        if (consent.providerId == provider.id && consent.credentialId in credentialIds && consent.modelId == model.id) {
-            consent.copy(scopes = consent.scopes - scope).takeIf { it.scopes.isNotEmpty() }
-        } else {
-            consent
-        }
-    }))
-}
-
 /** Opaque aliases can switch the underlying model without changing identity. */
 internal fun isOpaqueAlias(provider: ProviderSetting, model: Model): Boolean =
     isPollinationsAnonymousProvider(provider) ||
@@ -436,13 +309,11 @@ internal fun Settings.costState(provider: ProviderSetting, model: Model): CostSt
             return CostState.ZERO_PRICE_CONFIRMED
         }
     }
-    val credentialIds = provider.resolvedCredentials().map { it.credentialId }.toSet()
-    val consents = freeRouter.routeConsents.filter {
-        it.providerId == provider.id && it.credentialId in credentialIds &&
-            it.matchesModel(model)
+    // Unknown catalog cost is user-authorized only by the one provider-trust
+    // confirmation (chat or programming); without it the model is manual-only.
+    if (hasChatTrust(provider) || hasProgrammingTrust(provider)) {
+        return CostState.FREE_TIER_USER_AUTHORIZED
     }
-    if (consents.any { it.freeTierDeclared }) return CostState.FREE_TIER_USER_AUTHORIZED
-    if (consents.isNotEmpty()) return CostState.UNKNOWN_USER_AUTHORIZED
     return CostState.PAID_OR_UNKNOWN_BLOCKED
 }
 

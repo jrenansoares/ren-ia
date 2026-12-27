@@ -58,14 +58,13 @@ class Phase3Slice1ToolLevelsTest {
         val legacyJson = Json.encodeToString(
             FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = listOf(model.id),
                 modelChecks = listOf(legacyCheck),
             ),
         )
         val decoded = Settings(
             providers = listOf(openRouter),
             freeRouter = Json.decodeFromString(legacyJson),
-        ).grantConsent(openRouter, listOf(model), setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING))
+        ).withProviderTrust(openRouter, chat = true, programming = true)
             .normalized()
 
         val normProv = decoded.providers.first { it.id == openRouter.id }
@@ -148,8 +147,8 @@ class Phase3Slice1ToolLevelsTest {
 
         val readySettings = Settings(
             providers = listOf(openRouter),
-            freeRouter = FreeRouterSettings(enabled = true, approvedModelIds = listOf(model.id)),
-        ).grantConsent(openRouter, listOf(model), setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING))
+            freeRouter = FreeRouterSettings(enabled = true),
+        ).withProviderTrust(openRouter, chat = true, programming = true)
             .recordModelCheck(agentPass)
         assertEquals(listOf(model.id), readySettings.programmingRoutes(now = now + 1_000L).map { it.model.id })
 
@@ -178,8 +177,8 @@ class Phase3Slice1ToolLevelsTest {
 
         val basicOnlySettings = Settings(
             providers = listOf(openRouter),
-            freeRouter = FreeRouterSettings(enabled = true, approvedModelIds = listOf(model.id)),
-        ).grantConsent(openRouter, listOf(model), setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING))
+            freeRouter = FreeRouterSettings(enabled = true),
+        ).withProviderTrust(openRouter, chat = true, programming = true)
             .recordModelCheck(agentFail)
         // Still eligible for CHAT, blocked from automatic Programming/OpenCode!
         assertEquals(listOf(model.id), basicOnlySettings.automaticRoutes("Oi", now = now + 1_000L).map { it.model.id })
@@ -206,8 +205,8 @@ class Phase3Slice1ToolLevelsTest {
         )
         val settings = Settings(
             providers = listOf(openRouter),
-            freeRouter = FreeRouterSettings(enabled = true, approvedModelIds = listOf(model.id)),
-        ).grantConsent(openRouter, listOf(model), setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING))
+            freeRouter = FreeRouterSettings(enabled = true),
+        ).withProviderTrust(openRouter, chat = true, programming = true)
             .recordModelCheck(check)
 
         // Day 29: still valid AGENT.

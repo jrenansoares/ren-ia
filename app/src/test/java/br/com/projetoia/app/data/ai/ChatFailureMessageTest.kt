@@ -21,23 +21,23 @@ class ChatFailureMessageTest {
         assertEquals(RateLimitContext.MANUAL_ROUTER_OFF, failure?.context)
     }
 
-    @Test fun autoRateLimitWithEmptyPoolNamesConsentBlockers() {
+    @Test fun autoRateLimitWithEmptyPoolNamesBlockers() {
         val failure = rateLimitFailure(
             rateLimited,
             ModelSelectionMode.AUTO,
             freeRouterEnabled = true,
             automaticPoolBlockedReasons = listOf(
                 RouteBlockReason.ROUTE_IN_COOLDOWN,
-                RouteBlockReason.MISSING_CONSENT,
-                RouteBlockReason.NOT_VERIFIED_CHECK,
+                RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED,
+                RouteBlockReason.PAID_OR_UNREADABLE_PRICE,
             ),
             automaticPoolWasEmpty = true,
         )
         assertEquals(RateLimitContext.AUTO_POOL_EMPTY, failure?.context)
         assertEquals(
             listOf(
-                RouteBlockReason.MISSING_CONSENT,
-                RouteBlockReason.NOT_VERIFIED_CHECK,
+                RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED,
+                RouteBlockReason.PAID_OR_UNREADABLE_PRICE,
                 RouteBlockReason.ROUTE_IN_COOLDOWN,
             ),
             failure?.poolBlockReasons,
@@ -64,12 +64,12 @@ class ChatFailureMessageTest {
         val message = exhaustedRoutesMessage(rateLimited, earliestRetryAfterMs = 30_500)
         assertTrue(message.contains("HTTP 429"))
         assertTrue(message.contains("31 segundos"))
-        assertTrue(message.contains("Roteamento automático"))
+        assertTrue(message.contains("Aguarde cerca de 31 segundos"))
     }
 
     @Test fun exhaustedRoutesMessageStaysGenericWithout429() {
         val message = exhaustedRoutesMessage(IOException("down"), earliestRetryAfterMs = null)
-        assertTrue(message.contains("Nenhuma IA gratuita compatível"))
+        assertTrue(message.contains("Nenhum modelo disponível"))
     }
 
     @Test fun retryAfterSecondsRoundsUp() {

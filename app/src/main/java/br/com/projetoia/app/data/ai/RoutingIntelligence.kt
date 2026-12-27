@@ -70,13 +70,6 @@ internal fun Settings.catalogState(provider: ProviderSetting): ProviderCatalogSt
             it.fingerprint == legacyProviderConnectionFingerprint(provider))
     }
 
-/** Whether automatic management consent exists for this provider's current models. */
-internal fun Settings.hasProviderRoutingAuthorization(provider: ProviderSetting): Boolean =
-    provider.models.isNotEmpty() && provider.models.all { model ->
-        provider.resolvedCredentials().all { credential ->
-            hasProbeConsent(credential.provider, model) && hasChatConsent(credential.provider, model)
-        }
-    }
 internal fun Settings.catalogAllows(provider: ProviderSetting, model: Model): Boolean =
     catalogState(provider)?.let { catalog ->
         model.modelId !in catalog.missingModelIds || (modelCheck(provider, model)?.let {
@@ -108,30 +101,6 @@ internal fun routeLearningScore(health: ModelRouteHealth?): Int {
     val speed = if (health.responseMs > 0) (10_000L / health.responseMs.coerceAtLeast(500)).coerceAtMost(20).toInt() else 0
     return (reliability * 40).toInt() - 26 + speed - health.consecutiveFailures * 8
 }
-
-/**
- * Explicit automatic-management consent for the models that exist right now:
- * PROBE + CHAT only. Future models and PROGRAMMING are never granted here.
- * Only UI whose text explicitly says tests AND chat/routing may call this.
- */
-internal fun Settings.authorizeProviderRouting(provider: ProviderSetting): Settings =
-    grantConsent(provider, provider.models, setOf(ConsentScope.PROBE, ConsentScope.CHAT))
-
-/**
- * Consent for automatic connection tests only: PROBE, never CHAT. The vault
- * checkbox ("authorize automatic tests") calls this; chat routing needs its
- * own explicit grant.
- */
-internal fun Settings.authorizeProviderProbes(provider: ProviderSetting): Settings =
-    grantConsent(provider, provider.models, setOf(ConsentScope.PROBE))
-
-/** Whether every current model/credential has PROBE consent (vault checkbox state). */
-internal fun Settings.hasProviderProbeAuthorization(provider: ProviderSetting): Boolean =
-    provider.models.isNotEmpty() && provider.models.all { model ->
-        provider.resolvedCredentials().all { credential ->
-            hasProbeConsent(credential.provider, model)
-        }
-    }
 
 internal data class RouteObservation(
     val succeeded: Boolean,

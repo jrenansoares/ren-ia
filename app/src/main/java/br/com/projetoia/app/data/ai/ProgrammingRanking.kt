@@ -54,7 +54,7 @@ internal data class ProgrammingRankingDecision(
 
 /**
  * Hard filter for one logical (provider, credential, model) candidate in Programming/OpenCode.
- * Enforces PROGRAMMING consent, cost policy, non-Pollinations/non-opaque, AGENT tool level
+ * Enforces Programming provider trust, cost policy, non-Pollinations/non-opaque, AGENT tool level
  * (non-expired, no actualModel drift), known context >= max(32k, requiredContextTokens),
  * sufficient output limit, quota/cooldown, and code quality floor 60.
  */
@@ -95,15 +95,13 @@ internal fun Settings.evaluateProgrammingRouteBlockReason(
     )
     if (baseReason != null) return baseReason
 
-    // Explicit cost state required: PROGRAMMING consent (sending project code)
-    // is not by itself a cost authorization. Unknown cost only enters with a
-    // confirmed zero price, a declared free tier, or the explicit cost
-    // acknowledgment behind PROBE/CHAT consent. Positive or unreadable
-    // catalog prices already blocked above and stay blocked.
+    // Cost: the Programming-trust confirmation itself carries the cost
+    // terms (free quota/credits may be consumed; a readable paid price
+    // already blocked above and stays blocked). Chat trust alone never
+    // sends code, and Programming trust alone is enough here.
     val cost = costState(credProvider, model)
     val explicitCost = cost == CostState.ZERO_PRICE_CONFIRMED ||
-        cost == CostState.FREE_TIER_USER_AUTHORIZED ||
-        hasCostAcknowledged(credProvider, model)
+        hasProgrammingTrustForCredential(fullProvider, credential.credentialId)
     if (!explicitCost) return RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED
 
     // Output capacity must be known: an undeclared limit is never treated as

@@ -38,19 +38,17 @@ import org.junit.Test
 class Phase2GateTest {
     private fun setupProviders(
         providers: List<ProviderSetting>,
-        approvedIds: List<kotlin.uuid.Uuid> = providers.flatMap { it.models }.map { it.id },
         now: Long = 100_000L,
     ): Settings {
         var settings = Settings(
             providers = providers,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = approvedIds,
                 selectionMode = ModelSelectionMode.AUTO,
             ),
         )
         providers.forEach { provider ->
-            settings = settings.grantConsent(provider, provider.models, setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+            settings = settings.withProviderTrust(provider, chat = true)
             provider.resolvedCredentials().forEach { cred ->
                 provider.models.forEach { model ->
                     settings = settings.recordModelCheck(

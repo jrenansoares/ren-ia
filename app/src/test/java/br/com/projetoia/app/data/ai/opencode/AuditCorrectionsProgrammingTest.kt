@@ -8,10 +8,6 @@ import br.com.projetoia.app.data.ai.ProgrammingRankingRequest
 import br.com.projetoia.app.data.ai.RouteConsent
 import br.com.projetoia.app.data.ai.RouteBlockReason
 import br.com.projetoia.app.data.ai.ToolCapabilityLevel
-import br.com.projetoia.app.data.ai.grantConsent
-import br.com.projetoia.app.data.ai.hasChatConsent
-import br.com.projetoia.app.data.ai.hasProbeConsent
-import br.com.projetoia.app.data.ai.hasProgrammingConsent
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.rankProgrammingRoutes
 import br.com.projetoia.app.data.ai.recordModelCheck
@@ -58,17 +54,15 @@ class AuditCorrectionsProgrammingTest {
         selectionMode: ModelSelectionMode = ModelSelectionMode.AUTO,
         scopes: Set<ConsentScope> = setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
     ): Settings {
-        val allIds = providers.flatMap { it.models }.map { it.id }
         var s = Settings(
             providers = providers,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = allIds,
                 selectionMode = selectionMode,
             ),
         )
         providers.forEach { p ->
-            s = s.grantConsent(p, p.models, scopes)
+            s = s.withProviderTrust(p, )
             p.resolvedCredentials().forEach { cred ->
                 p.models.forEach { m ->
                     s = s.recordModelCheck(
@@ -488,21 +482,21 @@ class AuditCorrectionsProgrammingTest {
         assertEquals(2, router.stepTelemetry.count { it.succeeded })
     }
 
-    // Medium: consent is bound to the textual modelId too; swapping the text
-    // under the same UUID keeps no scope.
+    // Modelos v2: trust is per provider, so a swapped/future catalog
+    // model keeps trust; Programming still needs its own technical
+    // gates (validated tools for that model), which the swap lacks.
     @Test
-    fun swappingTextualModelIdUnderSameUuidDropsConsent() {
+    fun swappingTextualModelIdKeepsProviderTrustButNotProgrammingGates() {
         val m = Model(modelId = "qwen/qwen3-coder", chatSupported = true, contextLength = 131_072, maxOutputTokens = 8_192)
         val p = provider("P1", m)
         val settings = buildSettings(listOf(p))
-        assertTrue(settings.hasProgrammingConsent(p, m))
-        assertTrue(settings.hasChatConsent(p, m))
+        assertTrue(settings.hasProgrammingTrust(p))
+        assertTrue(settings.hasChatTrust(p))
         val swapped = m.copy(modelId = "vendor/other-model")
         assertEquals(m.id, swapped.id)
-        assertTrue(!settings.hasProgrammingConsent(p, swapped))
-        assertTrue(!settings.hasChatConsent(p, swapped))
-        // And the swapped model no longer ranks for Programming.
         val swappedProvider = p.copy(models = listOf(swapped))
+        assertTrue(settings.hasProgrammingTrust(swappedProvider))
+        assertTrue(settings.hasChatTrust(swappedProvider))
         val decision = settings.copy(providers = listOf(swappedProvider))
             .rankProgrammingRoutes(ProgrammingRankingRequest(now = now + 1_000L))
         assertTrue(decision.routes.isEmpty())
@@ -849,7 +843,7 @@ b":1}""") !=
         val m = Model(modelId = "qwen/qwen3-coder", chatSupported = true, contextLength = 131_072, maxOutputTokens = 8_192)
         val p = provider("P1", m)
         val granted = buildSettings(listOf(p))
-        assertTrue(granted.hasProgrammingConsent(p, m))
+        assertTrue(granted.hasProgrammingTrust(p))
         val legacy = granted.copy(
             freeRouter = granted.freeRouter.copy(
                 routeConsents = listOf(
@@ -864,18 +858,14 @@ b":1}""") !=
                 ),
             ),
         )
-        assertTrue(!legacy.hasProbeConsent(p, m))
-        assertTrue(!legacy.hasChatConsent(p, m))
-        assertTrue(!legacy.hasProgrammingConsent(p, m))
+        assertTrue(!legacy.hasChatTrust(p))
+        assertTrue(!legacy.hasChatTrust(p))
+        assertTrue(!legacy.hasProgrammingTrust(p))
         assertTrue(
             legacy.rankProgrammingRoutes(ProgrammingRankingRequest(now = now + 1_000L)).routes.isEmpty(),
         )
         // Re-granting (which stamps the textual id) restores access.
-        val regranted = legacy.grantConsent(
-            p,
-            listOf(m),
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
-        assertTrue(regranted.hasProgrammingConsent(p, m))
+        val regranted = legacy.withProviderTrust(p, chat = true, programming = true)
+        assertTrue(regranted.hasProgrammingTrust(p))
     }
 }

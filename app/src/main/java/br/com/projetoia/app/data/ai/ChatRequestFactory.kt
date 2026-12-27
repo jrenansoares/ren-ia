@@ -87,12 +87,17 @@ class ChatTurnContext(
 
     /**
      * Why every automatic chat route was blocked this turn, when the pool
-     * was empty and the selected model had to run directly. Kept so a
-     * failure (e.g. HTTP 429) can explain that there was nothing to fail
-     * over to and what to authorize, instead of a raw provider error.
+     * was empty. Kept so a failure (e.g. HTTP 429) can explain itself in
+     * plain language instead of showing a raw provider error.
      */
     internal var automaticPoolBlockedReasons: List<RouteBlockReason> = emptyList()
     internal var automaticPoolWasEmpty: Boolean = false
+
+    /**
+     * The manually selected model as visible last attempt after the
+     * automatic pool exhausts (chat only, never pinned/programming).
+     */
+    internal var manualFallbackRoute: FreeRoute? = null
 }
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -284,17 +289,53 @@ class ChatRequestFactory(
             error(context.getString(R.string.projeto_router_empty))
         }
         val fullProvider = model.findProvider(settings.providers) ?: error("Provider not found")
-        // Manual/pinned execution uses the consented credential copy, never
-        // the multi-key field and never silently the first key. With the
-        // free router enabled (or in Programming) a pin without a consented
-        // credential fails closed with a visible error; the model is never
-        // silently swapped either.
+        // Manual/pinned execution uses one explicit credential copy, never
+        // the multi-key field. A manually selected chat model is the user's
+        // explicit choice and runs even without provider trust (unknown
+        // cost is warned at selection time); Programming fails closed
+        // without Programming trust, and the model is never silently
+        // swapped either way.
         val provider = settings.explicitProviderCopy(
             fullProvider,
             model,
             if (programming) ConsentScope.PROGRAMMING else ConsentScope.CHAT,
-            requireConsent = programming || settings.freeRouter.enabled,
+            requireConsent = programming,
         ) ?: error(context.getString(R.string.projeto_router_no_consent))
+        // Visible manual fallback: in Automatic mode the manually selected
+        // usable model is the last attempt after the pool exhausts, even
+        // with unknown/paid cost (explicit choice, warned at selection).
+        // Pinned never swaps and Programming never falls back to manual.
+        val manualFallbackRoute = if (
+            !programming && settings.freeRouter.enabled &&
+            selectionMode != ModelSelectionMode.PINNED
+        ) {
+            val manualModel = if (selectedUsable) selectedModel else starterFallback
+            val manualFullProvider = manualModel?.findProvider(settings.providers)
+            val contextFits = manualModel?.contextLength?.let { it >= requiredContext } ?: true
+            if (manualModel != null && manualFullProvider != null && contextFits &&
+                rankedChatRoutes.none { it.model.id == manualModel.id }
+            ) {
+                settings.explicitProviderCopy(
+                    manualFullProvider, manualModel, ConsentScope.CHAT, requireConsent = false,
+                )?.let { credentialCopy ->
+                    FreeRoute(
+                        provider = credentialCopy,
+                        model = manualModel,
+                        toolsVerified =
+                            settings.modelCheck(credentialCopy, manualModel)?.toolsVerified == true,
+                        credentialId = credentialCopy.resolvedCredentials()
+                            .singleOrNull()?.credentialId.orEmpty(),
+                        selectionReason = AutoSelectionReason.MANUAL_FALLBACK,
+                        contextTier = 3,
+                        isManualFallback = true,
+                    )
+                }
+            } else {
+                null
+            }
+        } else {
+            null
+        }
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -322,6 +363,7 @@ class ChatRequestFactory(
             automaticChatRoutes = rankedChatRoutes
             automaticPoolWasEmpty = chatRanking != null && rankedChatRoutes.isEmpty()
             automaticPoolBlockedReasons = chatRanking?.blocked?.map { it.reason } ?: emptyList()
+            this.manualFallbackRoute = manualFallbackRoute
         }
     }
 
@@ -349,7 +391,7 @@ class ChatRequestFactory(
                     turn.assistant.maxTokens ?: DEFAULT_RESERVED_OUTPUT_TOKENS,
                 ),
             )
-            val candidates = if (turn.programmingMode) {
+            val automaticCandidates = if (turn.programmingMode) {
                 turn.settings.programmingRoutes(
                     messages.lastOrNull { it.role == me.rerere.ai.core.MessageRole.USER }?.toText().orEmpty(),
                     if (selectionMode == ModelSelectionMode.AUTO) null else turn.model.id,
@@ -382,9 +424,18 @@ class ChatRequestFactory(
                     messages = messages,
                 )
             }.filter { selectionMode != ModelSelectionMode.PINNED || it.model.id == turn.model.id }
-            // Empty chat pool with no ranked routes means createContext fell
-            // back to the selected/starter model: run it directly (consent
-            // already checked) instead of an empty router killing it.
+            val manualFallback = turn.manualFallbackRoute?.takeIf { manual ->
+                !turn.programmingMode && automaticCandidates.none { it.model.id == manual.model.id }
+            }
+            val candidates = if (manualFallback != null) {
+                automaticCandidates + manualFallback
+            } else {
+                automaticCandidates
+            }
+            // Empty pool and no manual fallback: run the selected/starter
+            // model directly instead of an empty router killing the turn.
+            // With a manual fallback the router runs it as the visible
+            // last attempt, saying automatic routing exhausted.
             if (candidates.isEmpty() && !turn.programmingMode && turn.automaticChatRoutes.isEmpty()) {
                 null
             } else FreeRoutingProvider(

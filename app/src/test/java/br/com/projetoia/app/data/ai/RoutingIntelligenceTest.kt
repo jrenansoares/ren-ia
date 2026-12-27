@@ -12,22 +12,21 @@ import org.junit.Test
 class RoutingIntelligenceTest {
     private val model = Model(modelId = "test-model", chatSupported = true)
     private val provider = ProviderSetting.OpenAI(name = "Test", baseUrl = "https://example.test/v1", apiKey = "private-test-key", models = listOf(model))
-    private fun initial() = Settings(providers = listOf(provider), freeRouter = FreeRouterSettings(automaticManagement = true, approvedModelIds = listOf(model.id)))
+    private fun initial() = Settings(providers = listOf(provider), freeRouter = FreeRouterSettings(automaticManagement = true))
     private fun Settings.checked(at: Long = 1) = recordModelCheck(ModelCheck(provider.id, model.id, modelCheckFingerprint(provider, model), at, 100, ModelCheckStatus.OK))
 
     @Test fun catalogRetiresRoutesWithoutDeletingModelsOrChangingTheirIds() {
-        val start = initial().authorizeProviderRouting(provider).checked()
+        val start = initial().withProviderTrust(provider, chat = true).checked()
         val retired = start.mergeProviderCatalog(provider, listOf(Model(modelId = "new-model")), 10)
         assertEquals(model.id, retired.providers.single().models.first().id)
         assertFalse(retired.catalogAllows(retired.providers.single(), retired.providers.single().models.first()))
         assertTrue(retired.automaticRoutes("").isEmpty())
-        assertEquals(listOf(model.id), retired.freeRouter.approvedModelIds)
         val restored = retired.mergeProviderCatalog(retired.providers.single(), listOf(model), 20)
         assertEquals(listOf(model.id), restored.automaticRoutes("").map { it.model.id })
     }
 
     @Test fun failedCatalogRefreshKeepsLastKnownModelsAndAvailability() {
-        val start = initial().authorizeProviderRouting(provider).checked().mergeProviderCatalog(provider, listOf(model), 10)
+        val start = initial().withProviderTrust(provider, chat = true).checked().mergeProviderCatalog(provider, listOf(model), 10)
         val failed = start.recordCatalogFailure(start.providers.single(), java.io.IOException("network"), 20)
         assertEquals(start.providers, failed.providers)
         assertEquals(10L, failed.catalogState(failed.providers.single())!!.checkedAt)
@@ -36,10 +35,10 @@ class RoutingIntelligenceTest {
     }
 
     @Test fun keyRotationInvalidatesConsentAndLateResults() {
-        val authorized = initial().authorizeProviderRouting(provider)
+        val authorized = initial().withProviderTrust(provider, chat = true)
         val rotatedProvider = provider.copy(apiKey = "replacement")
         val rotated = authorized.copy(providers = listOf(rotatedProvider))
-        assertFalse(rotated.hasProviderRoutingAuthorization(rotatedProvider))
+        assertFalse(rotated.hasChatTrust(rotatedProvider))
         assertEquals(rotated, rotated.mergeProviderCatalog(provider, emptyList(), 10))
         assertEquals(rotated, rotated.recordCatalogFailure(provider, java.io.IOException(), 10))
         assertTrue(rotated.automaticProbeCandidates(rotatedProvider, true, 100).isEmpty())
@@ -50,7 +49,7 @@ class RoutingIntelligenceTest {
         val p = provider.copy(models = many)
         val start = initial().copy(providers = listOf(p))
         assertTrue(start.automaticProbeCandidates(p, true, 100).isEmpty())
-        val allowed = start.authorizeProviderRouting(p)
+        val allowed = start.withProviderTrust(p, chat = true)
         assertEquals(4, allowed.automaticProbeCandidates(p, true, 100).size)
         val excluded = allowed.automaticProbeCandidates(p, true, 100).first().id
         val disabled = allowed.copy(freeRouter = allowed.freeRouter.copy(excludedModelIds = listOf(excluded)))
@@ -58,14 +57,14 @@ class RoutingIntelligenceTest {
     }
 
     @Test fun recentSuccessfulChecksAreReusedWithoutMoreInference() {
-        val checked = initial().authorizeProviderRouting(provider).checked(at = 100)
+        val checked = initial().withProviderTrust(provider, chat = true).checked(at = 100)
         val p = checked.providers.single()
         assertTrue(checked.automaticProbeCandidates(p, false, 101).isEmpty())
         assertEquals(1, checked.automaticProbeCandidates(p, true, 101).size)
     }
 
     @Test fun runtimeObservationsSurviveRestartAndQuotaTemporarilyRemovesTheRoute() {
-        val start = initial().authorizeProviderRouting(provider).checked()
+        val start = initial().withProviderTrust(provider, chat = true).checked()
         val limited = start.recordRouteObservation(FreeRoute(provider, model), RouteObservation(false, 20, 429, 120_000), now = System.currentTimeMillis())
         val restored = Json.decodeFromString<FreeRouterSettings>(Json.encodeToString(limited.freeRouter))
         val settings = limited.copy(freeRouter = restored)
@@ -82,16 +81,16 @@ class RoutingIntelligenceTest {
     }
 
     @Test fun providerConsentIsScopedAndRevocableAfterAProbe() {
-        val start = initial().authorizeProviderRouting(provider)
+        val start = initial().withProviderTrust(provider, chat = true)
         val checked = start.recordModelCheck(ModelCheck(provider.id, model.id, modelCheckFingerprint(provider, model), 1, 1, ModelCheckStatus.OK, toolsVerified = true))
         assertTrue(checked.freeRouter.costAcknowledgements.isEmpty())
         // Automatic-management consent is PROBE+CHAT for existing models only.
-        assertTrue(checked.hasProbeConsent(provider, model))
-        assertTrue(checked.hasChatConsent(provider, model))
-        assertFalse(checked.hasProgrammingConsent(provider, model))
+        assertTrue(checked.hasChatTrust(provider))
+        assertTrue(checked.hasChatTrust(provider))
+        assertFalse(checked.hasProgrammingTrust(provider))
         val revoked = checked.copy(freeRouter = checked.freeRouter.copy(routeConsents = emptyList()))
         val p = revoked.providers.single()
-        assertFalse(revoked.hasCostAcknowledged(p, p.models.single()))
+        assertFalse(revoked.hasChatTrust(p))
         assertTrue(revoked.automaticRoutes("").isEmpty())
     }
 
@@ -108,7 +107,7 @@ class RoutingIntelligenceTest {
         assertFalse(json.contains(provider.apiKey))
     }
     @Test fun rejectedCredentialsBlockOtherPreviouslyVerifiedModelsUntilRechecked() {
-        val start = initial().authorizeProviderRouting(provider).checked()
+        val start = initial().withProviderTrust(provider, chat = true).checked()
         val rejected = start.recordModelCheck(ModelCheck(provider.id, model.id, modelCheckFingerprint(provider, model),
             System.currentTimeMillis(), 20, ModelCheckStatus.AUTH_ERROR, httpStatus = 401))
         assertFalse(rejected.providerReady(rejected.providers.single()))

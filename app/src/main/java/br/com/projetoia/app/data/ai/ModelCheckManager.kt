@@ -31,7 +31,7 @@ internal data class ModelCheckProgress(
     val failedToSave: Boolean = false,
 )
 
-/** Manual and batch model checks sharing the single ProbeScheduler priority queue and limiter. */
+/** Manual/diagnostic model checks sharing the single ProbeScheduler priority queue and limiter. */
 internal class ModelCheckManager(
     private val store: SettingsStore,
     private val scope: CoroutineScope,
@@ -63,7 +63,7 @@ internal class ModelCheckManager(
                 provider.models.filter { model ->
                     val allowedByPolicy = !confirmedFreeOnly ||
                         snapshot.isConfirmedFreeProbe(credential.provider, model) ||
-                        (includeAuthorized && snapshot.hasProbeConsent(credential.provider, model))
+                        (includeAuthorized && snapshot.hasChatTrust(credential.provider))
                     // A stale success is revalidated; age matters, not just existence.
                     val alreadyTested = modelId == null &&
                         snapshot.modelCheck(credential.provider, model)

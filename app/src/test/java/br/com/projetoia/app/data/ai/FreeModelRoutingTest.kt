@@ -21,8 +21,8 @@ class FreeModelRoutingTest {
         val provider = ProviderSetting.OpenAI(baseUrl = "https://api.groq.com/openai/v1", apiKey = "test", models = listOf(speech, safety, chat))
         val settings = br.com.projetoia.app.data.datastore.Settings(
             providers = listOf(provider),
-            freeRouter = br.com.projetoia.app.data.datastore.FreeRouterSettings(enabled = true, approvedModelIds = listOf(speech.id, safety.id, chat.id)),
-        ).grantConsent(provider, listOf(chat), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+            freeRouter = br.com.projetoia.app.data.datastore.FreeRouterSettings(enabled = true),
+        ).withProviderTrust(provider, chat = true)
         val checked = settings.recordModelCheck(
             ModelCheck(provider.id, chat.id, modelCheckFingerprint(provider, chat), 1L, 1L, ModelCheckStatus.OK),
         )

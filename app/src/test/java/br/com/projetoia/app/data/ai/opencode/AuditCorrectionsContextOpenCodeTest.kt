@@ -4,7 +4,6 @@ import br.com.projetoia.app.data.ai.ConsentScope
 import br.com.projetoia.app.data.ai.ModelCheck
 import br.com.projetoia.app.data.ai.ModelCheckStatus
 import br.com.projetoia.app.data.ai.ToolCapabilityLevel
-import br.com.projetoia.app.data.ai.grantConsent
 import br.com.projetoia.app.data.ai.isProvenContextFailure
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.recordModelCheck
@@ -38,20 +37,14 @@ class AuditCorrectionsContextOpenCodeTest {
     private val now = 1_800_700_000_000L
 
     private fun buildSettings(providers: List<ProviderSetting>): Settings {
-        val allIds = providers.flatMap { it.models }.map { it.id }
         var settings = Settings(
             providers = providers,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = allIds,
             ),
         )
         providers.forEach { provider ->
-            settings = settings.grantConsent(
-                provider,
-                provider.models,
-                setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-            )
+            settings = settings.withProviderTrust(provider, chat = true, programming = true)
             provider.resolvedCredentials().forEach { cred ->
                 provider.models.forEach { model ->
                     settings = settings.recordModelCheck(

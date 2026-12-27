@@ -157,7 +157,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(largeProvider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(largeProvider)
+        ).withProviderTrust(largeProvider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val limiter = InferenceActivityLimiter(now = { nowMs })
         val callsOk = AtomicInteger(0)
@@ -199,7 +199,7 @@ class Phase1Slice4SchedulerGateTest {
         val failSettings = Settings(
             providers = listOf(failingProvider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(failingProvider)
+        ).withProviderTrust(failingProvider, chat = true)
         val failRepo = InMemoryProbeRepo(failSettings)
         val callsFail = AtomicInteger(0)
         val fakeFail = fakeStreamingProvider { _, _ ->
@@ -244,7 +244,7 @@ class Phase1Slice4SchedulerGateTest {
             providers = providers,
             freeRouter = FreeRouterSettings(automaticManagement = true),
         )
-        providers.forEach { settings = settings.authorizeProviderRouting(it) }
+        providers.forEach { settings = settings.withProviderTrust(it, chat = true) }
         val repo = InMemoryProbeRepo(settings)
         val limiter = InferenceActivityLimiter(now = { nowMs })
         val callsByProvider = mutableMapOf<Uuid, Int>()
@@ -335,7 +335,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(limitedProvider, healthyProvider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(limitedProvider).authorizeProviderRouting(healthyProvider)
+        ).withProviderTrust(limitedProvider, chat = true).withProviderTrust(healthyProvider, chat = true)
 
         val repo = InMemoryProbeRepo(settings)
         val limiter = InferenceActivityLimiter(now = { nowMs })
@@ -438,7 +438,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(multiKeyProvider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(multiKeyProvider)
+        ).withProviderTrust(multiKeyProvider, chat = true)
         val creds = multiKeyProvider.resolvedCredentials()
         assertEquals(2, creds.size)
 
@@ -504,7 +504,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val cred = provider.resolvedCredentials().single()
         val repo = InMemoryProbeRepo(settings)
         val limiter = InferenceActivityLimiter(now = { nowMs })
@@ -598,7 +598,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val cred = provider.resolvedCredentials().single()
         val repo = InMemoryProbeRepo(settings)
         val executionOrder = mutableListOf<String>()
@@ -653,7 +653,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true, quotaStates = listOf(lowQuota)),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val fake = fakeStreamingProvider { _, _ -> flow { calls.incrementAndGet(); emit(StreamChunk.TextDelta("t1", "OK")) } }
@@ -682,7 +682,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val fake = fakeStreamingProvider { _, _ -> flow { calls.incrementAndGet(); emit(StreamChunk.TextDelta("t1", "OK")) } }
@@ -721,7 +721,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(consentedProvider, openRouterProvider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderProbes(consentedProvider)
+        ).withProviderTrust(consentedProvider, chat = true)
 
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
@@ -735,7 +735,7 @@ class Phase1Slice4SchedulerGateTest {
 
         // After enqueueing, revoke PROBE consent on consentedProvider AND mutate OpenRouter catalog pricing to positive!
         repo.update { current ->
-            val revoked = current.revokeConsent(consentedProvider, consentedModel, ConsentScope.PROBE)
+            val revoked = current.revokeProviderTrust(consentedProvider, chat = true)
             revoked.copy(
                 providers = revoked.providers.map { p ->
                     if (p.id == openRouterProvider.id) {
@@ -767,11 +767,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            provider,
-            provider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
+        ).withProviderTrust(provider, chat = true, programming = true)
         val repo = InMemoryProbeRepo(settings)
         val httpCalls = AtomicInteger(0)
         val budgetSizesAtCall = mutableListOf<Int>()
@@ -824,11 +820,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            provider,
-            provider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
+        ).withProviderTrust(provider, chat = true, programming = true)
         val repo = InMemoryProbeRepo(settings)
         val httpCalls = AtomicInteger(0)
         val fake = fakeToolProbeProvider(httpCalls)
@@ -872,7 +864,7 @@ class Phase1Slice4SchedulerGateTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val httpCalls = AtomicInteger(0)
         val fake = fakeToolProbeProvider(httpCalls)

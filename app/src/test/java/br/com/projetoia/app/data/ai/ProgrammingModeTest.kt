@@ -62,7 +62,7 @@ class ProgrammingModeTest {
             val custom = provider.copy(baseUrl = url)
             val settings = Settings(
                 providers = listOf(custom),
-                freeRouter = FreeRouterSettings(approvedModelIds = listOf(free.id)),
+                freeRouter = FreeRouterSettings(),
             )
             assertTrue(settings.programmingRoutes().isEmpty())
         }
@@ -74,7 +74,7 @@ class ProgrammingModeTest {
         val p = provider.copy(models = listOf(free, paid))
         val unapproved = Settings(providers = listOf(p))
         assertTrue(unapproved.programmingRoutes(now = now).isEmpty())
-        val approved = unapproved.copy(freeRouter = FreeRouterSettings(enabled = false, approvedModelIds = listOf(free.id, paid.id)))
+        val approved = unapproved.copy(freeRouter = FreeRouterSettings(enabled = false))
             .recordModelCheck(
                 ModelCheck(
                     p.id, free.id, modelCheckFingerprint(p, free), now, 1L, ModelCheckStatus.OK,
@@ -83,7 +83,7 @@ class ProgrammingModeTest {
             )
         // Zero price alone is not Programming consent.
         assertTrue(approved.programmingRoutes(now = now).isEmpty())
-        val consented = approved.grantConsent(p, listOf(free), setOf(ConsentScope.PROGRAMMING))
+        val consented = approved.withProviderTrust(p, programming = true)
         assertEquals(listOf(free.id), consented.programmingRoutes(now = now).map { it.model.id })
     }
 
@@ -97,8 +97,8 @@ class ProgrammingModeTest {
         )
         val initial = Settings(
             providers = listOf(groq),
-            freeRouter = FreeRouterSettings(approvedModelIds = listOf(paid.id)),
-        ).grantConsent(groq, listOf(paid), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+            freeRouter = FreeRouterSettings(),
+        ).withProviderTrust(groq, chat = true)
         val check = ModelCheck(
             providerId = groq.id,
             modelId = paid.id,
@@ -115,10 +115,10 @@ class ProgrammingModeTest {
         val updatedProvider = consented.providers.single()
         val updatedModel = updatedProvider.models.single()
         assertTrue(ModelAbility.TOOL in updatedModel.abilities)
-        assertTrue(consented.hasCostAcknowledged(updatedProvider, updatedModel))
+        assertTrue(consented.hasChatTrust(updatedProvider))
         // Chat consent does not cover sending project code.
         assertTrue(consented.programmingRoutes(now = now).isEmpty())
-        val programmingConsented = consented.grantConsent(groq, listOf(updatedModel), setOf(ConsentScope.PROGRAMMING))
+        val programmingConsented = consented.withProviderTrust(groq, programming = true)
         assertEquals(listOf(paid.id), programmingConsented.programmingRoutes(now = now).map { it.model.id })
         val withoutConsent = initial.copy(freeRouter = initial.freeRouter.copy(routeConsents = emptyList())).recordModelCheck(check)
         assertTrue(withoutConsent.programmingRoutes(now = now).isEmpty())
@@ -182,8 +182,8 @@ class ProgrammingModeTest {
             resolve = { fake },
             candidates = Settings(
                 providers = listOf(provider.copy(models = listOf(free, paid))),
-                freeRouter = FreeRouterSettings(approvedModelIds = listOf(free.id, paid.id)),
-            ).grantConsent(provider, listOf(free), setOf(ConsentScope.PROGRAMMING))
+                freeRouter = FreeRouterSettings(),
+            ).withProviderTrust(provider, programming = true)
                 .recordModelCheck(
                     ModelCheck(
                         provider.id, free.id, modelCheckFingerprint(provider, free), now, 1L, ModelCheckStatus.OK,
@@ -205,10 +205,9 @@ class ProgrammingModeTest {
         var settings = Settings(
             providers = listOf(p),
             freeRouter = FreeRouterSettings(
-                approvedModelIds = listOf(free.id, other.id),
                 selectionMode = ModelSelectionMode.PINNED,
             ),
-        ).grantConsent(p, listOf(free, other), setOf(ConsentScope.PROGRAMMING))
+        ).withProviderTrust(p, programming = true)
         settings = settings.recordModelCheck(
             ModelCheck(
                 p.id, free.id, modelCheckFingerprint(p, free), now, 1L, ModelCheckStatus.OK,
@@ -229,7 +228,7 @@ class ProgrammingModeTest {
         ).routes
         assertEquals(listOf(free.id), pinnedRoutes(settings, free.id).map { it.model.id })
         // Pinned model without PROGRAMMING consent: empty, never the other model.
-        val revoked = settings.revokeConsent(p, free, ConsentScope.PROGRAMMING)
+        val revoked = settings.revokeProviderTrust(p, programming = true)
         assertTrue(pinnedRoutes(revoked, free.id).isEmpty())
         assertTrue(pinnedRoutes(settings, null).isEmpty())
     }

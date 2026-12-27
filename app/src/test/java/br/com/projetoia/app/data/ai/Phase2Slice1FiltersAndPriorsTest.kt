@@ -60,9 +60,8 @@ class Phase2Slice1FiltersAndPriorsTest {
             providers = listOf(prov),
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = listOf(model.id),
             ),
-        ).grantConsent(prov, listOf(model), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+        ).withProviderTrust(prov, chat = true)
         creds.forEach { cred ->
             s = s.recordModelCheck(
                 ModelCheck(
@@ -106,13 +105,9 @@ class Phase2Slice1FiltersAndPriorsTest {
             providers = listOf(pDisabled, pNoKey, pMain),
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = listOf(
-                    mDisabled.id, mNoKey.id, mPaid.id, mUnreadable.id,
-                    mExcluded.id, mNoConsent.id, mUnchecked.id, mGood.id, mUnknownCtx.id,
-                ),
                 excludedModelIds = listOf(mExcluded.id),
             ),
-        ).grantConsent(pMain, listOf(mPaid, mUnreadable, mExcluded, mUnapproved, mUnchecked, mGood, mUnknownCtx), setOf(ConsentScope.CHAT))
+        ).withProviderTrust(pMain, chat = true)
 
         listOf(mGood, mUnknownCtx, mNoConsent).forEach { m ->
             settings = settings.recordModelCheck(
@@ -121,7 +116,12 @@ class Phase2Slice1FiltersAndPriorsTest {
         }
 
         val baseReport = settings.evaluateAutomaticRoutes(RouteHardFilterSpec(now = now))
-        assertEquals(setOf(mGood.id, mUnknownCtx.id), baseReport.eligible.map { it.model.id }.toSet())
+        // Modelos v2: provider trust covers every catalog model — no
+        // per-model approval, consent or passed check gates the pool.
+        assertEquals(
+            setOf(mGood.id, mUnknownCtx.id, mUnapproved.id, mNoConsent.id, mUnchecked.id),
+            baseReport.eligible.map { it.model.id }.toSet(),
+        )
 
         val reasonByModel = baseReport.blocked.associate { it.model.id to it.reason }
         assertEquals(RouteBlockReason.PROVIDER_DISABLED, reasonByModel[mDisabled.id])
@@ -129,9 +129,6 @@ class Phase2Slice1FiltersAndPriorsTest {
         assertEquals(RouteBlockReason.PAID_OR_UNREADABLE_PRICE, reasonByModel[mPaid.id])
         assertEquals(RouteBlockReason.PAID_OR_UNREADABLE_PRICE, reasonByModel[mUnreadable.id])
         assertEquals(RouteBlockReason.EXCLUDED_BY_USER, reasonByModel[mExcluded.id])
-        assertEquals(RouteBlockReason.NOT_APPROVED, reasonByModel[mUnapproved.id])
-        assertEquals(RouteBlockReason.MISSING_CONSENT, reasonByModel[mNoConsent.id])
-        assertEquals(RouteBlockReason.NOT_VERIFIED_CHECK, reasonByModel[mUnchecked.id])
         assertTrue(baseReport.blocked.all { it.readableReason.isNotBlank() })
 
         // Vision, tools, and known context requirements produce dedicated block reasons; unknown context never passes.

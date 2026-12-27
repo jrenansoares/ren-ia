@@ -22,12 +22,11 @@ class Phase2Slice2ChatRankingTest {
             providers = providers,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = allModels.map { it.id },
                 selectionMode = ModelSelectionMode.AUTO,
             ),
         )
         providers.forEach { provider ->
-            settings = settings.grantConsent(provider, provider.models, setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+            settings = settings.withProviderTrust(provider, chat = true)
             provider.resolvedCredentials().forEach { cred ->
                 provider.models.forEach { model ->
                     settings = settings.recordModelCheck(

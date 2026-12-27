@@ -9,11 +9,8 @@ import br.com.projetoia.app.data.ai.ProbeSkipReason
 import br.com.projetoia.app.data.ai.ProbeTask
 import br.com.projetoia.app.data.ai.catalogAllows
 import br.com.projetoia.app.data.ai.catalogState
-import br.com.projetoia.app.data.ai.hasChatConsent
-import br.com.projetoia.app.data.ai.hasProbeConsent
 import br.com.projetoia.app.data.ai.resolvedCredentials
 import br.com.projetoia.app.data.ai.hasPassedModelCheck
-import br.com.projetoia.app.data.ai.hasProviderRoutingAuthorization
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
 import br.com.projetoia.app.data.ai.isCostPolicyAllowed
 import br.com.projetoia.app.data.ai.isPollinationsAnonymousProvider
@@ -22,6 +19,7 @@ import br.com.projetoia.app.data.ai.modelCheck
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.providerProbeCandidates
 import br.com.projetoia.app.data.ai.recordCatalogFailure
+import br.com.projetoia.app.data.ai.hasChatTrust
 import br.com.projetoia.app.data.datastore.DEFAULT_STARTER_MODEL_ID
 import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.datastore.SettingsStore
@@ -180,7 +178,7 @@ internal fun buildListProvidersTool(settingsStore: SettingsStore): Tool = Tool(
                         put("enabled", provider.enabled)
                         put("has_key_in_vault", hasKeyInVault)
                         put("is_keyless_starter", keylessStarter)
-                        put("routing_authorized", provider.models.any { settings.hasChatConsent(provider, it) })
+                        put("chat_trusted", settings.hasChatTrust(provider))
                         put("catalog_status", catalog?.status?.name ?: "NOT_CHECKED")
                         put("total_models", provider.models.size)
                         put("verified_models_count", verifiedModels.size)
@@ -290,7 +288,7 @@ internal fun buildRefreshProviderTool(
                 requireAutomaticManagement = false,
                 limit = 4,
             )
-            if (candidates.isEmpty() && refreshedProvider.models.any { !refreshedSettings.isConfirmedFreeProbe(refreshedProvider, it) && !refreshedSettings.hasProbeConsent(refreshedProvider, it) }) {
+            if (candidates.isEmpty() && refreshedProvider.models.any { !refreshedSettings.isConfirmedFreeProbe(refreshedProvider, it) && !refreshedSettings.hasChatTrust(refreshedProvider) }) {
                 needsAuthorization = true
             }
             val scheduler = probeScheduler
@@ -305,14 +303,14 @@ internal fun buildRefreshProviderTool(
                 // window. This tool runs inside a real inference turn, so
                 // tasks normally defer and execute after the quiet window
                 // via scheduleDrain instead of probing mid-inference.
-                // Consent/zero-price evidence belongs to one exact key, so
-                // only consented/confirmed credentials are enqueued; the
+                // Trust/zero-price evidence belongs to one exact key, so
+                // only trusted/confirmed credentials are enqueued; the
                 // scheduler rechecks again immediately before each call.
                 val tasks = mutableListOf<ProbeTask>()
                 for (model in candidates) {
                     for (credential in refreshedProvider.resolvedCredentials()) {
                         if (refreshedSettings.isConfirmedFreeProbe(credential.provider, model) ||
-                            refreshedSettings.hasProbeConsent(credential.provider, model)
+                            refreshedSettings.hasChatTrust(credential.provider)
                         ) {
                             tasks += ProbeTask(
                                 providerId = refreshedProvider.id,
@@ -375,7 +373,7 @@ internal fun buildRefreshProviderTool(
             put("ok", true)
             put("provider", refreshedProvider.name)
             put("models_discovered", refreshedProvider.models.size)
-            put("needs_user_cost_authorization", needsAuthorization)
+            put("needs_provider_trust", needsAuthorization)
             put("probes_deferred", probesDeferred)
             put("probes_skipped", probesSkipped)
             putJsonArray("probed") {
@@ -461,10 +459,10 @@ internal fun buildSelectActiveModelTool(settingsStore: SettingsStore): Tool = To
         if (settings.freeRouter.enabled && !settings.isCostPolicyAllowed(provider, model)) {
             return@Tool listOf(UIMessagePart.Text(buildJsonObject {
                 put("ok", false)
-                put("error", "REQUIRES_COST_AUTHORIZATION")
+                put("error", "REQUIRES_PROVIDER_TRUST")
                 put("provider", provider.name)
                 put("model_id", model.modelId)
-                put("message", "Model is not confirmed-free or user-authorized under the active Free Router policy.")
+                put("message", "Model is not confirmed-free and its provider is not trusted for automatic chat.")
             }.toString()))
         }
 

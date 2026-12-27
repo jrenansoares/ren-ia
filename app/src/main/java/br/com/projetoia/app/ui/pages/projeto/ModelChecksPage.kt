@@ -35,8 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.projetoia.app.R
-import br.com.projetoia.app.data.ai.hasCostAcknowledged
-import br.com.projetoia.app.data.ai.hasProbeConsent
 import br.com.projetoia.app.data.ai.catalogAllows
 import br.com.projetoia.app.data.ai.routeHealth
 import me.rerere.ai.provider.Modality
@@ -45,6 +43,7 @@ import br.com.projetoia.app.data.ai.ModelCheckStatus
 import br.com.projetoia.app.data.ai.canProbeModel
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
 import br.com.projetoia.app.data.ai.modelCheck
+import br.com.projetoia.app.data.ai.hasChatTrust
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.ui.components.nav.BackButton
 import br.com.projetoia.app.ui.components.ui.CardGroup
@@ -78,7 +77,7 @@ fun ModelChecksPage() {
     val pendingFreeModels = settings.providers.sumOf { provider ->
         provider.models.count {
             canProbeModel(provider, it) &&
-                (settings.isConfirmedFreeProbe(provider, it) || settings.hasProbeConsent(provider, it)) &&
+                (settings.isConfirmedFreeProbe(provider, it) || settings.hasChatTrust(provider)) &&
                 settings.modelCheck(provider, it)?.let { check -> check.toolsVerified || check.toolStatus != null } != true
         }
     }
@@ -193,7 +192,7 @@ fun ModelChecksPage() {
                                         result.toolFailureType?.let { Text(stringResource(R.string.projeto_model_checks_tool_failure_type, it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     }
                                 }
-                                if (!isFree) Text(stringResource(if (settings.hasCostAcknowledged(provider, model)) R.string.ren_price_authorized else R.string.projeto_router_price_unknown), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (!isFree) Text(stringResource(if (settings.hasChatTrust(provider)) R.string.ren_price_authorized else R.string.projeto_router_price_unknown), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (result != null && result.status != ModelCheckStatus.OK) {
                                     Text(stringResource(R.string.projeto_model_checks_inactive), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 } else if (result?.status == ModelCheckStatus.OK && !result.toolsVerified) {

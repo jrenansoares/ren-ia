@@ -58,6 +58,14 @@ internal data class FreeRoute(
     val meetsQualityFloor: Boolean = true,
     /** Context-evidence tier (see contextEvidenceTier); lower ranks first. */
     val contextTier: Int = 0,
+    /**
+     * The user's manually selected model, appended after the automatic
+     * pool as a visible last attempt when automatic routing exhausts.
+     * Explicit user choice: it may carry unknown/paid cost, so the
+     * automatic cost policy does not apply to this route. Never used in
+     * Programming and never for a pinned model (pin never swaps).
+     */
+    val isManualFallback: Boolean = false,
 )
 
 /**
@@ -79,10 +87,10 @@ internal fun isAutomaticRouteCandidate(provider: ProviderSetting, model: Model):
     }
 }
 
-/** Whether [model] on [provider] satisfies the free-router cost policy (confirmed free or cost-acknowledged). */
+/** Whether [model] on [provider] satisfies the automatic cost policy (confirmed free or provider-trusted). */
 internal fun Settings.isCostPolicyAllowed(provider: ProviderSetting, model: Model): Boolean =
     isAutomaticRouteCandidate(provider, model) &&
-        (isConfirmedFreeProbe(provider, model) || hasChatConsent(provider, model))
+        (isConfirmedFreeProbe(provider, model) || hasChatTrust(provider))
 
 /**
  * Resolves a model for auxiliary/background tasks (titles, suggestions, memory, OCR, translation),
@@ -137,17 +145,17 @@ internal fun Settings.resolveAuxiliaryRoute(
 
 /**
  * One explicit credential copy for manual/pinned execution. The executed
- * credential is the one consented for [scope] (confirmed-free counts as
+ * credential is the one trusted for [scope] (confirmed-free counts as
  * chat-allowed, matching the hard filters; it never substitutes
- * PROGRAMMING consent), preferring a consented+verified credential. The
+ * Programming trust), preferring a trusted+verified credential. The
  * multi-key field itself is never handed to a provider client, and the
  * first key in the field is never executed just for being first.
  *
- * When [requireConsent] is true (free router enabled, or Programming) and
- * no credential is consented, returns null so the caller fails closed with
- * a visible error instead of silently spending an unconsented key. Only a
- * purely manual configuration with the free policy off may fall back to
- * the first configured credential — that explicit choice is the user's.
+ * When [requireConsent] is true (Programming) and no credential is
+ * trusted for code, returns null so the caller fails closed instead of
+ * sending code to an untrusted provider. Manual chat selection is the
+ * user's explicit choice and may run an untrusted/unknown-cost model
+ * (warned at selection time), so chat callers pass false.
  */
 internal fun Settings.explicitProviderCopy(
     provider: ProviderSetting,
@@ -156,9 +164,13 @@ internal fun Settings.explicitProviderCopy(
     requireConsent: Boolean = false,
 ): ProviderSetting? {
     val credentials = provider.resolvedCredentials()
-    fun eligible(candidate: ResolvedCredential): Boolean =
-        hasConsent(candidate.provider, model, scope) ||
-            (scope == ConsentScope.CHAT && isConfirmedFreeProbe(candidate.provider, model))
+    fun eligible(candidate: ResolvedCredential): Boolean = when (scope) {
+        ConsentScope.PROGRAMMING ->
+            hasProgrammingTrustForCredential(provider, candidate.credentialId)
+        ConsentScope.CHAT, ConsentScope.PROBE ->
+            hasChatTrustForCredential(provider, candidate.credentialId) ||
+                isConfirmedFreeProbe(candidate.provider, model)
+    }
     val consented = credentials.firstOrNull {
         eligible(it) && hasPassedModelCheck(it.provider, model)
     } ?: credentials.firstOrNull { eligible(it) }
@@ -239,7 +251,7 @@ internal fun Settings.automaticRoutes(
             .thenBy { if (it.model.id == preferredModelId) 0 else 1 }
             .thenBy { providerFallbackPriority(it.provider) }
             .thenByDescending { routeScore(it.model, task) + routeLearningScore(routeHealth(it.provider, it.model)) }
-            .thenBy { freeRouter.approvedModelIds.indexOf(it.model.id) }
+            .thenBy { it.model.modelId }
             .thenBy { it.credentialId },
     )
 }
@@ -255,12 +267,17 @@ internal fun routingFailureCode(error: Throwable): Int? =
  */
 internal fun exhaustedRoutesMessage(last: Throwable?, earliestRetryAfterMs: Long?): String {
     if (last == null || !isRateLimitFailure(last)) {
-        return "Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde."
+        return "Nenhum modelo disponível conseguiu responder agora. O trabalho foi preservado; " +
+            "aguarde e tente de novo. O diagnóstico em Roteamento automático de IAs mostra o motivo de cada rota."
     }
     val wait = retryAfterSeconds(earliestRetryAfterMs ?: rateLimitException(last)?.retryAfterMs)
-    val base = "As rotas gratuitas autorizadas atingiram o limite (HTTP 429) e nenhuma outra pôde assumir. " +
-        "O trabalho foi preservado; aguarde e tente de novo ou autorize mais modelos em Roteamento automático de IAs."
-    return if (wait != null) "$base O provedor pediu para aguardar cerca de $wait segundos." else base
+    val base = "Todos os modelos disponíveis atingiram o limite (HTTP 429) e nenhum outro pôde assumir. " +
+        "O trabalho foi preservado."
+    return if (wait != null) {
+        "$base Aguarde cerca de $wait segundos e tente de novo."
+    } else {
+        "$base Aguarde alguns minutos e tente de novo."
+    }
 }
 
 internal const val FAILOVER_TOTAL_DEADLINE_MS = 10_000L
@@ -469,7 +486,7 @@ internal class FreeRoutingProvider(
     private fun eligiblePool(params: TextGenerationParams): List<FreeRoute> {
         val now = System.currentTimeMillis()
         val eligible = candidates.filter {
-            allowed(it.provider, it.model) &&
+            (it.isManualFallback || allowed(it.provider, it.model)) &&
                 it.credentialId !in blockedCredentials &&
                 (cooldownUntil[cooldownKey(it)] ?: 0) <= now &&
                 (params.tools.isEmpty() || ModelAbility.TOOL in it.model.abilities || it.toolsVerified) &&
@@ -485,7 +502,8 @@ internal class FreeRoutingProvider(
                 route.credentialId == preferred?.credentialId &&
                 (route.meetsQualityFloor || !anyAboveFloor)
         return eligible.sortedWith(
-            compareBy<FreeRoute> { it.contextTier }
+            compareBy<FreeRoute> { if (it.isManualFallback) 1 else 0 }
+                .thenBy { it.contextTier }
                 .thenBy {
                     if (explorationSpent && it.selectionReason == AutoSelectionReason.EXPLORATION) 1 else 0
                 }.thenBy { if (leadsAsPreferred(it)) 0 else 1 },
@@ -512,13 +530,19 @@ internal class FreeRoutingProvider(
                         (route.model.contextLength ?: 0) >= contextFailureFloorTokens))
         }
         if (remaining.isEmpty()) return null
-        if (triedKeys.isEmpty()) return remaining.first()
+        // Manual fallback only after the automatic pool is spent: no
+        // automatic route left, or the automatic attempt budget is used.
+        val automatic = remaining.filter { !it.isManualFallback }
+        if (automatic.isEmpty() || triedKeys.size >= maxFailoverAttempts) {
+            return remaining.firstOrNull { it.isManualFallback } ?: automatic.firstOrNull()
+        }
+        if (triedKeys.isEmpty()) return automatic.first()
         // Diversify only among routes above the quality floor: changing
         // provider never justifies skipping an above-floor route for a
         // below-floor one. Below-floor routes are last-resort failover only,
         // once no above-floor route remains (or none ever met the floor).
-        val aboveFloor = remaining.filter { it.meetsQualityFloor }
-        val pool = if (aboveFloor.isNotEmpty()) aboveFloor else remaining
+        val aboveFloor = automatic.filter { it.meetsQualityFloor }
+        val pool = if (aboveFloor.isNotEmpty()) aboveFloor else automatic
         // Diversify across providers first, then distinct credentials, then remaining models.
         return pool.firstOrNull { it.provider.id !in triedProviders && it.credentialId !in triedCredentials }
             ?: pool.firstOrNull { it.credentialId !in triedCredentials }
@@ -567,7 +591,9 @@ internal class FreeRoutingProvider(
     } else route.model
 
     private fun select(route: FreeRoute, isFallbackAttempt: Boolean) {
-        val reason = if (route.contextTier >= 3) {
+        val reason = if (route.isManualFallback) {
+            AutoSelectionReason.MANUAL_FALLBACK
+        } else if (route.contextTier >= 3) {
             AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT
         } else if (isFallbackAttempt) {
             AutoSelectionReason.FALLBACK_AFTER_FAILURE
@@ -598,13 +624,20 @@ internal class FreeRoutingProvider(
     private fun attemptBudgetMs(route: FreeRoute, remainingMs: Long): Long =
         failoverAttemptBudgetMs(route.predictedTtftP75Ms, remainingMs, totalDeadlineMs, mode)
 
+    /** Automatic attempts plus one visible manual-fallback attempt, when present. */
+    private fun attemptCap(pool: List<FreeRoute>): Int =
+        maxFailoverAttempts + if (pool.any { it.isManualFallback }) 1 else 0
+
+    private fun manualFallbackPending(pool: List<FreeRoute>, triedKeys: Set<String>): Boolean =
+        pool.any { it.isManualFallback && cooldownKey(it) !in triedKeys }
+
     override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): TextGenerationResult {
         val lease = inferenceLimiter?.beginRealInference()
         return try {
             var last: Throwable? = null
             var earliestRetryAfterMs: Long? = null
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
-            val failoverStartNanos = clockNanos()
+            var failoverStartNanos = clockNanos()
             val pool = eligiblePool(params)
             markExplorationSpent()
             val triedKeys = mutableSetOf<String>()
@@ -612,13 +645,26 @@ internal class FreeRoutingProvider(
             val triedCredentials = mutableSetOf<String>()
             var attempts = 0
 
-            while (attempts < maxFailoverAttempts) {
-                val remainingMs = remainingDeadlineMs(failoverStartNanos)
+            while (attempts < attemptCap(pool)) {
+                var remainingMs = remainingDeadlineMs(failoverStartNanos)
+                var forceManualFallback = false
                 if (remainingMs <= 0L) {
-                    if (last == null) last = FailoverInactivityTimeoutException()
-                    break
+                    // The manual fallback gets its own window: automatic
+                    // exhaustion must not silently cancel the last attempt,
+                    // and the new window belongs to the manual route only.
+                    if (!manualFallbackPending(pool, triedKeys)) {
+                        if (last == null) last = FailoverInactivityTimeoutException()
+                        break
+                    }
+                    failoverStartNanos = clockNanos()
+                    remainingMs = remainingDeadlineMs(failoverStartNanos)
+                    forceManualFallback = true
                 }
-                val route = nextDiversifiedCandidate(pool, triedKeys, triedProviders, triedCredentials) ?: break
+                val route = (if (forceManualFallback) {
+                    pool.firstOrNull { it.isManualFallback && cooldownKey(it) !in triedKeys }
+                } else {
+                    nextDiversifiedCandidate(pool, triedKeys, triedProviders, triedCredentials)
+                }) ?: break
                 triedKeys += cooldownKey(route)
                 triedProviders += route.provider.id
                 triedCredentials += route.credentialId
@@ -841,7 +887,7 @@ internal class FreeRoutingProvider(
             var last: Throwable? = null
             var earliestRetryAfterMs: Long? = null
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
-            val failoverStartNanos = clockNanos()
+            var failoverStartNanos = clockNanos()
             val pool = eligiblePool(params)
             markExplorationSpent()
             val triedKeys = mutableSetOf<String>()
@@ -849,13 +895,23 @@ internal class FreeRoutingProvider(
             val triedCredentials = mutableSetOf<String>()
             var attempts = 0
 
-            while (attempts < maxFailoverAttempts) {
-                val initialRemainingMs = remainingDeadlineMs(failoverStartNanos)
+            while (attempts < attemptCap(pool)) {
+                var initialRemainingMs = remainingDeadlineMs(failoverStartNanos)
+                var forceManualFallback = false
                 if (initialRemainingMs <= 0L) {
-                    if (last == null) last = FailoverInactivityTimeoutException()
-                    break
+                    if (!manualFallbackPending(pool, triedKeys)) {
+                        if (last == null) last = FailoverInactivityTimeoutException()
+                        break
+                    }
+                    failoverStartNanos = clockNanos()
+                    initialRemainingMs = remainingDeadlineMs(failoverStartNanos)
+                    forceManualFallback = true
                 }
-                val route = nextDiversifiedCandidate(pool, triedKeys, triedProviders, triedCredentials) ?: break
+                val route = (if (forceManualFallback) {
+                    pool.firstOrNull { it.isManualFallback && cooldownKey(it) !in triedKeys }
+                } else {
+                    nextDiversifiedCandidate(pool, triedKeys, triedProviders, triedCredentials)
+                }) ?: break
                 triedKeys += cooldownKey(route)
                 triedProviders += route.provider.id
                 triedCredentials += route.credentialId

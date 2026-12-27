@@ -205,7 +205,8 @@ data class BackupReminderConfig(
 @Serializable
 data class FreeRouterSettings(
     val enabled: Boolean = false,
-    val approvedModelIds: List<Uuid> = emptyList(),
+    // approvedModelIds was removed in modelos v2: nothing gated on it,
+    // and the settings decoder ignores unknown keys, so old saves decode.
     // Kept to decode earlier alpha settings. New routing requires a config-specific acknowledgement below.
     val costAcknowledgedModelIds: List<Uuid> = emptyList(),
     val costAcknowledgements: List<br.com.projetoia.app.data.ai.ModelCostAcknowledgement> = emptyList(),
@@ -233,4 +234,11 @@ data class FreeRouterSettings(
     val probeBudget: br.com.projetoia.app.data.ai.ProbeBudgetState = br.com.projetoia.app.data.ai.ProbeBudgetState(),
     // Fase 2.1: optional user quality overrides (0..100) per model UUID.
     val modelQualityOverrides: List<br.com.projetoia.app.data.ai.ModelQualityOverride> = emptyList(),
+    // Modelos v2: one trust confirmation per provider credential replaces
+    // per-model consent/test/cost authorization. Legacy fields above stay
+    // decodable but no longer gate routing.
+    val providerTrusts: List<br.com.projetoia.app.data.ai.ProviderTrust> = emptyList(),
+    val providerTrustMigrationDone: Boolean = false,
+    /** One-time visible notice after the migration granted chat trust. */
+    val providerTrustNoticePending: Boolean = false,
 )

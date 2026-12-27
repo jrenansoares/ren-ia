@@ -305,7 +305,7 @@ class AuditCorrectionsChatTest {
         )
         val second = provider.resolvedCredentials()[1]
         val consented = Settings(providers = listOf(provider))
-            .grantConsentToCredentials(provider, setOf(second.credentialId), listOf(model), setOf(ConsentScope.CHAT))
+            .withProviderTrustForCredentials(provider, setOf(second.credentialId), chat = true)
 
         val copy = consented.explicitProviderCopy(provider, model, ConsentScope.CHAT, requireConsent = true)
         assertEquals("fake-key-two", (copy as ProviderSetting.OpenAI).apiKey)
@@ -408,11 +408,10 @@ class AuditCorrectionsChatTest {
             providers = listOf(provider),
             freeRouter = br.com.projetoia.app.data.datastore.FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = listOf(model.id),
                 selectionMode = ModelSelectionMode.AUTO,
             ),
         )
-        settings = settings.grantConsent(provider, listOf(model), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+        settings = settings.withProviderTrust(provider, chat = true)
         provider.resolvedCredentials().forEach { cred ->
             settings = settings.recordModelCheck(
                 ModelCheck(

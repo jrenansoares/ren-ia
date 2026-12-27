@@ -46,6 +46,7 @@ enum class AutoSelectionReason {
     USER_PREFERRED,
     EXPLORATION,
     FALLBACK_AFTER_FAILURE,
+    MANUAL_FALLBACK,
     BEST_AVAILABLE,
     UNKNOWN_CONTEXT_LAST_RESORT,
 }
@@ -60,6 +61,7 @@ internal fun AutoSelectionReason.shortFallbackLabel(predictedTtftP75Ms: Double? 
     AutoSelectionReason.USER_PREFERRED -> "Modelo preferido disponível"
     AutoSelectionReason.EXPLORATION -> "Teste rápido de alternativa"
     AutoSelectionReason.FALLBACK_AFTER_FAILURE -> "Alternativa após falha anterior"
+    AutoSelectionReason.MANUAL_FALLBACK -> "Automático esgotou; usando seu modelo manual"
     AutoSelectionReason.BEST_AVAILABLE -> "Melhor rota disponível"
     AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT -> "Contexto desconhecido — única rota disponível"
 }
@@ -448,7 +450,7 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
         }.thenByDescending { it.second.totalScore }
             .thenBy { it.second.predictedTtftP75Ms }
             .thenBy { providerFallbackPriority(it.first.provider) }
-            .thenBy { freeRouter.approvedModelIds.indexOf(it.first.model.id).let { idx -> if (idx < 0) Int.MAX_VALUE else idx } }
+            .thenBy { it.first.model.modelId }
             .thenBy { it.first.credentialId },
     )
 

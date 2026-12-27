@@ -38,9 +38,8 @@ class Phase1Slice1MetadataTest {
             providers = listOf(p),
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = models.map { it.id },
             ),
-        ).grantConsent(p, models, setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+        ).withProviderTrust(p, chat = true)
         var checked = base
         p.resolvedCredentials().forEach { cred ->
             models.forEach { m ->

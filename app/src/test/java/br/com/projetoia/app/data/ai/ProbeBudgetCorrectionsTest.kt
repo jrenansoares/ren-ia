@@ -95,7 +95,7 @@ class ProbeBudgetCorrectionsTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val scheduler = ProbeScheduler(
@@ -140,7 +140,7 @@ class ProbeBudgetCorrectionsTest {
                 automaticManagement = true,
                 quotaStates = listOf(credentialCooldown),
             ),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val scheduler = ProbeScheduler(
@@ -179,7 +179,7 @@ class ProbeBudgetCorrectionsTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).authorizeProviderRouting(provider)
+        ).withProviderTrust(provider, chat = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val limiter = InferenceActivityLimiter(now = { nowMs })
@@ -259,11 +259,7 @@ class ProbeBudgetCorrectionsTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            provider,
-            provider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
+        ).withProviderTrust(provider, chat = true, programming = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val fake = toolFailingFake(calls) {
@@ -359,11 +355,7 @@ class ProbeBudgetCorrectionsTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            provider,
-            provider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
+        ).withProviderTrust(provider, chat = true, programming = true)
         val repo = InMemoryProbeRepo(settings)
         val calls = AtomicInteger(0)
         val fake = toolFailingFake(calls) { ProviderHttpException(401) }
@@ -432,11 +424,7 @@ class ProbeBudgetCorrectionsTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            provider,
-            provider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        ).recordModelCheck(oldOkCheck).recordModelCheck(inconclusiveRecheck)
+        ).withProviderTrust(provider, chat = true, programming = true).recordModelCheck(oldOkCheck).recordModelCheck(inconclusiveRecheck)
 
         val recorded = settings.modelCheck(cred.provider, model)!!
         assertEquals(ModelCheckStatus.OK, recorded.status)
@@ -490,11 +478,7 @@ class ProbeBudgetCorrectionsTest {
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(automaticManagement = true),
-        ).grantConsent(
-            provider,
-            provider.models,
-            setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
-        )
+        ).withProviderTrust(provider, chat = true, programming = true)
         val repo = InMemoryProbeRepo(settings)
         val limiter = InferenceActivityLimiter(now = { nowMs })
         val generateCalls = AtomicInteger(0)

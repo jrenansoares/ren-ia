@@ -17,6 +17,7 @@ internal fun Context.formatAutoSelectionReason(
     AutoSelectionReason.USER_PREFERRED -> getString(R.string.ren_auto_reason_preferred)
     AutoSelectionReason.EXPLORATION -> getString(R.string.ren_auto_reason_exploration)
     AutoSelectionReason.FALLBACK_AFTER_FAILURE -> getString(R.string.ren_auto_reason_fallback)
+    AutoSelectionReason.MANUAL_FALLBACK -> getString(R.string.ren_auto_reason_manual_fallback)
     AutoSelectionReason.BEST_AVAILABLE -> getString(R.string.ren_auto_reason_best_available)
     AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT -> getString(R.string.ren_auto_reason_unknown_context)
 }
@@ -39,9 +40,7 @@ internal fun Context.formatRouteBlockReason(reason: RouteBlockReason): String = 
         RouteBlockReason.PAID_OR_UNREADABLE_PRICE -> R.string.ren_block_paid_or_unreadable
         RouteBlockReason.NOT_PINNED_MODEL -> R.string.ren_block_not_pinned
         RouteBlockReason.EXCLUDED_BY_USER -> R.string.ren_block_excluded
-        RouteBlockReason.NOT_APPROVED -> R.string.ren_block_not_approved
         RouteBlockReason.MISSING_CONSENT -> R.string.ren_block_missing_consent
-        RouteBlockReason.NOT_VERIFIED_CHECK -> R.string.ren_block_not_verified
         RouteBlockReason.RETIRED_FROM_CATALOG -> R.string.ren_block_retired
         RouteBlockReason.PROVIDER_UNAVAILABLE -> R.string.ren_block_provider_unavailable
         RouteBlockReason.CREDENTIAL_IN_COOLDOWN -> R.string.ren_block_credential_cooldown

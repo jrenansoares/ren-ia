@@ -65,9 +65,7 @@ enum class RouteBlockReason {
     PAID_OR_UNREADABLE_PRICE,
     NOT_PINNED_MODEL,
     EXCLUDED_BY_USER,
-    NOT_APPROVED,
     MISSING_CONSENT,
-    NOT_VERIFIED_CHECK,
     RETIRED_FROM_CATALOG,
     PROVIDER_UNAVAILABLE,
     CREDENTIAL_IN_COOLDOWN,
@@ -94,9 +92,7 @@ internal fun RouteBlockReason.readableFallbackDescription(): String = when (this
     RouteBlockReason.PAID_OR_UNREADABLE_PRICE -> "Positive or unreadable catalog price"
     RouteBlockReason.NOT_PINNED_MODEL -> "Different from pinned model"
     RouteBlockReason.EXCLUDED_BY_USER -> "Excluded from automatic routing"
-    RouteBlockReason.NOT_APPROVED -> "Not approved for automatic routing"
-    RouteBlockReason.MISSING_CONSENT -> "Missing scoped consent"
-    RouteBlockReason.NOT_VERIFIED_CHECK -> "Not verified by response check"
+    RouteBlockReason.MISSING_CONSENT -> "Provider not trusted to receive project code"
     RouteBlockReason.RETIRED_FROM_CATALOG -> "Unavailable in provider catalog"
     RouteBlockReason.PROVIDER_UNAVAILABLE -> "Provider temporarily unavailable"
     RouteBlockReason.CREDENTIAL_IN_COOLDOWN -> "Credential in cooldown"
@@ -108,7 +104,7 @@ internal fun RouteBlockReason.readableFallbackDescription(): String = when (this
     RouteBlockReason.INSUFFICIENT_CONTEXT -> "Context window smaller than required"
     RouteBlockReason.INSUFFICIENT_OUTPUT_TOKENS -> "Max output tokens smaller than required"
     RouteBlockReason.UNKNOWN_OUTPUT_TOKENS -> "Max output tokens unknown"
-    RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED -> "Unknown cost not explicitly authorized"
+    RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED -> "Unknown cost and provider not trusted"
     RouteBlockReason.INSUFFICIENT_TOOL_LEVEL -> "Agent tool verification required"
     RouteBlockReason.TOOL_VERIFICATION_EXPIRED -> "Tool verification expired or invalidated"
     RouteBlockReason.BELOW_CODE_QUALITY_FLOOR -> "Code quality below Programming floor"
@@ -164,7 +160,12 @@ internal fun Settings.isKnownQuotaExhausted(
 /**
  * Evaluates all hard filters for a single logical credential + model pair.
  * Returns null when the route is eligible, or the first blocking [RouteBlockReason].
- * Preserves all Phase 0 security, consent, cost, context and pin invariants.
+ *
+ * Modelos v2: no per-model approval, consent or response-check gate.
+ * Confirmed-free catalog routes enter on their own; unknown-cost routes
+ * enter only under the one provider-trust confirmation; a readable paid
+ * or unreadable price never enters automatic routing. Health is cooldown
+ * and ranking, not a pre-test the user must run.
  */
 internal fun Settings.evaluateRouteBlockReason(
     fullProvider: ProviderSetting,
@@ -187,16 +188,28 @@ internal fun Settings.evaluateRouteBlockReason(
         return RouteBlockReason.UNOFFICIAL_OPENROUTER_ENDPOINT
     }
     if (!hasNonPositiveReadablePricing(model)) return RouteBlockReason.PAID_OR_UNREADABLE_PRICE
+    // The keyless starter is the only Pollinations route that may run
+    // automatically; other models there have no confirmed cost.
+    if (isPollinationsAnonymousProvider(credProvider) && model.modelId !in setOf("openai-fast", "openai")) {
+        return RouteBlockReason.PAID_OR_UNREADABLE_PRICE
+    }
     if (spec.pinnedModelId != null && model.id != spec.pinnedModelId) return RouteBlockReason.NOT_PINNED_MODEL
     if (model.id in freeRouter.excludedModelIds) return RouteBlockReason.EXCLUDED_BY_USER
-    if (model.id !in freeRouter.approvedModelIds) return RouteBlockReason.NOT_APPROVED
-    val consentOk = when (spec.scope) {
-        ConsentScope.PROGRAMMING -> hasProgrammingConsent(credProvider, model)
-        ConsentScope.CHAT -> isConfirmedFreeProbe(credProvider, model) || hasConsent(credProvider, model, ConsentScope.CHAT)
-        ConsentScope.PROBE -> isConfirmedFreeProbe(credProvider, model) || hasConsent(credProvider, model, ConsentScope.PROBE)
+    when (spec.scope) {
+        ConsentScope.PROGRAMMING -> {
+            // Code only leaves the device under the provider's Programming trust.
+            if (!hasProgrammingTrustForCredential(fullProvider, credential.credentialId)) {
+                return RouteBlockReason.MISSING_CONSENT
+            }
+        }
+        ConsentScope.CHAT, ConsentScope.PROBE -> {
+            if (!isConfirmedFreeProbe(credProvider, model) &&
+                !hasChatTrustForCredential(fullProvider, credential.credentialId)
+            ) {
+                return RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED
+            }
+        }
     }
-    if (!consentOk) return RouteBlockReason.MISSING_CONSENT
-    if (!hasPassedModelCheck(credProvider, model)) return RouteBlockReason.NOT_VERIFIED_CHECK
     if (!catalogAllows(fullProvider, model)) return RouteBlockReason.RETIRED_FROM_CATALOG
     if (!providerReady(fullProvider, spec.now)) return RouteBlockReason.PROVIDER_UNAVAILABLE
     if (isCredentialInCooldown(credProvider, spec.now)) return RouteBlockReason.CREDENTIAL_IN_COOLDOWN

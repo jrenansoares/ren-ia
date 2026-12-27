@@ -8,60 +8,63 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import br.com.projetoia.app.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
+import br.com.projetoia.app.R
+import br.com.projetoia.app.Screen
 import br.com.projetoia.app.data.ai.ChatRankingRequest
+import br.com.projetoia.app.data.ai.ModelSelectionMode
 import br.com.projetoia.app.data.ai.QUALITY_PRIOR_CATALOG_METADATA
-import br.com.projetoia.app.data.ai.RouteBlockReason
+import br.com.projetoia.app.data.ai.UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
+import br.com.projetoia.app.data.ai.enableChatTrust
+import br.com.projetoia.app.data.ai.evaluateAutomaticRoutes
 import br.com.projetoia.app.data.ai.formatAutoSelectionReason
 import br.com.projetoia.app.data.ai.formatRouteBlockReason
-import br.com.projetoia.app.data.ai.isAutomaticRouteCandidate
+import br.com.projetoia.app.data.ai.hasChatTrust
+import br.com.projetoia.app.data.ai.hasProgrammingTrust
+import br.com.projetoia.app.data.ai.hasUsableCredential
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
-import br.com.projetoia.app.data.ai.ConsentScope
-import br.com.projetoia.app.data.ai.ModelSelectionMode
-import br.com.projetoia.app.data.ai.grantConsent
-import br.com.projetoia.app.data.ai.hasChatConsent
-import br.com.projetoia.app.data.ai.hasProgrammingConsent
-import br.com.projetoia.app.data.ai.isProgrammingRouteAllowed
-import br.com.projetoia.app.data.ai.UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
+import br.com.projetoia.app.data.ai.isPollinationsAnonymousProvider
+import br.com.projetoia.app.data.ai.modelCheck
 import br.com.projetoia.app.data.ai.rankChatRoutes
-import br.com.projetoia.app.data.ai.revokeConsent
-import br.com.projetoia.app.data.ai.hasPassedModelCheck
-import br.com.projetoia.app.data.ai.providerFallbackPriority
-import br.com.projetoia.app.data.ai.routeScore
+import br.com.projetoia.app.data.ai.revokeProviderTrust
+import br.com.projetoia.app.data.ai.routeHealth
+import br.com.projetoia.app.data.ai.withProviderTrust
 import br.com.projetoia.app.data.datastore.SettingsStore
-import br.com.projetoia.app.Screen
-import me.rerere.ai.provider.ProviderSetting
-import me.rerere.ai.provider.Model
 import br.com.projetoia.app.ui.components.nav.BackButton
 import br.com.projetoia.app.ui.components.ui.CardGroup
 import br.com.projetoia.app.ui.context.LocalNavController
 import br.com.projetoia.app.ui.theme.CustomColors
 import br.com.projetoia.app.utils.plus
+import kotlinx.coroutines.launch
+import me.rerere.ai.provider.ProviderSetting
 import org.koin.compose.koinInject
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 
+/**
+ * Diagnostic, not a gate (modelos v2): chat modes, one trust confirmation
+ * per provider (chat and Programming separately), and the automatic pool
+ * with health/block reasons. Confirmed-free models enter on their own;
+ * nothing here approves or tests model by model.
+ */
 @Composable
 fun FreeRouterPage() {
     val store = koinInject<SettingsStore>()
@@ -69,28 +72,38 @@ fun FreeRouterPage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val nav = LocalNavController.current
-    var pendingCostAuthorization by remember { mutableStateOf<Pair<ProviderSetting, Model>?>(null) }
+    var pendingTrust by remember { mutableStateOf<Pair<ProviderSetting, Boolean>?>(null) }
+
     val chatDecision = remember(settings) {
         settings.rankChatRoutes(
             ChatRankingRequest(
                 selectionMode = settings.freeRouter.selectionMode,
-                preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) null else settings.chatModelId,
+                preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) {
+                    null
+                } else {
+                    settings.chatModelId
+                },
                 isNewConversation = false,
-                // Preview a small chat request: unknown-context routes are
-                // eligible only under this floor and ranked below known
-                // routes, exactly as chat would treat them.
                 minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
                 explorationRoll = 1.0,
             ),
         )
     }
-    val blockReasonsByRoute = remember(chatDecision) {
-        chatDecision.blocked.groupBy { it.provider.id to it.model.id }
+    val pool = remember(settings) {
+        settings.evaluateAutomaticRoutes(
+            br.com.projetoia.app.data.ai.RouteHardFilterSpec(
+                minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
+            ),
+        )
+    }
+    val inPool = remember(pool) { pool.eligible.mapTo(HashSet()) { it.provider.id to it.model.id } }
+    val blockReasons = remember(pool) {
+        pool.blocked.groupBy { it.provider.id to it.model.id }
             .mapValues { (_, entries) -> entries.first().reason }
     }
-    val available = settings.providers.flatMap { provider ->
-        provider.models.filter { isAutomaticRouteCandidate(provider, it) }.map { provider to it }
-    }.sortedWith(compareBy<Pair<ProviderSetting, Model>> { providerFallbackPriority(it.first) }.thenBy { routeScore(it.second, "programação código") })
+    val configuredProviders = settings.providers.filter {
+        it.enabled && (it.hasUsableCredential() || isPollinationsAnonymousProvider(it))
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
@@ -109,7 +122,6 @@ fun FreeRouterPage() {
             contentPadding = padding + PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { GuidedReleaseBanner(settings = settings) }
             item {
                 Text(
                     stringResource(R.string.projeto_router_intro),
@@ -127,7 +139,16 @@ fun FreeRouterPage() {
                     CardGroup {
                         item(
                             headlineContent = {
-                                Text(stringResource(R.string.ren_auto_current_chat, pick.route.provider.name, modelName, shortReason) + if (pick.route.contextTier >= 2) " · " + stringResource(R.string.ren_auto_context_unknown) else "")
+                                Text(
+                                    stringResource(
+                                        R.string.ren_auto_current_chat,
+                                        pick.route.provider.name, modelName, shortReason,
+                                    ) + if (pick.route.contextTier >= 2) {
+                                        " · " + stringResource(R.string.ren_auto_context_unknown)
+                                    } else {
+                                        ""
+                                    },
+                                )
                             },
                             supportingContent = {
                                 Text(
@@ -143,28 +164,124 @@ fun FreeRouterPage() {
                 }
             }
             item {
-                TextButton(onClick = { nav.navigate(Screen.ModelChecks) }) {
-                    Text(stringResource(R.string.projeto_model_checks_open))
-                }
-            }
-            val approvedAndVerified = available.any { (provider, model) ->
-                model.id in settings.freeRouter.approvedModelIds && settings.hasPassedModelCheck(provider, model) &&
-                    (settings.isConfirmedFreeProbe(provider, model) || settings.hasChatConsent(provider, model))
-            }
-            item {
                 CardGroup {
                     item(
-                        headlineContent = { Text(stringResource(R.string.projeto_router_enable)) },
-                        supportingContent = { Text(stringResource(R.string.projeto_router_enable_desc)) },
+                        headlineContent = { Text(stringResource(R.string.ren_mode_title)) },
+                        supportingContent = { Text(stringResource(R.string.ren_diag_pool, pool.eligible.size)) },
+                    )
+                    item(
+                        onClick = {
+                            scope.launch {
+                                store.update { latest ->
+                                    latest.copy(
+                                        freeRouter = latest.freeRouter.copy(
+                                            enabled = true,
+                                            automaticManagement = true,
+                                            selectionMode = ModelSelectionMode.AUTO,
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                        headlineContent = { Text(stringResource(R.string.ren_mode_automatic)) },
+                        supportingContent = { Text(stringResource(R.string.ren_mode_automatic_desc)) },
+                        trailingContent = {
+                            Checkbox(
+                                checked = settings.freeRouter.enabled &&
+                                    settings.freeRouter.selectionMode != ModelSelectionMode.PINNED,
+                                onCheckedChange = null,
+                            )
+                        },
+                    )
+                    item(
+                        onClick = {
+                            scope.launch {
+                                store.update { latest ->
+                                    latest.copy(
+                                        freeRouter = latest.freeRouter.copy(
+                                            selectionMode = ModelSelectionMode.PINNED,
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                        headlineContent = { Text(stringResource(R.string.ren_mode_pinned)) },
+                        supportingContent = { Text(stringResource(R.string.ren_mode_pinned_desc)) },
+                        trailingContent = {
+                            Checkbox(
+                                checked = settings.freeRouter.selectionMode == ModelSelectionMode.PINNED,
+                                onCheckedChange = null,
+                            )
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.ren_mode_programming)) },
+                        supportingContent = { Text(stringResource(R.string.ren_mode_programming_desc)) },
+                    )
+                }
+            }
+            item {
+                Text(
+                    stringResource(R.string.projeto_router_terms),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(configuredProviders.filterNot { isPollinationsAnonymousProvider(it) }, key = { it.id.toString() }) { provider ->
+                val chatTrusted = settings.hasChatTrust(provider)
+                val programmingTrusted = settings.hasProgrammingTrust(provider)
+                CardGroup(modifier = Modifier.fillMaxWidth()) {
+                    item(
+                        headlineContent = { Text(provider.name) },
+                        supportingContent = {
+                            Text(
+                                stringResource(
+                                    if (chatTrusted) R.string.ren_trust_on else R.string.ren_trust_off,
+                                ) + " · " + stringResource(
+                                    if (programmingTrusted) R.string.ren_trust_on else R.string.ren_trust_off,
+                                ),
+                            )
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.ren_trust_chat_state)) },
                         trailingContent = {
                             Switch(
-                                checked = settings.freeRouter.enabled,
-                                enabled = settings.freeRouter.enabled || approvedAndVerified,
-                                onCheckedChange = { enabled ->
-                                    if (!enabled || approvedAndVerified) {
-                                        scope.launch { store.update { latest ->
-                                            latest.copy(freeRouter = latest.freeRouter.copy(enabled = enabled))
-                                        } }
+                                checked = chatTrusted,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        pendingTrust = provider to false
+                                    } else {
+                                        scope.launch {
+                                            store.update { latest ->
+                                                val current = latest.providers
+                                                    .firstOrNull { it.id == provider.id }
+                                                    ?: return@update latest
+                                                latest.revokeProviderTrust(current, chat = true)
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.ren_trust_programming_state)) },
+                        trailingContent = {
+                            Switch(
+                                checked = programmingTrusted,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        pendingTrust = provider to true
+                                    } else {
+                                        scope.launch {
+                                            store.update { latest ->
+                                                val current = latest.providers
+                                                    .firstOrNull { it.id == provider.id }
+                                                    ?: return@update latest
+                                                latest.revokeProviderTrust(current, programming = true)
+                                            }
+                                        }
                                     }
                                 },
                             )
@@ -173,134 +290,90 @@ fun FreeRouterPage() {
                 }
             }
             item {
-                CardGroup {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.projeto_router_selection_mode)) },
-                        supportingContent = {
-                            Text(stringResource(when (settings.freeRouter.selectionMode) {
-                                ModelSelectionMode.AUTO -> R.string.projeto_router_mode_auto_desc
-                                ModelSelectionMode.PREFERRED -> R.string.projeto_router_mode_preferred_desc
-                                ModelSelectionMode.PINNED -> R.string.projeto_router_mode_pinned_desc
-                            }))
-                        },
-                    )
-                    ModelSelectionMode.entries.forEach { mode ->
-                        item(
-                            onClick = {
-                                scope.launch { store.update { latest ->
-                                    latest.copy(freeRouter = latest.freeRouter.copy(selectionMode = mode))
-                                } }
-                            },
-                            headlineContent = {
-                                Text(stringResource(when (mode) {
-                                    ModelSelectionMode.AUTO -> R.string.projeto_router_mode_auto
-                                    ModelSelectionMode.PREFERRED -> R.string.projeto_router_mode_preferred
-                                    ModelSelectionMode.PINNED -> R.string.projeto_router_mode_pinned
-                                }))
-                            },
-                            trailingContent = {
-                                Checkbox(
-                                    checked = settings.freeRouter.selectionMode == mode,
-                                    onCheckedChange = {
-                                        scope.launch { store.update { latest ->
-                                            latest.copy(freeRouter = latest.freeRouter.copy(selectionMode = mode))
-                                        } }
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
+                Text(
+                    stringResource(R.string.ren_diag_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
             }
             item {
-                Text(stringResource(R.string.projeto_router_terms), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (available.isEmpty()) item {
-                Text(stringResource(R.string.projeto_router_empty))
-            }
-            if (available.isNotEmpty()) item {
-                val selectable = available.filter { (provider, model) ->
-                    settings.hasPassedModelCheck(provider, model) &&
-                        (settings.isConfirmedFreeProbe(provider, model) || settings.hasChatConsent(provider, model))
-                }
-                val allSelected = selectable.isNotEmpty() && selectable.all { (_, model) -> model.id in settings.freeRouter.approvedModelIds }
-                TextButton(onClick = {
-                    scope.launch { store.update { latest ->
-                        val verifiedIds = latest.providers.flatMap { provider ->
-                            provider.models.filter {
-                                isAutomaticRouteCandidate(provider, it) && latest.hasPassedModelCheck(provider, it) &&
-                                    (latest.isConfirmedFreeProbe(provider, it) || latest.hasChatConsent(provider, it))
-                            }.map { it.id }
-                        }
-                        val clear = verifiedIds.isNotEmpty() && verifiedIds.all { it in latest.freeRouter.approvedModelIds }
-                        latest.copy(freeRouter = latest.freeRouter.copy(
-                            approvedModelIds = if (clear) latest.freeRouter.approvedModelIds - verifiedIds.toSet() else (latest.freeRouter.approvedModelIds + verifiedIds).distinct(),
-                            excludedModelIds = if (clear) (latest.freeRouter.excludedModelIds + verifiedIds).distinct() else latest.freeRouter.excludedModelIds - verifiedIds.toSet(),
-                        ))
-                    } }
-                }, enabled = selectable.isNotEmpty()) {
-                    Text(stringResource(if (allSelected) R.string.projeto_router_clear else R.string.projeto_router_select_all))
+                TextButton(onClick = { nav.navigate(Screen.ModelChecks) }) {
+                    Text(stringResource(R.string.projeto_model_checks_open))
                 }
             }
-            items(available, key = { (provider, model) -> "${provider.id}:${model.id}" }) { (provider, model) ->
-                val checked = model.id in settings.freeRouter.approvedModelIds
-                val verified = settings.hasPassedModelCheck(provider, model)
-                val confirmedFree = settings.isConfirmedFreeProbe(provider, model)
-                val costAcknowledged = settings.hasChatConsent(provider, model)
-                val routeReady = verified && (confirmedFree || costAcknowledged)
-                val blockReason = blockReasonsByRoute[provider.id to model.id]?.takeIf { reason ->
-                    checked && reason !in setOf(RouteBlockReason.NOT_APPROVED, RouteBlockReason.NOT_VERIFIED_CHECK)
-                }
-                fun toggle() {
-                    if (!routeReady) {
-                        if (verified && !confirmedFree && !costAcknowledged) pendingCostAuthorization = provider to model
-                        return
-                    }
-                    scope.launch {
-                        store.update {
-                            val ids = it.freeRouter.approvedModelIds
-                            it.copy(freeRouter = it.freeRouter.copy(approvedModelIds = if (model.id in ids) ids - model.id else ids + model.id,
-                                excludedModelIds = if (model.id in ids) (it.freeRouter.excludedModelIds + model.id).distinct() else it.freeRouter.excludedModelIds - model.id))
-                        }
-                    }
-                }
+            val allModels = configuredProviders.flatMap { provider ->
+                provider.models.map { provider to it }
+            }
+            if (allModels.isEmpty()) {
+                item { Text(stringResource(R.string.projeto_router_empty)) }
+            }
+            items(allModels, key = { (provider, model) -> "${provider.id}:${model.id}" }) { (provider, model) ->
+                val excluded = model.id in settings.freeRouter.excludedModelIds
+                val reason = blockReasons[provider.id to model.id]
+                val check = settings.modelCheck(provider, model)
+                val health = settings.routeHealth(provider, model)
                 CardGroup(modifier = Modifier.fillMaxWidth()) {
                     item(
-                        onClick = { toggle() },
                         headlineContent = { Text(model.displayName.ifBlank { model.modelId }) },
                         supportingContent = {
-                            val base = "${provider.name} · ${if (verified) stringResource(R.string.projeto_model_check_ok) else stringResource(R.string.projeto_model_check_not_tested)} · ${stringResource(if (confirmedFree) R.string.projeto_router_price_free else if (costAcknowledged) R.string.projeto_router_price_confirmed else R.string.projeto_router_price_unknown)}"
-                            val contextMarker = when {
-                                model.contextLength == null ->
-                                    " · " + stringResource(R.string.ren_auto_context_unknown)
-                                model.contextLengthIsPrior ->
-                                    " · " + stringResource(R.string.ren_auto_context_prior)
-                                else -> ""
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                val price = stringResource(
+                                    when {
+                                        settings.isConfirmedFreeProbe(provider, model) ->
+                                            R.string.projeto_router_price_free
+                                        settings.hasChatTrust(provider) ->
+                                            R.string.projeto_router_price_confirmed
+                                        else -> R.string.projeto_router_price_unknown
+                                    },
+                                )
+                                val poolState = if ((provider.id to model.id) in inPool) {
+                                    stringResource(R.string.ren_diag_in_pool)
+                                } else if (reason != null) {
+                                    stringResource(
+                                        R.string.ren_diag_out_pool,
+                                        context.formatRouteBlockReason(reason),
+                                    )
+                                } else {
+                                    stringResource(R.string.ren_diag_out_pool, price)
+                                }
+                                Text("${provider.name} · $price · $poolState")
+                                if (check != null) {
+                                    Text(
+                                        stringResource(
+                                            R.string.ren_model_history,
+                                            health?.successes ?: 0,
+                                            health?.failures ?: 0,
+                                            health?.responseMs ?: 0,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
                             }
-                            val withReason = (if (blockReason != null) "$base · ${context.formatRouteBlockReason(blockReason)}" else base) + contextMarker
-                            Text(withReason)
                         },
-                        trailingContent = { Checkbox(checked = checked, enabled = routeReady || (verified && !confirmedFree), onCheckedChange = { toggle() }) },
-                    )
-                    if (isProgrammingRouteAllowed(provider, model)) {
-                        val programmingConsented = settings.hasProgrammingConsent(provider, model)
-                        item(
-                            onClick = {
-                                scope.launch { store.update { latest ->
-                                    val currentProvider = latest.providers.firstOrNull { it.id == provider.id } ?: return@update latest
-                                    val currentModel = currentProvider.models.firstOrNull { it.id == model.id } ?: return@update latest
-                                    if (latest.hasProgrammingConsent(currentProvider, currentModel)) {
-                                        latest.revokeConsent(currentProvider, currentModel, ConsentScope.PROGRAMMING)
-                                    } else {
-                                        latest.grantConsent(currentProvider, listOf(currentModel), setOf(ConsentScope.PROGRAMMING))
+                        trailingContent = {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    store.update { latest ->
+                                        val ids = latest.freeRouter.excludedModelIds
+                                        latest.copy(
+                                            freeRouter = latest.freeRouter.copy(
+                                                excludedModelIds = if (model.id in ids) {
+                                                    ids - model.id
+                                                } else {
+                                                    (ids + model.id).distinct()
+                                                },
+                                            ),
+                                        )
                                     }
-                                } }
-                            },
-                            headlineContent = { Text(stringResource(R.string.projeto_router_programming_consent)) },
-                            supportingContent = { Text(stringResource(R.string.projeto_router_programming_consent_desc)) },
-                            trailingContent = { Checkbox(checked = programmingConsented, onCheckedChange = null) },
-                        )
-                    }
+                                }
+                            }) {
+                                Text(
+                                    stringResource(
+                                        if (excluded) R.string.ren_diag_include else R.string.ren_diag_exclude,
+                                    ),
+                                )
+                            }
+                        },
+                    )
                 }
             }
             item {
@@ -308,33 +381,42 @@ fun FreeRouterPage() {
             }
         }
     }
-    pendingCostAuthorization?.let { (provider, model) ->
+    pendingTrust?.let { (provider, programming) ->
         AlertDialog(
-            onDismissRequest = { pendingCostAuthorization = null },
-            title = { Text(stringResource(R.string.projeto_router_cost_title)) },
-            text = { Text(stringResource(R.string.projeto_router_cost_body, provider.name, model.displayName.ifBlank { model.modelId })) },
+            onDismissRequest = { pendingTrust = null },
+            title = {
+                Text(
+                    stringResource(
+                        if (programming) R.string.ren_trust_programming_title else R.string.ren_trust_chat_title,
+                        provider.name,
+                    ),
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (programming) R.string.ren_trust_programming_body else R.string.ren_trust_chat_body,
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingCostAuthorization = null
-                    scope.launch { store.update { latest ->
-                        val currentProvider = latest.providers.firstOrNull { it.id == provider.id } ?: return@update latest
-                        val currentModel = currentProvider.models.firstOrNull { it.id == model.id } ?: return@update latest
-                        if (!latest.hasPassedModelCheck(currentProvider, currentModel)) return@update latest
-                        latest.grantConsent(
-                            currentProvider,
-                            listOf(currentModel),
-                            setOf(ConsentScope.PROBE, ConsentScope.CHAT),
-                        ).let { granted ->
-                            granted.copy(freeRouter = granted.freeRouter.copy(
-                                approvedModelIds = (granted.freeRouter.approvedModelIds + currentModel.id).distinct(),
-                                excludedModelIds = granted.freeRouter.excludedModelIds - currentModel.id,
-                            ))
+                    pendingTrust = null
+                    scope.launch {
+                        store.update { latest ->
+                            val current = latest.providers.firstOrNull { it.id == provider.id }
+                                ?: return@update latest
+                            if (programming) {
+                                latest.withProviderTrust(current, programming = true)
+                            } else {
+                                latest.enableChatTrust(current)
+                            }
                         }
-                    } }
-                }) { Text(stringResource(R.string.projeto_router_cost_confirm)) }
+                    }
+                }) { Text(stringResource(R.string.ren_trust_on)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingCostAuthorization = null }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { pendingTrust = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

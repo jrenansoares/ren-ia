@@ -232,12 +232,12 @@ fun ConnectionsPage() {
     selected?.let { service ->
         val existing = settings.providers.firstOrNull { service.matches(it) } as? ProviderSetting.ApiKey
         var key by remember(service) { mutableStateOf(existing?.apiKey.orEmpty()) }
-        var authorizeProbes by remember(service, existing) {
-            mutableStateOf(
-                service == ConnectionService.OPENROUTER ||
-                    (existing != null && settings.hasProviderProbeAuthorization(existing))
-            )
-        }
+        // One explicit trust confirmation when connecting/saving a key.
+        // The prefilled saved key shows its current trust state; editing
+        // the key unchecks it, so a different key never inherits trust
+        // without its own confirmation (see trustCheckboxOnKeyChange).
+        val currentlyTrusted = existing != null && settings.hasChatTrust(existing)
+        var trustChat by remember(service, existing) { mutableStateOf(currentlyTrusted) }
         var busy by remember(service) { mutableStateOf(false) }
         var error by remember(service) { mutableStateOf<String?>(null) }
         AlertDialog(
@@ -247,24 +247,28 @@ fun ConnectionsPage() {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.projeto_connection_help))
                     OutlinedTextField(
-                        value = key, onValueChange = { key = it; error = null }, enabled = !busy,
+                        value = key,
+                        onValueChange = {
+                            key = it
+                            trustChat = trustCheckboxOnKeyChange(existing?.apiKey, it, currentlyTrusted)
+                            error = null
+                        },
+                        enabled = !busy,
                         label = { Text(stringResource(R.string.projeto_connection_key)) },
                         visualTransformation = PasswordVisualTransformation(), singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (service != ConnectionService.OPENROUTER) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = authorizeProbes,
-                                enabled = !busy,
-                                onCheckedChange = { authorizeProbes = it },
-                            )
-                            Text(
-                                text = stringResource(R.string.ren_vault_authorize_probes),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = trustChat,
+                            enabled = !busy,
+                            onCheckedChange = { trustChat = it },
+                        )
+                        Text(
+                            text = stringResource(R.string.ren_trust_chat_checkbox),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
                     TextButton(onClick = { context.openUrl(service.keyUrl) }, enabled = !busy) { Text(stringResource(R.string.projeto_connection_get_key)) }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -286,21 +290,16 @@ fun ConnectionsPage() {
                                 var updated = latest.saveConnection(service, key, models + configured.models.filter { model -> model.modelId == "openrouter/free" })
                                 val saved = updated.providers.first { service.matches(it) }
                                 updated = updated.mergeProviderCatalog(saved, models, System.currentTimeMillis())
-                                if (service != ConnectionService.OPENROUTER) {
-                                    // The checkbox promises automatic tests only:
-                                    // grant PROBE, never CHAT. Unchecking revokes
-                                    // the probe consent it controls.
-                                    updated = if (authorizeProbes) {
-                                        updated.authorizeProviderProbes(saved)
-                                    } else {
-                                        updated.revokeProviderConsent(saved, setOf(ConsentScope.PROBE))
-                                    }
-                                }
+                                updated = updated.applyChatTrustChoice(
+                                    provider = saved,
+                                    savedKey = existing?.apiKey,
+                                    typedKey = key,
+                                    currentlyTrusted = currentlyTrusted,
+                                    trustChecked = trustChat,
+                                )
                                 updated
                             }
-                            if (authorizeProbes || service == ConnectionService.OPENROUTER || store.settingsFlow.value.freeRouter.automaticManagement) {
-                                catalogManager.start(force = true, providerId = store.settingsFlow.value.providers.firstOrNull { service.matches(it) }?.id)
-                            }
+                            catalogManager.start(force = true, providerId = store.settingsFlow.value.providers.firstOrNull { service.matches(it) }?.id)
                             notice = if (candidates.isEmpty()) resources.getString(R.string.projeto_connection_no_models) else resources.getString(R.string.projeto_connection_success, candidates.size)
                             selected = null
                         } catch (cancelled: CancellationException) {

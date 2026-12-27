@@ -8,12 +8,10 @@ import br.com.projetoia.app.data.ai.ModelSelectionMode
 import br.com.projetoia.app.data.ai.RouteObservation
 import br.com.projetoia.app.data.ai.TelemetryMode
 import br.com.projetoia.app.data.ai.ToolCapabilityLevel
-import br.com.projetoia.app.data.ai.grantConsent
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.recordModelCheck
 import br.com.projetoia.app.data.ai.recordRouteObservation
 import br.com.projetoia.app.data.ai.resolvedCredentials
-import br.com.projetoia.app.data.ai.revokeConsent
 import br.com.projetoia.app.data.datastore.FreeRouterSettings
 import br.com.projetoia.app.data.datastore.Settings
 import java.net.HttpURLConnection
@@ -68,17 +66,15 @@ class Phase3Slice3SessionGatewayTest {
         providers: List<ProviderSetting>,
         selectionMode: ModelSelectionMode = ModelSelectionMode.AUTO,
     ): Settings {
-        val allIds = providers.flatMap { it.models }.map { it.id }
         var s = Settings(
             providers = providers,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = allIds,
                 selectionMode = selectionMode,
             ),
         )
         providers.forEach { p ->
-            s = s.grantConsent(p, p.models, setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING))
+            s = s.withProviderTrust(p, chat = true, programming = true)
             p.resolvedCredentials().forEach { cred ->
                 p.models.forEach { m ->
                     s = s.recordModelCheck(
@@ -224,7 +220,7 @@ class Phase3Slice3SessionGatewayTest {
         assertEquals(SessionSwitchReason.QUOTA, router.stepTelemetry.last().switchReason)
 
         // Step 3: Consent revoked for P3 (invalidation!) -> switches with INVALIDATION via ranking!
-        settingsRef.set(settingsRef.get().revokeConsent(p3, mThird128k, ConsentScope.PROGRAMMING))
+        settingsRef.set(settingsRef.get().revokeProviderTrust(p3, programming = true))
         failP2With429 = false
         router.completeStep(OpenAiBridgeRequest(mPrimary64k.id.toString(), listOf(UIMessage.user("small final check")), emptyList(), 2_048, false))
         assertEquals(SessionSwitchReason.INVALIDATION, router.stepTelemetry.last().switchReason)

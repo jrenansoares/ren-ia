@@ -15,6 +15,8 @@ import br.com.projetoia.app.data.model.PromptInjection
 import br.com.projetoia.app.data.model.QuickMessage
 import br.com.projetoia.app.data.model.Tag
 import br.com.projetoia.app.data.sync.s3.S3Config
+import br.com.projetoia.app.utils.JsonInstant
+import kotlinx.serialization.decodeFromString
 import br.com.projetoia.app.ui.theme.CustomTheme
 import me.rerere.search.SearchCommonOptions
 import me.rerere.search.SearchServiceOptions
@@ -61,6 +63,15 @@ class SettingsFieldsTest {
         assertEquals("LOW", stored["fast_model_reasoning_level"])
         assertEquals("""[{"id":"00000000-0000-0000-0000-000000000007","name":"tag"}]""", stored["assistant_tags"])
         assertEquals("""{"resultSize":3}""", stored["search_common"])
+    }
+
+    @Test
+    fun `legacy free router json with removed approvedModelIds still decodes`() {
+        // modelos v2 removed approvedModelIds (nothing gated on it); old
+        // saves still carry the key and must decode, ignoring it.
+        val legacy = """{"enabled":true,"approvedModelIds":["00000000-0000-0000-0000-000000000001"]}"""
+
+        assertEquals(FreeRouterSettings(enabled = true), JsonInstant.decodeFromString<FreeRouterSettings>(legacy))
     }
 
     @Test
@@ -141,7 +152,7 @@ private val SAMPLE = Settings(
     ocrPrompt = "ocr",
     assistantId = id(20),
     providers = listOf(ProviderSetting.OpenAI(id = id(31), name = "Provider")),
-    freeRouter = FreeRouterSettings(enabled = true, approvedModelIds = listOf(id(1))),
+    freeRouter = FreeRouterSettings(enabled = true),
     assistants = listOf(Assistant(id = id(20), name = "Assistant")),
     assistantTags = listOf(Tag(id = id(7), name = "tag")),
     searchServices = listOf(

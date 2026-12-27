@@ -41,6 +41,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -78,9 +79,6 @@ import me.rerere.hugeicons.stroke.Tools
 import br.com.projetoia.app.R
 import br.com.projetoia.app.data.ai.ConnectionService
 import br.com.projetoia.app.data.ai.ProviderCatalogManager
-import br.com.projetoia.app.data.ai.ConsentScope
-import br.com.projetoia.app.data.ai.authorizeProviderProbes
-import br.com.projetoia.app.data.ai.revokeProviderConsent
 import br.com.projetoia.app.data.ai.conversationalCatalog
 import br.com.projetoia.app.data.ai.mergeProviderCatalog
 import br.com.projetoia.app.data.ai.routingFailureCode
@@ -88,6 +86,9 @@ import br.com.projetoia.app.data.ai.saveConnection
 import br.com.projetoia.app.data.ai.tools.local.ASK_USER_TOOL_NAME
 import br.com.projetoia.app.data.ai.tools.local.VAULT_API_KEY_TOOL_NAME
 import br.com.projetoia.app.data.ai.tools.local.resolveConnectionService
+import br.com.projetoia.app.data.ai.applyChatTrustChoice
+import br.com.projetoia.app.data.ai.hasChatTrust
+import br.com.projetoia.app.data.ai.trustCheckboxOnKeyChange
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.utils.openUrl
 import org.koin.compose.koinInject
@@ -585,9 +586,16 @@ private fun ChainOfThoughtScope.ApiKeyVaultToolStep(
 
     var selectedService by remember(tool.toolCallId, initialService) { mutableStateOf(initialService) }
     var apiKey by remember(tool.toolCallId) { mutableStateOf("") }
-    var authorizeProbes by remember(tool.toolCallId, selectedService) {
-        mutableStateOf(selectedService == ConnectionService.OPENROUTER)
+    // One explicit trust confirmation when saving a key in the vault. The
+    // checkbox reflects the saved key's current trust once the typed key
+    // matches it, so re-saving the same key never revokes trust silently;
+    // a different key starts unchecked (see trustCheckboxOnKeyChange).
+    val settings by store.settingsFlow.collectAsStateWithLifecycle()
+    fun savedTrust(service: ConnectionService): Pair<String?, Boolean> {
+        val existing = settings.providers.firstOrNull { service.matches(it) } as? ProviderSetting.ApiKey
+        return existing?.apiKey to (existing != null && settings.hasChatTrust(existing))
     }
+    var trustChat by remember(tool.toolCallId) { mutableStateOf(false) }
     var busy by remember(tool.toolCallId) { mutableStateOf(false) }
     var errorMsg by remember(tool.toolCallId) { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(true) }
@@ -653,6 +661,8 @@ private fun ChainOfThoughtScope.ApiKeyVaultToolStep(
                                         enabled = !busy,
                                         onClick = {
                                             selectedService = service
+                                            val (savedKey, currentlyTrusted) = savedTrust(service)
+                                            trustChat = trustCheckboxOnKeyChange(savedKey, apiKey, currentlyTrusted)
                                             errorMsg = null
                                         },
                                         label = {
@@ -667,6 +677,8 @@ private fun ChainOfThoughtScope.ApiKeyVaultToolStep(
                                 value = apiKey,
                                 onValueChange = {
                                     apiKey = it
+                                    val (savedKey, currentlyTrusted) = savedTrust(selectedService)
+                                    trustChat = trustCheckboxOnKeyChange(savedKey, it, currentlyTrusted)
                                     errorMsg = null
                                 },
                                 enabled = !busy,
@@ -687,22 +699,20 @@ private fun ChainOfThoughtScope.ApiKeyVaultToolStep(
                                 color = MaterialTheme.colorScheme.primary,
                             )
 
-                            if (selectedService != ConnectionService.OPENROUTER) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Checkbox(
-                                        checked = authorizeProbes,
-                                        enabled = !busy,
-                                        onCheckedChange = { authorizeProbes = it },
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.ren_vault_authorize_probes),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Checkbox(
+                                    checked = trustChat,
+                                    enabled = !busy,
+                                    onCheckedChange = { trustChat = it },
+                                )
+                                Text(
+                                    text = stringResource(R.string.ren_trust_chat_checkbox),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
 
                             errorMsg?.let { err ->
@@ -762,19 +772,18 @@ private fun ChainOfThoughtScope.ApiKeyVaultToolStep(
                                                     val saved = next.providers.first { selectedService.matches(it) }
                                                     savedProviderId = saved.id
                                                     next = next.mergeProviderCatalog(saved, listed, System.currentTimeMillis())
-                                                    if (selectedService != ConnectionService.OPENROUTER) {
-                                                        // Tests-only checkbox: PROBE grant,
-                                                        // never CHAT; unchecking revokes PROBE.
-                                                        next = if (authorizeProbes) {
-                                                            next.authorizeProviderProbes(saved)
-                                                        } else {
-                                                            next.revokeProviderConsent(saved, setOf(ConsentScope.PROBE))
-                                                        }
-                                                    }
+                                                    next = next.applyChatTrustChoice(
+                                                        provider = saved,
+                                                        savedKey = existing?.apiKey,
+                                                        typedKey = secretInput,
+                                                        currentlyTrusted = existing != null &&
+                                                            currentSettings.hasChatTrust(existing),
+                                                        trustChecked = trustChat,
+                                                    )
                                                     next
                                                 }
                                                 apiKey = ""
-                                                val probeStarted = authorizeProbes || selectedService == ConnectionService.OPENROUTER
+                                                val probeStarted = true
                                                 if (probeStarted) {
                                                     savedProviderId?.let { catalogManager.start(force = true, providerId = it) }
                                                 }
@@ -785,6 +794,7 @@ private fun ChainOfThoughtScope.ApiKeyVaultToolStep(
                                                     put("secret_exposed_to_ai", false)
                                                     put("models_discovered", compatible.size)
                                                     put("auto_probe_started", probeStarted)
+                                                    put("chat_trusted", trustChat)
                                                     putJsonArray("sample_models") {
                                                         compatible.take(12).forEach { add(JsonPrimitive(it.modelId)) }
                                                     }

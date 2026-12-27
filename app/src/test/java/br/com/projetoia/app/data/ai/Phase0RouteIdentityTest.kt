@@ -60,8 +60,8 @@ class Phase0RouteIdentityTest {
         val single = provider.copy(apiKey = "fake-key-one")
         val settings = Settings(
             providers = listOf(provider),
-            freeRouter = FreeRouterSettings(enabled = true, approvedModelIds = listOf(model.id)),
-        ).grantConsent(provider, listOf(model), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+            freeRouter = FreeRouterSettings(enabled = true),
+        ).withProviderTrust(provider, chat = true)
             .recordModelCheck(
                 ModelCheck(
                     provider.id, model.id, modelCheckFingerprint(single, model),
@@ -87,13 +87,13 @@ class Phase0RouteIdentityTest {
             ),
         ).normalized()
         assertTrue(legacy.freeRouter.providerAuthorizations.isEmpty())
-        assertTrue(legacy.hasProbeConsent(single, model))
-        assertTrue(legacy.hasChatConsent(single, model))
-        assertFalse(legacy.hasProgrammingConsent(single, model))
+        assertTrue(legacy.hasChatTrust(single))
+        assertTrue(legacy.hasChatTrust(single))
+        assertFalse(legacy.hasProgrammingTrust(single))
         // A model that appears later is not covered by the legacy grant.
         val future = Model(modelId = "future-model", chatSupported = true)
-        assertFalse(legacy.hasChatConsent(single, future))
-        assertFalse(legacy.hasProbeConsent(single, future))
+        assertFalse(legacy.hasChatTrust(single))
+        assertFalse(legacy.hasChatTrust(single))
     }
 
     @Test
@@ -109,7 +109,7 @@ class Phase0RouteIdentityTest {
             ),
         ).normalized()
         assertTrue(multiKey.freeRouter.routeConsents.isEmpty())
-        assertFalse(multiKey.hasProbeConsent(provider, model))
+        assertFalse(multiKey.hasChatTrust(provider))
 
         // Fingerprint mismatch: key/endpoint changed since authorization.
         val single = provider.copy(apiKey = "fake-key-one")
@@ -125,7 +125,7 @@ class Phase0RouteIdentityTest {
             ),
         ).normalized()
         assertTrue(changed.freeRouter.routeConsents.isEmpty())
-        assertFalse(changed.hasChatConsent(single, model))
+        assertFalse(changed.hasChatTrust(single))
 
         // Proven per-model acknowledgement migrates for that model only.
         val acked = Settings(
@@ -136,35 +136,35 @@ class Phase0RouteIdentityTest {
                 ),
             ),
         ).normalized()
-        assertTrue(acked.hasProbeConsent(single, model))
-        assertTrue(acked.hasChatConsent(single, model))
-        assertFalse(acked.hasProgrammingConsent(single, model))
+        assertTrue(acked.hasChatTrust(single))
+        assertTrue(acked.hasChatTrust(single))
+        assertFalse(acked.hasProgrammingTrust(single))
     }
 
     @Test
     fun providerLevelConsentSeesAnyCredentialNotJustFirst() {
         val second = provider.resolvedCredentials()[1]
         val settings = Settings(providers = listOf(provider))
-            .grantConsentToCredentials(provider, setOf(second.credentialId), listOf(model), setOf(ConsentScope.CHAT))
-        assertTrue(settings.hasChatConsent(provider, model))
-        assertFalse(settings.hasChatConsent(provider.resolvedCredentials()[0].provider, model))
-        assertTrue(settings.hasChatConsent(second.provider, model))
+            .withProviderTrustForCredentials(provider, setOf(second.credentialId), chat = true)
+        assertTrue(settings.hasChatTrust(provider))
+        assertFalse(settings.hasChatTrust(provider.resolvedCredentials()[0].provider))
+        assertTrue(settings.hasChatTrust(second.provider))
     }
 
     @Test
-    fun probeAuthorizationGrantsProbeOnlyAndUncheckRevokes() {
+    fun chatTrustIncludesBackgroundProbesAndUncheckRevokes() {
+        // Modelos v2: one chat trust per provider covers automatic chat
+        // and background health probes; there is no probe-only grant.
         val single = provider.copy(apiKey = "fake-key-one")
-        val probed = Settings(providers = listOf(single)).authorizeProviderProbes(single)
-        assertTrue(probed.hasProbeConsent(single, model))
-        assertFalse(probed.hasChatConsent(single, model))
+        val trusted = Settings(providers = listOf(single)).withProviderTrust(single, chat = true)
+        assertTrue(trusted.hasChatTrust(single))
+        assertFalse(trusted.hasProgrammingTrust(single))
 
-        val routed = probed.authorizeProviderRouting(single)
-            .grantConsent(single, listOf(model), setOf(ConsentScope.PROGRAMMING))
-        val unchecked = routed.revokeProviderConsent(single, setOf(ConsentScope.PROBE, ConsentScope.CHAT))
-        assertFalse(unchecked.hasProbeConsent(single, model))
-        assertFalse(unchecked.hasChatConsent(single, model))
-        // Explicit PROGRAMMING consent is separate and survives.
-        assertTrue(unchecked.hasProgrammingConsent(single, model))
+        val routed = trusted.withProviderTrust(single, programming = true)
+        val unchecked = routed.revokeProviderTrust(single, chat = true)
+        assertFalse(unchecked.hasChatTrust(single))
+        // Programming trust is separate and survives chat revocation.
+        assertTrue(unchecked.hasProgrammingTrust(single))
     }
 
     @Test

@@ -2,9 +2,8 @@ package br.com.projetoia.app.security
 
 import br.com.projetoia.app.data.ai.ModelCheck
 import br.com.projetoia.app.data.ai.ModelCheckStatus
-import br.com.projetoia.app.data.ai.ConsentScope
-import br.com.projetoia.app.data.ai.grantConsent
-import br.com.projetoia.app.data.ai.grantConsentToCredentials
+import br.com.projetoia.app.data.ai.withProviderTrust
+import br.com.projetoia.app.data.ai.withProviderTrustForCredentials
 import br.com.projetoia.app.data.ai.resolvedCredentials
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.recordModelCheck
@@ -35,7 +34,6 @@ class AuditSecurityFixesTest {
             fastModelId = paid.id,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = listOf(free.id),
             ),
         ).recordModelCheck(
             ModelCheck(openRouter.id, free.id, modelCheckFingerprint(openRouter, free), 1L, 1L, ModelCheckStatus.OK, toolsVerified = true)
@@ -94,9 +92,8 @@ class AuditSecurityFixesTest {
             ocrModelId = textOnly.id,
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = listOf(textOnly.id, vision.id),
             ),
-        ).grantConsent(provider, listOf(vision), setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+        ).withProviderTrust(provider, chat = true)
             .recordModelCheck(
             ModelCheck(provider.id, vision.id, modelCheckFingerprint(provider, vision), 1L, 1L, ModelCheckStatus.OK)
         )
@@ -118,7 +115,7 @@ class AuditSecurityFixesTest {
             providers = listOf(provider),
             fastModelId = model.id,
             freeRouter = FreeRouterSettings(enabled = true),
-        ).grantConsentToCredentials(provider, setOf(second.credentialId), listOf(model), setOf(ConsentScope.CHAT))
+        ).withProviderTrustForCredentials(provider, setOf(second.credentialId), chat = true)
         val resolved = settings.resolveAuxiliaryRoute(settings.fastModelId, enforceFreePolicy = true, requireTools = true)
         assertEquals("fake-key-two", (resolved?.first as ProviderSetting.OpenAI).apiKey)
     }

@@ -44,10 +44,9 @@ class AuditCorrectionsContextTest {
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(
                 enabled = true,
-                approvedModelIds = models.map { it.id },
                 selectionMode = ModelSelectionMode.AUTO,
             ),
-        ).grantConsent(provider, models, setOf(ConsentScope.PROBE, ConsentScope.CHAT))
+        ).withProviderTrust(provider, chat = true)
         val cred = provider.resolvedCredentials().single()
         models.forEach { model ->
             settings = settings.recordModelCheck(

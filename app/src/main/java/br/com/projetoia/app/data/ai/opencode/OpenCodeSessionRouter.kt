@@ -532,7 +532,8 @@ internal class OpenCodeSessionRouter(
                 initialSwitchReason = SessionSwitchReason.FAILURE
                 lastResortCandidate = liveAnchor
             } else {
-                initialSwitchReason = mapBlockReasonToSwitchReason(anchorBlockReason ?: RouteBlockReason.NOT_APPROVED)
+                initialSwitchReason = anchorBlockReason?.let(::mapBlockReasonToSwitchReason)
+                    ?: SessionSwitchReason.INVALIDATION
                 if (pinnedNow) {
                     error("Modelo fixado indisponível para este passo (${anchorBlockReason?.readableFallbackDescription() ?: "bloqueado"}). Nenhum outro modelo foi usado.")
                 }

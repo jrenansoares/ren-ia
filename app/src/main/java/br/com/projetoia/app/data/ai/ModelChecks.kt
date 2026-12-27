@@ -228,13 +228,6 @@ internal fun Settings.hasAgentToolVerification(
     now: Long = System.currentTimeMillis(),
 ): Boolean = effectiveToolLevel(provider, model, now) == ToolCapabilityLevel.AGENT
 
-/**
- * Compatibility view for UI labels: some consent exists for this route.
- * Routing itself checks the exact scope (PROBE, CHAT or PROGRAMMING).
- */
-internal fun Settings.hasCostAcknowledged(provider: ProviderSetting, model: Model): Boolean =
-    hasProbeConsent(provider, model) || hasChatConsent(provider, model)
-
 internal fun isPollinationsAnonymousProvider(provider: ProviderSetting): Boolean {
     val api = provider as? ProviderSetting.OpenAI ?: return false
     val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false
@@ -967,7 +960,6 @@ internal fun Settings.recordModelCheck(check: ModelCheck): Settings {
                     health.copy(fingerprint = checkedFingerprint, cooldownUntil = 0, consecutiveFailures = 0, lastHttpStatus = null)
                 } else health
             },
-            approvedModelIds = freeRouter.approvedModelIds,
         ),
     )
 }

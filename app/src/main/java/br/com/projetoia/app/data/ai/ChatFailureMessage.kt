@@ -15,10 +15,9 @@ internal enum class RateLimitContext {
     MANUAL_ROUTER_OFF,
 
     /**
-     * Automatic routing on, but the eligible pool was empty (typically
-     * reconsent / verification / cost authorization still pending after
-     * the scoped-consent migration), so the selected model ran directly
-     * with nothing to fail over to.
+     * Automatic routing on, but the eligible pool was empty (every route
+     * limited, excluded, paid or from an untrusted provider), so only the
+     * manual fallback could run.
      */
     AUTO_POOL_EMPTY,
 
@@ -78,20 +77,19 @@ internal fun rateLimitFailure(
 
 /**
  * The block reasons worth naming to the user, most actionable first:
- * missing consent/approval/verification/cost authorization (fixable in
- * Automatic AI routing) before transient cooldown/quota states.
+ * untrusted provider / paid price (fixable in Connections/diagnostic)
+ * before transient cooldown/quota states.
  */
 internal fun dominantPoolBlockReasons(reasons: List<RouteBlockReason>): List<RouteBlockReason> {
     val actionable = listOf(
-        RouteBlockReason.MISSING_CONSENT,
-        RouteBlockReason.NOT_APPROVED,
-        RouteBlockReason.NOT_VERIFIED_CHECK,
         RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED,
         RouteBlockReason.PAID_OR_UNREADABLE_PRICE,
         RouteBlockReason.QUOTA_EXHAUSTED,
         RouteBlockReason.ROUTE_IN_COOLDOWN,
         RouteBlockReason.CREDENTIAL_IN_COOLDOWN,
         RouteBlockReason.PROVIDER_UNAVAILABLE,
+        RouteBlockReason.EXCLUDED_BY_USER,
+        RouteBlockReason.RETIRED_FROM_CATALOG,
     )
     return actionable.filter { it in reasons }
 }
