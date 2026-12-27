@@ -1,0 +1,99 @@
+name: Ren Emulator Test
+
+# Muse "uses" the Ren app on a real Android emulator (x86_64, KVM on the
+# GitHub runner) and gets readable evidence back: numbered screenshots,
+# visible-text dumps per screen and filtered logcat, plus pass/fail smoke
+# tests (app opens, Automático visible, first + second message answer or
+# named error). Manual dispatch only: each run costs ~8-15 min of the free
+# Actions quota. No user key, no signing secrets, nothing published.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ren-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    name: Emulator smoke + exploratory session
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Restore AVD cache
+        uses: actions/cache/restore@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api35-google-apis-x86_64-pixel6-v2
+
+      - name: Install CMake + NDK (native modules)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "cmake;3.22.1" "ndk;28.2.13676358" > /dev/null
+
+      - name: Build test APKs (x86_64, debug, unsigned for store)
+        run: |
+          ./gradlew :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest \
+            -PrenTestAbi=x86_64 -x :web:buildWebUi --console=plain
+
+      - name: Run emulator session (smoke + exploratory)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save -wipe-data
+          disable-animations: true
+          # One line only: this action runs each script line in its own sh.
+          script: bash scripts/ren-emulator.sh
+
+      - name: Save AVD cache (even when smoke is red by design)
+        if: always() && steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api35-google-apis-x86_64-pixel6-v2
+
+      - name: Upload evidence (screenshots, dumps, logcat, reports)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ren-emulator-evidencia
+          path: |
+            emulator-evidencia/
+          if-no-files-found: warn
+          retention-days: 14
