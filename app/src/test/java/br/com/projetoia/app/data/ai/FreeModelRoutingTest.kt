@@ -95,7 +95,7 @@ class FreeModelRoutingTest {
             override suspend fun generateText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams): TextGenerationResult = error("unused")
             override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = flow<StreamChunk> { calls++; emit(StreamChunk.ToolCallStart("tool", "write_file")); throw IOException("connection lost") }
         }
-        val router = FreeRoutingProvider({ broken }, listOf(first, second), MutableStateFlow(null))
+        val router = FreeRoutingProvider({ broken }, listOf(first, second), MutableStateFlow(null), transientRetryDelayMs = 0)
         val emitted = mutableListOf<StreamChunk>()
         try {
             router.streamText(first.provider, emptyList(), TextGenerationParams(first.model)).collect { emitted += it }
@@ -103,16 +103,18 @@ class FreeModelRoutingTest {
         } catch (error: IllegalStateException) {
             assertTrue(error.cause is IOException)
         }
-        assertEquals(2, calls)
+        // Two routes plus one retry inside the 3-attempt cap: still zero emitted.
+        assertEquals(3, calls)
         assertTrue("held tool call must never reach the consumer", emitted.isEmpty())
     }
 
     @Test fun doesNotSendImageContextToTextOnlyFallback() = runBlocking {
         val first = route().let { it.copy(model = it.model.copy(inputModalities = listOf(Modality.TEXT, Modality.IMAGE))) }
         val second = route(); var calls = 0
-        val router = FreeRoutingProvider({ fake { calls++; error("HTTP 429") } }, listOf(first, second), MutableStateFlow(null))
+        val router = FreeRoutingProvider({ fake { calls++; error("HTTP 429") } }, listOf(first, second), MutableStateFlow(null), transientRetryDelayMs = 0)
         try { router.streamText(first.provider, emptyList(), TextGenerationParams(first.model)).toList(); fail("Expected unavailability") } catch (_: IllegalStateException) { }
-        assertEquals(1, calls)
+        // The transient retry round retries the same vision route, never the text-only one.
+        assertEquals(2, calls)
     }
 
     @Test fun codingTasksPreferCodingModels() {
@@ -155,4 +157,42 @@ class FreeModelRoutingTest {
         assertEquals(1, calls)
     }
 
+
+    // Renan's device, 27/12: first message answered, second died with a
+    // generic banner. A tiny pool whose only route fails transiently once
+    // (keyless rate limit) must get one more round instead of dying.
+    @Test fun singleRouteTransientFailureRetriesOnceAndAnswers() = runBlocking {
+        val only = route(); var calls = 0
+        val router = FreeRoutingProvider(
+            { fake { calls++; if (calls == 1) throw ProviderHttpException(429) } },
+            listOf(only), MutableStateFlow(null), transientRetryDelayMs = 0,
+        )
+        val chunks = router.streamText(only.provider, emptyList(), TextGenerationParams(only.model)).toList()
+        assertEquals(2, calls)
+        assertEquals(1, chunks.size)
+    }
+
+    @Test fun longProviderRetryAfterIsRespectedNotWaitedOut() = runBlocking {
+        val only = route(); var calls = 0
+        val router = FreeRoutingProvider(
+            { fake { calls++; throw ProviderHttpException(429, retryAfterMs = 60_000) } },
+            listOf(only), MutableStateFlow(null), transientRetryDelayMs = 0,
+        )
+        try {
+            router.streamText(only.provider, emptyList(), TextGenerationParams(only.model)).toList()
+            fail("Expected unavailability")
+        } catch (error: IllegalStateException) {
+            assertTrue(error.message!!.contains("limite de uso"))
+            assertTrue(error.message!!.contains("60 segundos"))
+        }
+        assertEquals(1, calls)
+    }
+
+    @Test fun exhaustedMessageNamesDominantReason() {
+        val message = exhaustedRoutesMessage(
+            IOException("boom"), null,
+            listOf(FailureClass.SERVER_ERROR, FailureClass.SERVER_ERROR, FailureClass.TIMEOUT),
+        )
+        assertTrue(message.contains("erro do servidor"))
+    }
 }

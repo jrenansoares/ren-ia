@@ -265,20 +265,46 @@ internal fun routingFailureCode(error: Throwable): Int? =
  * says so plainly, with the earliest provider wait when known, instead
  * of a generic unavailability note.
  */
-internal fun exhaustedRoutesMessage(last: Throwable?, earliestRetryAfterMs: Long?): String {
-    if (last == null || !isRateLimitFailure(last)) {
-        return "Nenhum modelo disponível conseguiu responder agora. O trabalho foi preservado; " +
-            "aguarde e tente de novo. O diagnóstico em Roteamento automático de IAs mostra o motivo de cada rota."
+internal fun exhaustedRoutesMessage(
+    last: Throwable?,
+    earliestRetryAfterMs: Long?,
+    failureClasses: List<FailureClass> = emptyList(),
+): String {
+    // Dominant real reason, not a generic shrug: with a tiny pool the last
+    // failure alone hides why every route died.
+    val dominant = failureClasses.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        ?: if (last != null && isRateLimitFailure(last)) FailureClass.RATE_LIMIT else null
+    val wait = retryAfterSeconds(earliestRetryAfterMs ?: last?.let { rateLimitException(it)?.retryAfterMs })
+    val reason = when (dominant) {
+        FailureClass.RATE_LIMIT -> "Todos os modelos disponíveis atingiram o limite de uso (HTTP 429)."
+        FailureClass.TIMEOUT -> "Os modelos disponíveis demoraram demais para responder."
+        FailureClass.SERVER_ERROR -> "Os provedores disponíveis retornaram erro do servidor."
+        FailureClass.NETWORK -> "A conexão com os provedores falhou."
+        FailureClass.EMPTY_OUTPUT -> "Os modelos disponíveis responderam vazio."
+        FailureClass.AUTH -> "A chave dos provedores disponíveis foi recusada."
+        FailureClass.BILLING_OR_CREDITS -> "Os provedores disponíveis estão sem créditos."
+        else -> "Nenhum modelo disponível conseguiu responder agora."
     }
-    val wait = retryAfterSeconds(earliestRetryAfterMs ?: rateLimitException(last)?.retryAfterMs)
-    val base = "Todos os modelos disponíveis atingiram o limite (HTTP 429) e nenhum outro pôde assumir. " +
-        "O trabalho foi preservado."
-    return if (wait != null) {
-        "$base Aguarde cerca de $wait segundos e tente de novo."
-    } else {
-        "$base Aguarde alguns minutos e tente de novo."
+    val waitText = when {
+        wait != null -> " Aguarde cerca de $wait segundos e tente de novo."
+        dominant == FailureClass.RATE_LIMIT -> " Aguarde alguns minutos e tente de novo."
+        else -> " Aguarde e tente de novo."
     }
+    return "$reason O trabalho foi preservado.$waitText " +
+        "O diagnóstico em Roteamento automático de IAs mostra o motivo de cada rota."
 }
+
+/** Failures worth one more round after a short wait; auth/billing/config never heal in seconds. */
+internal val TRANSIENT_FAILURE_CLASSES = setOf(
+    FailureClass.RATE_LIMIT,
+    FailureClass.TIMEOUT,
+    FailureClass.SERVER_ERROR,
+    FailureClass.NETWORK,
+    FailureClass.EMPTY_OUTPUT,
+)
+
+/** Longest provider-mandated wait the chat will sit through for one retry round. */
+internal const val MAX_TRANSIENT_RETRY_WAIT_MS = 10_000L
 
 internal const val FAILOVER_TOTAL_DEADLINE_MS = 10_000L
 internal const val MAX_FAILOVER_ATTEMPTS = 3
@@ -443,6 +469,8 @@ internal class FreeRoutingProvider(
     private val statusFormatter: (FreeRoute, AutoSelectionReason) -> String = ::defaultAutoRouteStatus,
     /** Proven minimum window for this request; null falls back to params.model.contextLength. */
     private val requiredContextTokens: Int? = null,
+    /** Short wait before the single transient-failure retry round (chat only). */
+    private val transientRetryDelayMs: Long = 3_000L,
 ) : Provider<ProviderSetting> {
     /** Effective total deadline: explicit override, else the mode default. */
     private val totalDeadlineMs: Long = totalFailoverDeadlineMs ?: defaultFailoverDeadlineMs(mode)
@@ -644,7 +672,44 @@ internal class FreeRoutingProvider(
             val triedProviders = mutableSetOf<Uuid>()
             val triedCredentials = mutableSetOf<String>()
             var attempts = 0
+            val failureClasses = mutableListOf<FailureClass>()
+            val routeMandateUntilMs = mutableMapOf<String, Long>()
+            var retriedTransientRound = false
+            // Tiny-pool chat must not die on the second message: when every
+            // attempt failed transiently (keyless rate limit, timeout, 5xx),
+            // wait briefly and run one more round over the same pool. Our
+            // own cooldown is not a server mandate; a provider Retry-After
+            // longer than the cap is respected instead of waited out.
+            suspend fun retryTransientRound(): Boolean {
+                // Inside the existing caps, never beyond them: a pool that
+                // already spent 3 attempts or the total deadline stays dead.
+                // The manual fallback (possibly paid) is never repeated, and
+                // a route under a long provider mandate (Retry-After/quota
+                // reset) stays out of the round instead of being re-hit early.
+                if (retriedTransientRound || mode != TelemetryMode.CHAT || failureClasses.isEmpty() ||
+                    failureClasses.any { it !in TRANSIENT_FAILURE_CLASSES } ||
+                    attempts >= maxFailoverAttempts || remainingDeadlineMs(failoverStartNanos) <= 0L
+                ) return false
+                val waitMs = earliestRetryAfterMs ?: transientRetryDelayMs
+                // The wait itself must fit inside the total deadline with
+                // room for the retry attempt; sleeping past it is pure latency.
+                if (waitMs > MAX_TRANSIENT_RETRY_WAIT_MS ||
+                    waitMs + 1_000L >= remainingDeadlineMs(failoverStartNanos)
+                ) return false
+                val retryable = pool.filter { route ->
+                    !route.isManualFallback && cooldownKey(route) in triedKeys &&
+                        (routeMandateUntilMs[cooldownKey(route)] ?: 0L) <= System.currentTimeMillis() + waitMs
+                }
+                if (retryable.isEmpty()) return false
+                retriedTransientRound = true
+                if (waitMs > 0) delay(waitMs)
+                retryable.forEach { triedKeys.remove(cooldownKey(it)) }
+                triedProviders.clear(); triedCredentials.clear()
+                failureClasses.clear()
+                return true
+            }
 
+            while (true) {
             while (attempts < attemptCap(pool)) {
                 var remainingMs = remainingDeadlineMs(failoverStartNanos)
                 var forceManualFallback = false
@@ -822,6 +887,7 @@ internal class FreeRoutingProvider(
                             inputBucket = bucket,
                             emptyOutput = emptyOut && !invalidTool,
                         ))
+                        failureClasses += semanticClass
                         last = if (invalidTool) InvalidToolCallFailoverException() else IOException("Provider returned empty response")
                         continue
                     }
@@ -869,13 +935,25 @@ internal class FreeRoutingProvider(
                         inputBucket = bucket,
                     ))
                     if (failed(route, error) == null) throw error
+                    failureClasses += classification.failureClass
                     last = error
+                    val rateLimit = httpError?.metadata?.rateLimit
+                    val mandateMs = listOfNotNull(
+                        httpError?.retryAfterMs,
+                        rateLimit?.resetRequestsMs?.takeIf { rateLimit.remainingRequests == 0L || rateLimit.remainingRequests == null },
+                        rateLimit?.resetTokensMs?.takeIf { rateLimit.remainingTokens == 0L || rateLimit.remainingTokens == null },
+                    ).maxOrNull()
+                    if (mandateMs != null) {
+                        routeMandateUntilMs[cooldownKey(route)] = System.currentTimeMillis() + mandateMs
+                    }
                     rateLimitException(error)?.retryAfterMs?.let { wait ->
                         earliestRetryAfterMs = minOf(earliestRetryAfterMs ?: wait, wait)
                     }
                 }
             }
-            throw IllegalStateException(exhaustedRoutesMessage(last, earliestRetryAfterMs), last)
+            if (!retryTransientRound()) break
+            }
+            throw IllegalStateException(exhaustedRoutesMessage(last, earliestRetryAfterMs, failureClasses), last)
         } finally {
             if (lease != null) inferenceLimiter.endRealInference(lease)
         }
@@ -894,7 +972,44 @@ internal class FreeRoutingProvider(
             val triedProviders = mutableSetOf<Uuid>()
             val triedCredentials = mutableSetOf<String>()
             var attempts = 0
+            val failureClasses = mutableListOf<FailureClass>()
+            val routeMandateUntilMs = mutableMapOf<String, Long>()
+            var retriedTransientRound = false
+            // Tiny-pool chat must not die on the second message: when every
+            // attempt failed transiently (keyless rate limit, timeout, 5xx),
+            // wait briefly and run one more round over the same pool. Our
+            // own cooldown is not a server mandate; a provider Retry-After
+            // longer than the cap is respected instead of waited out.
+            suspend fun retryTransientRound(): Boolean {
+                // Inside the existing caps, never beyond them: a pool that
+                // already spent 3 attempts or the total deadline stays dead.
+                // The manual fallback (possibly paid) is never repeated, and
+                // a route under a long provider mandate (Retry-After/quota
+                // reset) stays out of the round instead of being re-hit early.
+                if (retriedTransientRound || mode != TelemetryMode.CHAT || failureClasses.isEmpty() ||
+                    failureClasses.any { it !in TRANSIENT_FAILURE_CLASSES } ||
+                    attempts >= maxFailoverAttempts || remainingDeadlineMs(failoverStartNanos) <= 0L
+                ) return false
+                val waitMs = earliestRetryAfterMs ?: transientRetryDelayMs
+                // The wait itself must fit inside the total deadline with
+                // room for the retry attempt; sleeping past it is pure latency.
+                if (waitMs > MAX_TRANSIENT_RETRY_WAIT_MS ||
+                    waitMs + 1_000L >= remainingDeadlineMs(failoverStartNanos)
+                ) return false
+                val retryable = pool.filter { route ->
+                    !route.isManualFallback && cooldownKey(route) in triedKeys &&
+                        (routeMandateUntilMs[cooldownKey(route)] ?: 0L) <= System.currentTimeMillis() + waitMs
+                }
+                if (retryable.isEmpty()) return false
+                retriedTransientRound = true
+                if (waitMs > 0) delay(waitMs)
+                retryable.forEach { triedKeys.remove(cooldownKey(it)) }
+                triedProviders.clear(); triedCredentials.clear()
+                failureClasses.clear()
+                return true
+            }
 
+            while (true) {
             while (attempts < attemptCap(pool)) {
                 var initialRemainingMs = remainingDeadlineMs(failoverStartNanos)
                 var forceManualFallback = false
@@ -1104,6 +1219,7 @@ internal class FreeRoutingProvider(
                         ))
                         if (!committed) {
                             preCommitBuffer.clear()
+                            failureClasses += FailureClass.INVALID_TOOL_CALL
                             last = InvalidToolCallFailoverException()
                             continue
                         }
@@ -1131,6 +1247,7 @@ internal class FreeRoutingProvider(
                         ))
                         if (!committed) {
                             preCommitBuffer.clear()
+                            failureClasses += FailureClass.EMPTY_OUTPUT
                             last = IOException("Provider returned empty response")
                             continue
                         }
@@ -1187,13 +1304,25 @@ internal class FreeRoutingProvider(
                     if (committed) throw error
                     preCommitBuffer.clear()
                     if (failed(route, error) == null) throw error
+                    failureClasses += classification.failureClass
                     last = error
+                    val rateLimit = httpError?.metadata?.rateLimit
+                    val mandateMs = listOfNotNull(
+                        httpError?.retryAfterMs,
+                        rateLimit?.resetRequestsMs?.takeIf { rateLimit.remainingRequests == 0L || rateLimit.remainingRequests == null },
+                        rateLimit?.resetTokensMs?.takeIf { rateLimit.remainingTokens == 0L || rateLimit.remainingTokens == null },
+                    ).maxOrNull()
+                    if (mandateMs != null) {
+                        routeMandateUntilMs[cooldownKey(route)] = System.currentTimeMillis() + mandateMs
+                    }
                     rateLimitException(error)?.retryAfterMs?.let { wait ->
                         earliestRetryAfterMs = minOf(earliestRetryAfterMs ?: wait, wait)
                     }
                 }
             }
-            throw IllegalStateException(exhaustedRoutesMessage(last, earliestRetryAfterMs), last)
+            if (!retryTransientRound()) break
+            }
+            throw IllegalStateException(exhaustedRoutesMessage(last, earliestRetryAfterMs, failureClasses), last)
         } finally {
             if (lease != null) inferenceLimiter.endRealInference(lease)
         }
