@@ -1317,6 +1317,8 @@
   <string name="chat_page_voice_pending_tools">Resolve pending tool approvals first</string>
   <string name="chat_page_voice_configure_key">Configure the ASR API key first</string>
   <string name="chat_page_voice_no_endpointing">This ASR provider does not support server-side speech endpointing</string>
+  <string name="chat_page_voice_tts_unavailable">Voice replies are unavailable: no text-to-speech is configured. Replies will appear as text.</string>
+  <string name="chat_page_voice_tts_failed">Could not read the reply aloud. It is in the chat as text.</string>
   <string name="chat_page_voice_failed">Voice mode failed. Please restart it.</string>
   <string name="chat_page_voice_tool_approval">Tool approval is required. Resolve it, then restart voice mode.</string>
   <string name="chat_page_voice_empty">No speech was recognized</string>

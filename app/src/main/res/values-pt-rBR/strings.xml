@@ -434,6 +434,8 @@
   <string name="chat_page_voice_listening">Ouvindo; sua mensagem será enviada quando você parar de falar</string>
   <string name="chat_page_voice_listening_queued">Ouvindo; novas falas entrarão na fila</string>
   <string name="chat_page_voice_paused">Pausado</string>
+  <string name="chat_page_voice_tts_unavailable">Respostas por voz indisponíveis: nenhuma leitura em voz alta configurada. As respostas virão por texto.</string>
+  <string name="chat_page_voice_tts_failed">Não consegui ler a resposta em voz alta. Ela está no chat por texto.</string>
   <string name="chat_page_voice_retry">Tentar novamente</string>
   <string name="chat_page_voice_speaking">Lendo em voz alta; o microfone volta em seguida</string>
   <string name="chat_page_voice_title">Modo voz</string>

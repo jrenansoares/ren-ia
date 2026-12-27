@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import android.speech.SpeechRecognizer
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.asr.ASRController
@@ -85,35 +86,49 @@ fun rememberVoiceModeStarter(vm: ChatVM, settings: Settings): () -> Unit {
         when {
             blocked != null -> toaster.show(message = blocked)
             !permission.allRequiredPermissionsGranted -> permission.requestPermissions()
-            else -> voice.start(
+            else -> {
+                if (!tts.isAvailable.value) {
+                    toaster.show(message = context.getString(R.string.chat_page_voice_tts_unavailable))
+                }
+                voice.start(
                 createAsr = { createVoiceAsr(context, client, cloudVadProvider) },
-                speak = if (tts.isAvailable.value) {
-                    { reply ->
-                        var text = reply
-                        if (settings.displaySetting.ttsOnlyReadQuoted) {
-                            text = text.extractQuotedContentAsText() ?: text
-                        }
-                        if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
-                            text = text.removeBracketedContent() ?: text
-                        }
-                        // tts.speak() strips markdown itself; stripping twice would turn decoded
-                        // entities like &lt;tag&gt; into real tags and drop them.
-                        if (text.stripMarkdown().isNotBlank()) {
+                speak = { reply ->
+                    var text = reply
+                    if (settings.displaySetting.ttsOnlyReadQuoted) {
+                        text = text.extractQuotedContentAsText() ?: text
+                    }
+                    if (settings.displaySetting.ttsOnlyReadOutsideBrackets) {
+                        text = text.removeBracketedContent() ?: text
+                    }
+                    // tts.speak() strips markdown itself; stripping twice would turn decoded
+                    // entities like &lt;tag&gt; into real tags and drop them.
+                    when (voiceSpeechDecision(tts.isAvailable.value, text.stripMarkdown())) {
+                        VoiceSpeechDecision.Skip -> Unit
+                        VoiceSpeechDecision.ShowUnavailable ->
+                            toaster.show(message = context.getString(R.string.chat_page_voice_tts_unavailable))
+                        VoiceSpeechDecision.Speak -> {
                             tts.speak(text)
-                            // playbackState.Ended is also emitted between chunks. isSpeaking
-                            // remains true until the entire synthesis/playback queue finishes.
-                            combine(tts.isSpeaking, tts.error) { speaking, error ->
-                                check(error == null) { error.orEmpty() }
-                                !speaking
-                            }.first { it }
+                            // Playback starts asynchronously: "not speaking" right after
+                            // speak() is not completion. Wait until speaking is observed
+                            // and then ends; on error/timeout, tell the user and keep the
+                            // conversation going with the text reply.
+                            val wait = VoiceSpeechWait()
+                            val finished = withTimeoutOrNull(600_000) {
+                                combine(tts.isSpeaking, tts.error) { speaking, error ->
+                                    wait.onState(speaking, error)
+                                }.first { wait.isFinished }
+                            }
+                            if (finished == null || wait.phase == VoiceSpeechWait.Phase.Failed) {
+                                tts.stop()
+                                toaster.show(message = context.getString(R.string.chat_page_voice_tts_failed))
+                            }
                         }
                     }
-                } else {
-                    null
                 },
                 stopSpeaking = tts::stop,
                 listenWhileReplying = settings.displaySetting.voiceModeListenWhileReplying,
-            )
+                )
+            }
         }
     }
 
