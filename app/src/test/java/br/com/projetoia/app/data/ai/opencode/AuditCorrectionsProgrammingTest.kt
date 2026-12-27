@@ -65,7 +65,11 @@ class AuditCorrectionsProgrammingTest {
             ),
         )
         providers.forEach { p ->
-            s = s.withProviderTrust(p, )
+            s = s.withProviderTrust(
+                p,
+                chat = ConsentScope.CHAT in scopes || ConsentScope.PROBE in scopes,
+                programming = ConsentScope.PROGRAMMING in scopes,
+            )
             p.resolvedCredentials().forEach { cred ->
                 p.models.forEach { m ->
                     s = s.recordModelCheck(
@@ -231,27 +235,28 @@ class AuditCorrectionsProgrammingTest {
         )
     }
 
-    // Medium: unknown cost needs an explicit cost state; PROGRAMMING consent
-    // alone (sending code) is not a cost authorization.
+    // Modelos v2: the Programming-trust confirmation itself carries the
+    // cost terms, so programming trust alone admits an unknown-cost route;
+    // chat trust alone never sends code, and no trust blocks.
     @Test
     fun unknownCostRequiresExplicitCostAuthorization() {
         val m = Model(modelId = "qwen/qwen3-coder", chatSupported = true, contextLength = 131_072, maxOutputTokens = 8_192)
         val p = provider("P1", m)
-        val programmingOnly = buildSettings(listOf(p), scopes = setOf(ConsentScope.PROGRAMMING))
-        val blockedDecision = programmingOnly.rankProgrammingRoutes(ProgrammingRankingRequest(now = now + 1_000L))
+        val noTrust = buildSettings(listOf(p), scopes = emptySet())
+        val blockedDecision = noTrust.rankProgrammingRoutes(ProgrammingRankingRequest(now = now + 1_000L))
         assertTrue(blockedDecision.routes.isEmpty())
         assertEquals(
-            RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED,
+            RouteBlockReason.MISSING_CONSENT,
             blockedDecision.blocked.single().reason,
         )
-        // The explicit cost acknowledgment (PROBE/CHAT consent) admits it.
-        val acknowledged = buildSettings(
-            listOf(p),
-            scopes = setOf(ConsentScope.PROBE, ConsentScope.CHAT, ConsentScope.PROGRAMMING),
+        val chatOnly = buildSettings(listOf(p), scopes = setOf(ConsentScope.CHAT))
+        assertTrue(
+            chatOnly.rankProgrammingRoutes(ProgrammingRankingRequest(now = now + 1_000L)).routes.isEmpty(),
         )
+        val programmingOnly = buildSettings(listOf(p), scopes = setOf(ConsentScope.PROGRAMMING))
         assertEquals(
             listOf(m.id),
-            acknowledged.rankProgrammingRoutes(ProgrammingRankingRequest(now = now + 1_000L)).routes.map { it.model.id },
+            programmingOnly.rankProgrammingRoutes(ProgrammingRankingRequest(now = now + 1_000L)).routes.map { it.model.id },
         )
     }
 
@@ -840,7 +845,8 @@ b":1}""") !=
     }
 
     // Legado aprovado: a model-specific grant without modelTextId fails
-    // closed in every scope (no silent backfill) until re-granted.
+    // closed in every scope (no silent backfill) until re-granted. In
+    // modelos v2 the legacy record alone grants no provider trust.
     @Test
     fun legacyConsentWithoutModelTextIdFailsClosed() {
         val m = Model(modelId = "qwen/qwen3-coder", chatSupported = true, contextLength = 131_072, maxOutputTokens = 8_192)
@@ -849,6 +855,7 @@ b":1}""") !=
         assertTrue(granted.hasProgrammingTrust(p))
         val legacy = granted.copy(
             freeRouter = granted.freeRouter.copy(
+                providerTrusts = emptyList(),
                 routeConsents = listOf(
                     RouteConsent(
                         providerId = p.id,
