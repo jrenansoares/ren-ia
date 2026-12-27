@@ -1827,7 +1827,7 @@
   <string name="projeto_router_mode_pinned">Pinned</string>
   <string name="projeto_router_mode_pinned_desc">Only the selected model is used. It is never silently switched or replaced.</string>
   <string name="projeto_router_programming_consent">Allow in Programming</string>
-  <string name="projeto_router_programming_consent_desc">Project code and context will be sent to this provider. Separate from chat consent. Cost: allowing Programming alone does not authorize possible charges. If this model's price is not confirmed free, it only runs in Programming after you also acknowledge possible quota or credit use through the probe/chat authorization, or declare a free tier; a known paid price stays blocked.</string>
+  <string name="projeto_router_programming_consent_desc">Project code and context will be sent to this provider. Separate from chat consent. Cost: allowing Programming alone does not authorize possible charges. If the price of this model is not confirmed free, it only runs in Programming after you also acknowledge possible quota or credit use through the probe/chat authorization, or declare a free tier; a known paid price stays blocked.</string>
   <string name="projeto_chat_welcome">What would you like to create?</string>
   <string name="projeto_chat_welcome_desc">Ask a question, attach a file or start a project.</string>
   <string name="projeto_chat_suggestion_code">Help me understand some code</string>
