@@ -216,6 +216,47 @@ internal fun mapBlockReasonToSwitchReason(reason: RouteBlockReason): SessionSwit
  * from numbers.
  */
 private fun canonicalToolInput(input: String): String {
+    // Own escaper: JsonPrimitive.toString() does not guarantee that control
+    // characters in keys/strings are escaped, so a key holding a literal
+    // newline could render identically to a different key. Escape every
+    // quote, backslash and control character explicitly.
+    fun renderString(value: String): String = buildString(value.length + 2) {
+        append('"')
+        for (char in value) {
+            when (char) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (char < ' ') {
+                    append("\\u")
+                    append(char.code.toString(16).padStart(4, '0'))
+                } else {
+                    append(char)
+                }
+            }
+        }
+        append('"')
+    }
+    // A literal control character inside a JSON string is invalid JSON, but
+    // a lenient parse would silently equate it with the escaped spelling of
+    // a different input. Such input keeps a raw identity instead.
+    fun hasLiteralControlCharInString(text: String): Boolean {
+        var inString = false
+        var escaped = false
+        for (char in text) {
+            when {
+                escaped -> escaped = false
+                inString && char == '\\' -> escaped = true
+                char == '"' -> inString = !inString
+                inString && char < ' ' -> return true
+            }
+        }
+        return false
+    }
     fun renderNumber(content: String): String {
         val normalized = runCatching { BigDecimal(content).stripTrailingZeros() }.getOrNull()
             ?: return content
@@ -227,11 +268,11 @@ private fun canonicalToolInput(input: String): String {
     fun render(element: JsonElement): String = when (element) {
         is JsonObject -> element.entries.sortedBy { it.key }
             .joinToString(",", "{", "}") { (key, value) ->
-                JsonPrimitive(key).toString() + ":" + render(value)
+                renderString(key) + ":" + render(value)
             }
         is JsonArray -> element.joinToString(",", "[", "]") { render(it) }
         is JsonPrimitive -> if (element.isString) {
-            element.toString()
+            renderString(element.content)
         } else {
             when (element.content) {
                 "true", "false", "null" -> element.content
@@ -239,8 +280,11 @@ private fun canonicalToolInput(input: String): String {
             }
         }
     }
+    if (hasLiteralControlCharInString(input)) return "raw:" + input.trim()
     val parsed = runCatching { Json.parseToJsonElement(input) }.getOrNull()
-    return parsed?.let(::render) ?: input.trim()
+    // The raw: prefix can never start a canonical rendering, so unparseable
+    // input never collides with the canonical form of a different input.
+    return parsed?.let(::render) ?: ("raw:" + input.trim())
 }
 
 /**
@@ -250,7 +294,7 @@ private fun canonicalToolInput(input: String): String {
  * after another executed step is legitimate and allowed.
  */
 internal fun toolCallSignature(toolName: String, input: String): String =
-    toolName + "\n" + canonicalToolInput(input)
+    toolName.length.toString() + ":" + toolName + "\n" + canonicalToolInput(input)
 
 /**
  * Session-scoped router for OpenCode's loopback gateway:

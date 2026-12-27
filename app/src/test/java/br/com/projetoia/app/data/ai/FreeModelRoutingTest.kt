@@ -83,7 +83,12 @@ class FreeModelRoutingTest {
         assertEquals(1, calls)
     }
 
-    @Test fun partialOutputIsNeverReplayedOnAnotherModel() = runBlocking {
+    // Pre-commit buffering contract: a tool call is held until validated and
+    // never emitted live, so a connection lost mid-call has emitted nothing
+    // to the consumer and may fail over. Partial output is still never
+    // replayed: the consumer must observe zero chunks from either attempt,
+    // and the exhausted pool reports the original failure as cause.
+    @Test fun heldToolCallIsNeverEmittedAndFailsOverPreCommit() = runBlocking {
         val first = route(); val second = route(); var calls = 0
         val broken = object : Provider<ProviderSetting> {
             override suspend fun listModels(providerSetting: ProviderSetting) = emptyList<Model>()
@@ -91,8 +96,15 @@ class FreeModelRoutingTest {
             override suspend fun streamText(providerSetting: ProviderSetting, messages: List<UIMessage>, params: TextGenerationParams) = flow<StreamChunk> { calls++; emit(StreamChunk.ToolCallStart("tool", "write_file")); throw IOException("connection lost") }
         }
         val router = FreeRoutingProvider({ broken }, listOf(first, second), MutableStateFlow(null))
-        try { router.streamText(first.provider, emptyList(), TextGenerationParams(first.model)).toList(); fail("Expected interruption") } catch (_: IOException) { }
-        assertEquals(1, calls)
+        val emitted = mutableListOf<StreamChunk>()
+        try {
+            router.streamText(first.provider, emptyList(), TextGenerationParams(first.model)).collect { emitted += it }
+            fail("Expected interruption")
+        } catch (error: IllegalStateException) {
+            assertTrue(error.cause is IOException)
+        }
+        assertEquals(2, calls)
+        assertTrue("held tool call must never reach the consumer", emitted.isEmpty())
     }
 
     @Test fun doesNotSendImageContextToTextOnlyFallback() = runBlocking {
