@@ -313,6 +313,11 @@
   <string name="error_title_compress_conversation">Conversation compression failed</string>
   <string name="error_title_generate_title">Auto title generation failed</string>
   <string name="error_title_generation">Message generation failed</string>
+  <string name="error_rate_limit_pinned">The pinned model hit its free limit (HTTP 429). Because it is pinned, the app did not switch models on its own. Wait and try again, unpin it, or choose another model.</string>
+  <string name="error_rate_limit_manual">The selected model hit its free limit (HTTP 429). Automatic routing is off, so there was no other model to switch to. Wait and try again, choose another model, or turn on automatic routing in Automatic AI routing.</string>
+  <string name="error_rate_limit_pool_empty">The model hit its free limit (HTTP 429) and automatic routing had no released route to switch to: models still need consent, verification or cost authorization. Open Automatic AI routing, authorize and test models there, then try again.</string>
+  <string name="error_rate_limit_no_failover">The free routes hit their limit (HTTP 429) and no other consented route could take over. Wait and try again, or authorize more models in Automatic AI routing.</string>
+  <string name="error_rate_limit_retry_after">The provider asked to wait about %1$d seconds.</string>
   <string name="error_title_operation">Operation failed</string>
   <string name="error_title_regenerate_message">Message regeneration failed</string>
   <string name="error_title_send_message">Message send failed</string>

@@ -84,6 +84,15 @@ class ChatTurnContext(
 ) {
     /** Ranked chat routes computed once for this turn (preserving exploration/hysteresis consistency). */
     internal var automaticChatRoutes: List<FreeRoute> = emptyList()
+
+    /**
+     * Why every automatic chat route was blocked this turn, when the pool
+     * was empty and the selected model had to run directly. Kept so a
+     * failure (e.g. HTTP 429) can explain that there was nothing to fail
+     * over to and what to authorize, instead of a raw provider error.
+     */
+    internal var automaticPoolBlockedReasons: List<RouteBlockReason> = emptyList()
+    internal var automaticPoolWasEmpty: Boolean = false
 }
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -214,7 +223,7 @@ class ChatRequestFactory(
         val lastConversationModelId = conversation.currentMessages.lastOrNull {
             it.role == me.rerere.ai.core.MessageRole.ASSISTANT
         }?.modelId
-        val rankedChatRoutes = if (!programming && settings.freeRouter.enabled && selectionMode != ModelSelectionMode.PINNED) {
+        val chatRanking = if (!programming && settings.freeRouter.enabled && selectionMode != ModelSelectionMode.PINNED) {
             settings.rankChatRoutes(
                 ChatRankingRequest(
                     task = task,
@@ -227,10 +236,11 @@ class ChatRequestFactory(
                     requireTools = needsTools,
                     minContextTokens = requiredContext,
                 ),
-            ).routes
+            )
         } else {
-            emptyList()
+            null
         }
+        val rankedChatRoutes = chatRanking?.routes ?: emptyList()
         val automatic = if ((settings.freeRouter.enabled || programming) &&
             (programming || selectionMode != ModelSelectionMode.PINNED)
         ) {
@@ -310,6 +320,8 @@ class ChatRequestFactory(
             needsVision = needsVision,
         ).apply {
             automaticChatRoutes = rankedChatRoutes
+            automaticPoolWasEmpty = chatRanking != null && rankedChatRoutes.isEmpty()
+            automaticPoolBlockedReasons = chatRanking?.blocked?.map { it.reason } ?: emptyList()
         }
     }
 

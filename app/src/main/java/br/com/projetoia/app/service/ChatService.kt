@@ -42,6 +42,9 @@ import br.com.projetoia.app.data.ai.ChatRequestFactory
 import br.com.projetoia.app.data.ai.ChatTurnContext
 import br.com.projetoia.app.data.ai.ConversationMetaGenerator
 import br.com.projetoia.app.data.ai.MemoryConsolidationScheduler
+import br.com.projetoia.app.data.ai.RateLimitContext
+import br.com.projetoia.app.data.ai.rateLimitFailure
+import br.com.projetoia.app.data.ai.retryAfterSeconds
 import br.com.projetoia.app.data.ai.TranslationHandler
 import br.com.projetoia.app.data.ai.conversationMountFiles
 import br.com.projetoia.app.data.ai.withProgrammingEngine
@@ -618,6 +621,7 @@ class ChatService(
         session.replyMessageId.value = null
         // 生成开始前失败时通知只用来取消 Live Update，用不到发送者名称
         var senderName = ""
+        var turnForError: ChatTurnContext? = null
         try {
             val settings = settingsStore.awaitLoaded()
             // 清掉上一轮的建议；没法继续执行的工具调用发给模型会被拒绝，先去掉。
@@ -648,6 +652,7 @@ class ChatService(
             session.replyMessageId.value = history.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }?.id
 
             val turn = requestFactory.createContext(settings, conversation, manualApprovalOnly = session.voiceTurn)
+            turnForError = turn
             senderName = if (turn.assistant.useAssistantAvatar) {
                 turn.assistant.name.ifEmpty { context.getString(R.string.assistant_page_default_assistant) }
             } else {
@@ -751,7 +756,11 @@ class ChatService(
             // 兜底取消 Live Update 通知（生成开始前失败时上面的 finally 不会执行）
             appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
             session.messageQueue.pause()
-            addError(e, conversationId, title = context.getString(R.string.error_title_generation))
+            addError(
+                rateLimitUserError(e, turnForError) ?: e,
+                conversationId,
+                title = context.getString(R.string.error_title_generation),
+            )
             Logging.log(TAG, "runTurn failed: ${e.javaClass.simpleName}")
             return TurnResult.Failed
         }
@@ -769,6 +778,39 @@ class ChatService(
                 title = context.getString(R.string.error_title_tool_unavailable)
             )
         }
+    }
+
+    /**
+     * HTTP 429 explained in plain language for the turn's routing state:
+     * pinned/manual runs fail dry by design, and an empty automatic pool
+     * (reconsent/verification pending) has nothing to fail over to. The
+     * raw "Provider HTTP 429" never reaches the user. Null when the
+     * failure is not a rate limit.
+     */
+    private fun rateLimitUserError(error: Exception, turn: ChatTurnContext?): Throwable? {
+        val settings = turn?.settings ?: settingsStore.settingsFlow.value
+        val failure = rateLimitFailure(
+            error = error,
+            selectionMode = settings.freeRouter.selectionMode,
+            freeRouterEnabled = settings.freeRouter.enabled,
+            automaticPoolBlockedReasons = turn?.automaticPoolBlockedReasons ?: emptyList(),
+            automaticPoolWasEmpty = turn?.automaticPoolWasEmpty ?: false,
+        ) ?: return null
+        val base = context.getString(
+            when (failure.context) {
+                RateLimitContext.PINNED -> R.string.error_rate_limit_pinned
+                RateLimitContext.MANUAL_ROUTER_OFF -> R.string.error_rate_limit_manual
+                RateLimitContext.AUTO_POOL_EMPTY -> R.string.error_rate_limit_pool_empty
+                RateLimitContext.AUTO_NO_FAILOVER -> R.string.error_rate_limit_no_failover
+            },
+        )
+        val wait = retryAfterSeconds(failure.retryAfterMs)
+        val message = if (wait != null) {
+            base + " " + context.getString(R.string.error_rate_limit_retry_after, wait)
+        } else {
+            base
+        }
+        return IllegalStateException(message, error)
     }
 
     private fun logRetry(attempt: RetryAttempt) {

@@ -248,6 +248,21 @@ internal fun routingFailureCode(error: Throwable): Int? =
     (error as? ProviderHttpException)?.statusCode ?: error.cause?.let { routingFailureCode(it) } ?: Regex("(?<![0-9])(400|401|402|403|404|408|413|422|429|500|502|503|504)(?![0-9])")
         .find(error.message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
 
+/**
+ * Final message when every failover attempt is spent. A 429 exhaustion
+ * says so plainly, with the earliest provider wait when known, instead
+ * of a generic unavailability note.
+ */
+internal fun exhaustedRoutesMessage(last: Throwable?, earliestRetryAfterMs: Long?): String {
+    if (last == null || !isRateLimitFailure(last)) {
+        return "Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde."
+    }
+    val wait = retryAfterSeconds(earliestRetryAfterMs ?: rateLimitException(last)?.retryAfterMs)
+    val base = "As rotas gratuitas autorizadas atingiram o limite (HTTP 429) e nenhuma outra pôde assumir. " +
+        "O trabalho foi preservado; aguarde e tente de novo ou autorize mais modelos em Roteamento automático de IAs."
+    return if (wait != null) "$base O provedor pediu para aguardar cerca de $wait segundos." else base
+}
+
 internal const val FAILOVER_TOTAL_DEADLINE_MS = 10_000L
 internal const val MAX_FAILOVER_ATTEMPTS = 3
 
@@ -587,6 +602,7 @@ internal class FreeRoutingProvider(
         val lease = inferenceLimiter?.beginRealInference()
         return try {
             var last: Throwable? = null
+            var earliestRetryAfterMs: Long? = null
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
             val failoverStartNanos = clockNanos()
             val pool = eligiblePool(params)
@@ -808,9 +824,12 @@ internal class FreeRoutingProvider(
                     ))
                     if (failed(route, error) == null) throw error
                     last = error
+                    rateLimitException(error)?.retryAfterMs?.let { wait ->
+                        earliestRetryAfterMs = minOf(earliestRetryAfterMs ?: wait, wait)
+                    }
                 }
             }
-            throw IllegalStateException("Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde.", last)
+            throw IllegalStateException(exhaustedRoutesMessage(last, earliestRetryAfterMs), last)
         } finally {
             if (lease != null) inferenceLimiter.endRealInference(lease)
         }
@@ -820,6 +839,7 @@ internal class FreeRoutingProvider(
         val lease = inferenceLimiter?.beginRealInference()
         try {
             var last: Throwable? = null
+            var earliestRetryAfterMs: Long? = null
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
             val failoverStartNanos = clockNanos()
             val pool = eligiblePool(params)
@@ -1112,9 +1132,12 @@ internal class FreeRoutingProvider(
                     preCommitBuffer.clear()
                     if (failed(route, error) == null) throw error
                     last = error
+                    rateLimitException(error)?.retryAfterMs?.let { wait ->
+                        earliestRetryAfterMs = minOf(earliestRetryAfterMs ?: wait, wait)
+                    }
                 }
             }
-            throw IllegalStateException("Nenhuma IA gratuita compatível está disponível. O trabalho foi preservado; tente novamente mais tarde.", last)
+            throw IllegalStateException(exhaustedRoutesMessage(last, earliestRetryAfterMs), last)
         } finally {
             if (lease != null) inferenceLimiter.endRealInference(lease)
         }

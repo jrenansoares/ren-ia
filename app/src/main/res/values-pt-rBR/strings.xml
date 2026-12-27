@@ -727,4 +727,10 @@
   <string name="chat_page_last_7_days">Últimos 7 dias</string>
   <string name="chat_drawer_search_placeholder">Buscar conversas</string>
   <string name="chat_drawer_tools_section">Ferramentas e Projetos</string>
+  <string name="error_title_generation">Falha ao gerar a resposta</string>
+  <string name="error_rate_limit_pinned">O modelo fixado atingiu o limite gratuito (HTTP 429). Como ele está fixado, o app não trocou de modelo sozinho. Aguarde e tente de novo, desfixe ou escolha outro modelo.</string>
+  <string name="error_rate_limit_manual">O modelo selecionado atingiu o limite gratuito (HTTP 429). A troca automática está desligada, então não havia outro modelo para assumir. Aguarde e tente de novo, escolha outro modelo ou ligue a troca automática em Roteamento automático de IAs.</string>
+  <string name="error_rate_limit_pool_empty">O modelo atingiu o limite gratuito (HTTP 429) e o roteamento automático não tinha nenhuma rota liberada para trocar: os modelos ainda precisam de consentimento, teste ou autorização de custo. Abra Roteamento automático de IAs, autorize e teste os modelos lá e tente de novo.</string>
+  <string name="error_rate_limit_no_failover">As rotas gratuitas atingiram o limite (HTTP 429) e nenhuma outra rota autorizada pôde assumir. Aguarde e tente de novo ou autorize mais modelos em Roteamento automático de IAs.</string>
+  <string name="error_rate_limit_retry_after">O provedor pediu para aguardar cerca de %1$d segundos.</string>
 </resources>
