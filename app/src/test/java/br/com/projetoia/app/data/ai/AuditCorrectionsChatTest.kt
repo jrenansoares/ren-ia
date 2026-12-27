@@ -174,7 +174,7 @@ class AuditCorrectionsChatTest {
             resolve = streamProvider { _, params ->
                 attempted += params.model.modelId
                 if (params.model.modelId == "a-leader") {
-                    throw me.rerere.ai.provider.ProviderHttpException(503)
+                    throw me.rerere.ai.provider.ProviderHttpException(429)
                 }
                 emit(StreamChunk.TextDelta("t", "answer from ${params.model.modelId}"))
                 emit(StreamChunk.Finish(finishReason = "stop"))
@@ -388,7 +388,7 @@ class AuditCorrectionsChatTest {
             failoverAttemptBudgetMs(COLD_START_GENERAL_TTFT_MS, 10_000L, FAILOVER_TOTAL_DEADLINE_MS),
         )
         assertEquals(3_000L, failoverAttemptBudgetMs(500.0, 10_000L, FAILOVER_TOTAL_DEADLINE_MS))
-        assertEquals(8_000L, failoverAttemptBudgetMs(10_000.0, 10_000L, FAILOVER_TOTAL_DEADLINE_MS))
+        assertEquals(6_000L, failoverAttemptBudgetMs(10_000.0, 45_000L, FAILOVER_TOTAL_DEADLINE_MS))
         assertEquals(2_000L, failoverAttemptBudgetMs(null, 2_000L, FAILOVER_TOTAL_DEADLINE_MS))
     }
 
@@ -443,7 +443,7 @@ class AuditCorrectionsChatTest {
     @Test
     fun programmingBudgetAndDeadlineFollowSpec152() {
         assertEquals(300_000L, defaultFailoverDeadlineMs(TelemetryMode.PROGRAMMING))
-        assertEquals(10_000L, defaultFailoverDeadlineMs(TelemetryMode.CHAT))
+        assertEquals(45_000L, defaultFailoverDeadlineMs(TelemetryMode.CHAT))
         val step = PROGRAMMING_STEP_DEADLINE_MS
         // Default prediction (2.5s) gets the 30s floor, not ~5s.
         assertEquals(30_000L, failoverAttemptBudgetMs(2_500.0, step, step, TelemetryMode.PROGRAMMING))
@@ -543,9 +543,9 @@ class AuditCorrectionsChatTest {
                     emit(StreamChunk.ToolCallStart("c1", "write_file"))
                     repeat(6) {
                         delay(200L)
-                        emit(StreamChunk.ToolCallDelta("c1", inputDelta = "{\"part$it\":1,"))
+                        emit(StreamChunk.ToolCallDelta("c1", inputDelta = if (it == 0) "{\"part0\":1" else ",\"part$it\":1"))
                     }
-                    emit(StreamChunk.ToolCallDelta("c1", inputDelta = "\"done\":true}"))
+                    emit(StreamChunk.ToolCallDelta("c1", inputDelta = ",\"done\":true}"))
                     emit(StreamChunk.ToolCallEnd("c1"))
                     emit(StreamChunk.Finish(finishReason = "tool_calls"))
                 } else {
@@ -638,11 +638,11 @@ class AuditCorrectionsChatTest {
             candidates = listOf(weak, strong),
             status = MutableStateFlow(null),
         )
-        // First step: weak leads by candidate order and becomes preferred.
+        // Above-floor route leads from the first step; weak never leads over it.
         router.streamText(weak.provider, listOf(UIMessage.user("oi")), TextGenerationParams(weak.model)).toList()
         // Next step: strong (above floor) leads despite weak being preferred.
         router.streamText(weak.provider, listOf(UIMessage.user("continua")), TextGenerationParams(weak.model)).toList()
-        assertEquals(listOf("weak-model", "strong-model"), attempted)
+        assertEquals(listOf("strong-model", "strong-model"), attempted)
 
         val weakA = makeRoute("WeakA", "weak-a", meetsQualityFloor = false)
         val weakB = makeRoute("WeakB", "weak-b", meetsQualityFloor = false)

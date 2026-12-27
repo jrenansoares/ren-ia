@@ -43,7 +43,7 @@ import br.com.projetoia.app.data.ai.hasChatTrust
 import br.com.projetoia.app.data.ai.hasProgrammingTrust
 import br.com.projetoia.app.data.ai.hasUsableCredential
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
-import br.com.projetoia.app.data.ai.isPollinationsAnonymousProvider
+import br.com.projetoia.app.data.ai.isKeylessAnonymousProvider
 import br.com.projetoia.app.data.ai.modelCheck
 import br.com.projetoia.app.data.ai.rankChatRoutes
 import br.com.projetoia.app.data.ai.revokeProviderTrust
@@ -102,7 +102,7 @@ fun FreeRouterPage() {
             .mapValues { (_, entries) -> entries.first().reason }
     }
     val configuredProviders = settings.providers.filter {
-        it.enabled && (it.hasUsableCredential() || isPollinationsAnonymousProvider(it))
+        it.enabled && (it.hasUsableCredential() || isKeylessAnonymousProvider(it))
     }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -227,7 +227,7 @@ fun FreeRouterPage() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            items(configuredProviders.filterNot { isPollinationsAnonymousProvider(it) }, key = { it.id.toString() }) { provider ->
+            items(configuredProviders.filterNot { isKeylessAnonymousProvider(it) }, key = { it.id.toString() }) { provider ->
                 val chatTrusted = settings.hasChatTrust(provider)
                 val programmingTrusted = settings.hasProgrammingTrust(provider)
                 CardGroup(modifier = Modifier.fillMaxWidth()) {

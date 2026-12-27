@@ -368,4 +368,32 @@ class Phase2Slice2ChatRankingTest {
         assertEquals(5, exploredCount)
         assertNotEquals(mLeader.id, explored.selected!!.route.model.id)
     }
+
+    @Test
+    fun conversationAffinityLeadsSecondMessageEvenWhenAnotherRouteRanksFaster() {
+        val now = 50_000_000L
+        val mA = Model(modelId = "meta-llama/llama-3.3-70b-instruct", displayName = "Model A", chatSupported = true)
+        val mB = Model(modelId = "meta-llama/llama-3.3-70b-instruct", displayName = "Model B", chatSupported = true)
+        val pA = ProviderSetting.OpenAI(name = "PA", baseUrl = "https://pa.test/v1", apiKey = "ka", models = listOf(mA))
+        val pB = ProviderSetting.OpenAI(name = "PB", baseUrl = "https://pb.test/v1", apiKey = "kb", models = listOf(mB))
+        // B measured far faster: score alone would lead with B on message two.
+        val settings = routeSetup(listOf(pA, pB), now)
+            .withTtftSamples(pA, mA, listOf(4_000L, 4_100L, 3_900L), now = now)
+            .withTtftSamples(pB, mB, listOf(300L, 320L, 280L), now = now)
+
+        val second = settings.rankChatRoutes(
+            ChatRankingRequest(
+                task = "Qual modelo?",
+                selectionMode = ModelSelectionMode.AUTO,
+                isNewConversation = false,
+                lastConversationModelId = mA.id,
+                now = now + 5_000L,
+                explorationRoll = 0.9,
+            ),
+        )
+        assertEquals(mA.id, second.selected!!.route.model.id)
+        assertEquals(AutoSelectionReason.CONVERSATION_CONTINUITY, second.selected!!.reason)
+        // Failover pool still contains B right behind the affinity leader.
+        assertEquals(mB.id, second.ranked[1].route.model.id)
+    }
 }

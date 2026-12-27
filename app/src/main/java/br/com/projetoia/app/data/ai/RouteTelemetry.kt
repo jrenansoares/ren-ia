@@ -215,8 +215,17 @@ data class RouteTelemetryStats(
         var nextTtftWeight = base.ttftWeight
         var nextTtftMean = base.ttftMeanMs
         var nextTtftVar = base.ttftVarianceMs2
-        if (effectiveSucceeded && observation.meaningfulTtftMs != null && observation.meaningfulTtftMs > 0L) {
-            val sample = observation.meaningfulTtftMs.toDouble()
+        val timeoutSampleMs = if (!effectiveSucceeded &&
+            observation.failureClass == FailureClass.TIMEOUT
+        ) {
+            maxOf(observation.durationMs, 6_000L)
+        } else {
+            null
+        }
+        if ((effectiveSucceeded && observation.meaningfulTtftMs != null && observation.meaningfulTtftMs > 0L) ||
+            timeoutSampleMs != null
+        ) {
+            val sample = (timeoutSampleMs ?: observation.meaningfulTtftMs!!).toDouble()
             val wPrev = nextTtftWeight
             val wNew = wPrev + weight
             if (wPrev <= 1e-9) {

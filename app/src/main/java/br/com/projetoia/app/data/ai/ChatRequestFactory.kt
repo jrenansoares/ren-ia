@@ -271,7 +271,7 @@ class ChatRequestFactory(
         val selectedProvider = selectedModel?.findProvider(settings.providers)
         val selectedUsable = selectedModel != null && selectedProvider != null && selectedProvider.enabled &&
             when (selectedProvider) {
-                is ProviderSetting.ApiKey -> selectedProvider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(selectedProvider)
+                is ProviderSetting.ApiKey -> selectedProvider.apiKey.isNotBlank() || isKeylessAnonymousProvider(selectedProvider)
                 is ProviderSetting.Account -> selectedProvider.credential != null
             }
         // A pinned model is never silently replaced by the starter or another route.

@@ -290,6 +290,8 @@ internal fun ModelField(
 @Composable
 fun ModelListSheet(
     state: ModelListState,
+    automaticSelected: Boolean = false,
+    onSelectAutomatic: (() -> Unit)? = null,
     onSelect: (Model) -> Unit,
 ) {
     if (!state.visible) return
@@ -321,6 +323,33 @@ fun ModelListSheet(
                 .imePadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (onSelectAutomatic != null) {
+                Surface(
+                    onClick = {
+                        onSelectAutomatic()
+                        dismiss()
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (automaticSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(
+                            text = stringResource(R.string.ren_mode_automatic),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = stringResource(R.string.ren_mode_automatic_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             ModelList(
                 currentModel = state.modelId,
                 providers = state.filteredProviders,

@@ -38,6 +38,15 @@ data class ProviderTrust(
 )
 
 /** Whether any credential of [provider] is trusted for automatic chat. */
+/** The one Automatic choice: router on, AUTO mode; manual model stays as visible fallback. */
+internal fun Settings.withAutomaticChatMode(): Settings = copy(
+    freeRouter = freeRouter.copy(
+        enabled = true,
+        automaticManagement = true,
+        selectionMode = ModelSelectionMode.AUTO,
+    ),
+)
+
 internal fun Settings.hasChatTrust(provider: ProviderSetting): Boolean =
     provider.resolvedCredentials().any { hasChatTrustForCredential(provider, it.credentialId) }
 

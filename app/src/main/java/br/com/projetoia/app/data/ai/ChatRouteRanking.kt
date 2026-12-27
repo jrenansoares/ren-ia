@@ -17,6 +17,7 @@ internal const val CHAT_MODERATE_QUALITY_FLOOR = 55
 internal const val CHAT_SIMPLE_QUALITY_FLOOR = 35
 
 internal const val CONVERSATION_HYSTERESIS_BONUS = 4.5
+internal const val CONVERSATION_AFFINITY_WINDOW_MS = 30 * 60_000L
 internal const val USER_PREFERENCE_BONUS = 12.0
 
 /**
@@ -466,7 +467,7 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
         val leader = sorted.first()
         sorted.drop(1)
             .filter { (route, b) ->
-                route.contextTier <= 1 &&
+                route.contextTier <= 2 &&
                     b.meetsQualityFloor &&
                     b.reliability >= 0.55 &&
                     b.quotaPressurePenalty == 0.0 &&
@@ -482,16 +483,42 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
         null
     }
 
-    val finalOrder = if (explorationCandidate != null) {
-        listOf(explorationCandidate) + sorted.filterNot { it.first == explorationCandidate.first }
+    // Conversation affinity: the route that answered the previous message
+    // leads the next one instead of re-ranking from zero into slow routes.
+    // It must still meet the quality floor (or no route does) and keep its
+    // context tier; failover still covers it if it goes silent.
+    val affinityCandidate = if (explorationCandidate == null && !request.isNewConversation &&
+        request.lastConversationModelId != null
+    ) {
+        sorted.firstOrNull { (route, breakdown) ->
+            route.model.id == request.lastConversationModelId &&
+                (request.lastConversationCredentialId == null ||
+                    route.credentialId == request.lastConversationCredentialId) &&
+                (breakdown.meetsQualityFloor || !anyMeetsFloor) &&
+                // Sticky for ~30 min after it last answered cleanly.
+                routeHealth(route.provider, route.model)?.let { health ->
+                    health.consecutiveFailures == 0 &&
+                        request.now - health.updatedAt in 0..CONVERSATION_AFFINITY_WINDOW_MS
+                } != false &&
+                route.contextTier <= (sorted.firstOrNull()?.first?.contextTier ?: route.contextTier)
+        }?.takeIf { it.first != sorted.firstOrNull()?.first }
     } else {
-        sorted
+        null
+    }
+
+    val finalOrder = when {
+        explorationCandidate != null ->
+            listOf(explorationCandidate) + sorted.filterNot { it.first == explorationCandidate.first }
+        affinityCandidate != null ->
+            listOf(affinityCandidate) + sorted.filterNot { it.first == affinityCandidate.first }
+        else -> sorted
     }
 
     val ranked = finalOrder.mapIndexed { index, (route, breakdown) ->
         val reason = when {
             route.contextTier >= 3 -> AutoSelectionReason.UNKNOWN_CONTEXT_LAST_RESORT
             index == 0 && explorationCandidate != null -> AutoSelectionReason.EXPLORATION
+            index == 0 && affinityCandidate != null -> AutoSelectionReason.CONVERSATION_CONTINUITY
             index == 0 && breakdown.preferenceBonus > 0.0 -> {
                 val runnerUp = finalOrder.getOrNull(1)?.second
                 val withoutBonus = breakdown.totalScore - breakdown.preferenceBonus

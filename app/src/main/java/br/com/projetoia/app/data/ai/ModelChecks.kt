@@ -228,6 +228,53 @@ internal fun Settings.hasAgentToolVerification(
     now: Long = System.currentTimeMillis(),
 ): Boolean = effectiveToolLevel(provider, model, now) == ToolCapabilityLevel.AGENT
 
+/**
+ * Keyless anonymous starter lanes, pre-released for chat: exact official
+ * endpoint + allowlisted free model ids only. Verified 27/12/2026 against
+ * public docs: Pollinations, Kilo gateway (:free / kilo-auto/free), OVH
+ * AI Endpoints (2 req/min/IP/model anonymous), AI Horde (anonymous
+ * sentinel key, lowest queue priority). Anything else on these hosts is
+ * not confirmed free and stays blocked/trust-gated.
+ */
+internal fun isKeylessAnonymousProvider(provider: ProviderSetting): Boolean {
+    val api = provider as? ProviderSetting.OpenAI ?: return false
+    val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false
+    // A real key on a keyless host is an authenticated account: never treat
+    // it as anonymous-free (it could be billed), and trust rules apply.
+    if (api.apiKey.isNotBlank() && api.apiKey != "0000000000") return false
+    if (url.scheme != "https" || url.port !in listOf(-1, 443) || url.userInfo != null ||
+        url.rawQuery != null || url.rawFragment != null || api.useResponseApi ||
+        api.chatCompletionsPath != "/chat/completions" || api.customHeaders.isNotEmpty()
+    ) return false
+    val path = url.path.trimEnd('/')
+    return when (url.host) {
+        "text.pollinations.ai" -> path == "/openai/v1"
+        "api.kilo.ai" -> path in setOf("/api/gateway", "/api/gateway/v1")
+        "oai.endpoints.kepler.ai.cloud.ovh.net" -> path == "/v1"
+        "oai.aihorde.net" -> path == "/v1"
+        else -> false
+    }
+}
+
+internal fun isKeylessStarterModel(provider: ProviderSetting, model: Model): Boolean {
+    if (!isKeylessAnonymousProvider(provider)) return false
+    val api = provider as ProviderSetting.OpenAI
+    val host = runCatching { URI(api.baseUrl).host }.getOrNull()
+    return when (host) {
+        "text.pollinations.ai" -> model.modelId in setOf("openai-fast", "openai")
+        "api.kilo.ai" -> model.modelId == "kilo-auto/free" || model.modelId.endsWith(":free")
+        "oai.endpoints.kepler.ai.cloud.ovh.net" -> model.modelId in setOf(
+            "gpt-oss-120b", "gpt-oss-20b", "Qwen3.8-27B", "Qwen3.6-27B",
+            "qwen3.6-35b-a3b", "Qwen3.5-9B", "DeepSeek-V4.1-Flash-1017",
+        )
+        // Horde catalog is worker-driven; only the seed model is a starter,
+        // a catalog refresh must not flood the pool with unvetted routes.
+        "oai.aihorde.net" -> api.apiKey == "0000000000" &&
+            model.modelId == "koboldcpp/Meta-Llama-3.1-8B-Instruct"
+        else -> false
+    }
+}
+
 internal fun isPollinationsAnonymousProvider(provider: ProviderSetting): Boolean {
     val api = provider as? ProviderSetting.OpenAI ?: return false
     val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false
@@ -243,7 +290,7 @@ internal fun canProbeModel(provider: ProviderSetting, model: Model): Boolean =
     provider.enabled && model.chatSupported != false && model.copy(chatSupported = true).supportsConversation() &&
         model.providerOverwrite == null && model.customBodies.isEmpty() && model.tools.isEmpty() &&
         when (provider) {
-            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(provider)
+            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank() || isKeylessAnonymousProvider(provider)
             is ProviderSetting.Account -> provider.credential != null
         }
 
@@ -261,7 +308,7 @@ internal fun Settings.isConfirmedFreeProbe(provider: ProviderSetting, model: Mod
 /** Structural variant without settings: only the keyless starter is confirmable. */
 internal fun isConfirmedFreeProbe(provider: ProviderSetting, model: Model): Boolean =
     canProbeModel(provider, model) && model.customHeaders.isEmpty() &&
-        isPollinationsAnonymousProvider(provider) && model.modelId in setOf("openai-fast", "openai")
+        isKeylessStarterModel(provider, model)
 
 internal fun modelCheckFailure(error: Throwable): ModelCheckStatus = when (routingFailureCode(error)) {
     400, 422 -> ModelCheckStatus.CONFIGURATION

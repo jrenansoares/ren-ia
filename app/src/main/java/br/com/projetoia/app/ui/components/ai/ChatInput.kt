@@ -137,6 +137,8 @@ fun ChatInput(
     modifier: Modifier = Modifier,
     completionProviders: List<ChatCompletionProvider> = emptyList(),
     onUpdateChatModel: (Model) -> Unit,
+    automaticSelected: Boolean = false,
+    onSelectAutomatic: (() -> Unit)? = null,
     onUpdateAssistant: (Assistant) -> Unit,
     onMoreClick: () -> Unit,
     onCancelClick: () -> Unit,
@@ -408,6 +410,8 @@ fun ChatInput(
     ModelListSheet(
         state = modelListState,
         onSelect = onUpdateChatModel,
+        automaticSelected = automaticSelected,
+        onSelectAutomatic = onSelectAutomatic,
     )
 }
 

@@ -13,7 +13,7 @@ import br.com.projetoia.app.data.ai.resolvedCredentials
 import br.com.projetoia.app.data.ai.hasPassedModelCheck
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
 import br.com.projetoia.app.data.ai.isCostPolicyAllowed
-import br.com.projetoia.app.data.ai.isPollinationsAnonymousProvider
+import br.com.projetoia.app.data.ai.isKeylessAnonymousProvider
 import br.com.projetoia.app.data.ai.mergeProviderCatalog
 import br.com.projetoia.app.data.ai.modelCheck
 import br.com.projetoia.app.data.ai.modelCheckFingerprint
@@ -166,7 +166,7 @@ internal fun buildListProvidersTool(settingsStore: SettingsStore): Tool = Tool(
                         is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank()
                         is ProviderSetting.Account -> provider.credential != null
                     }
-                    val keylessStarter = isPollinationsAnonymousProvider(provider)
+                    val keylessStarter = isKeylessAnonymousProvider(provider)
                     val catalog = settings.catalogState(provider)
                     val verifiedModels = provider.models.filter {
                         settings.hasPassedModelCheck(provider, it) && settings.catalogAllows(provider, it)
@@ -242,7 +242,7 @@ internal fun buildRefreshProviderTool(
             }.toString()))
         }
         val configured = when (provider) {
-            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(provider)
+            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank() || isKeylessAnonymousProvider(provider)
             is ProviderSetting.Account -> provider.credential != null
         }
         if (!configured) {
@@ -432,7 +432,7 @@ internal fun buildSelectActiveModelTool(settingsStore: SettingsStore): Tool = To
                 put("error", "PROVIDER_NOT_FOUND")
             }.toString()))
         val configured = when (provider) {
-            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(provider)
+            is ProviderSetting.ApiKey -> provider.apiKey.isNotBlank() || isKeylessAnonymousProvider(provider)
             is ProviderSetting.Account -> provider.credential != null
         }
         if (!configured) {

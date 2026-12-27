@@ -148,4 +148,21 @@ class RenManagerAndStarterTest {
             // Expected
         }
     }
+
+    @Test
+    fun keylessStartersEnterChatPoolWithoutTrustAndStayOutOfProgramming() {
+        val settings = br.com.projetoia.app.data.datastore.Settings(providers = DEFAULT_PROVIDERS)
+        val eligible = settings.evaluateAutomaticRoutes(
+            RouteHardFilterSpec(scope = ConsentScope.CHAT, now = 1_000_000L),
+        ).eligible
+        val hosts = eligible.mapNotNull { route ->
+            runCatching { java.net.URI((route.provider as ProviderSetting.OpenAI).baseUrl).host }.getOrNull()
+        }.toSet()
+        assertTrue("text.pollinations.ai" in hosts)
+        assertTrue("api.kilo.ai" in hosts)
+        assertTrue("oai.endpoints.kepler.ai.cloud.ovh.net" in hosts)
+        assertTrue("oai.aihorde.net" in hosts)
+        // Keyless/opaque never enters Programming.
+        assertTrue(settings.programmingRoutes(now = 1_000_000L).none { isKeylessAnonymousProvider(it.provider) })
+    }
 }

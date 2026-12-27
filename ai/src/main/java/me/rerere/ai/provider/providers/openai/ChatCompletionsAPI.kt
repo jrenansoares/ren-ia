@@ -227,8 +227,15 @@ class ChatCompletionsAPI(
                 "messages",
                 buildMessages(
                     messages = messages,
-                    // Groq returns reasoning in responses but rejects reasoning_content in history.
-                    includeHistoryReasoning = providerSetting.includeHistoryReasoning && host != "api.groq.com",
+                    // reasoning_content in history is provider-specific: strict
+                    // OpenAI-compatible hosts (Groq, NVIDIA NIM, Pollinations,
+                    // Cerebras, Mistral...) reject it with HTTP 400, which
+                    // killed every route from the second message on when the
+                    // first winner was a reasoning model. Only hosts known to
+                    // accept it natively receive it; OpenRouter uses its own
+                    // reasoning_details below.
+                    includeHistoryReasoning = providerSetting.includeHistoryReasoning &&
+                        host in setOf("api.deepseek.com", "api.moonshot.cn", "api.moonshot.ai"),
                     includeOpenRouterReasoningDetails = isOpenRouter,
                     supportInputModalities = params.model.inputModalities,
                 )

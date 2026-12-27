@@ -65,7 +65,7 @@ internal fun Settings.evaluateProgrammingRouteBlockReason(
     request: ProgrammingRankingRequest = ProgrammingRankingRequest(),
 ): RouteBlockReason? {
     val credProvider = credential.provider
-    if (isPollinationsAnonymousProvider(credProvider) ||
+    if (isKeylessAnonymousProvider(credProvider) ||
         isOpaqueAlias(credProvider, model) ||
         costState(credProvider, model) == CostState.KEYLESS_LIMITED
     ) {

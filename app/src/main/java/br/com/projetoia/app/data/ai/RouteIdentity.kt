@@ -273,9 +273,9 @@ internal fun routeFingerprint(provider: ProviderSetting, model: Model): String {
 
 /** Opaque aliases can switch the underlying model without changing identity. */
 internal fun isOpaqueAlias(provider: ProviderSetting, model: Model): Boolean =
-    isPollinationsAnonymousProvider(provider) ||
+    isKeylessAnonymousProvider(provider) ||
         model.modelId == "openrouter/free" ||
-        model.modelId in setOf("openai-fast", "openai") && isPollinationsAnonymousProvider(provider)
+        model.modelId == "kilo-auto/free"
 
 private fun BigDecimal?.isZeroPrice(): Boolean = this != null && compareTo(BigDecimal.ZERO) == 0
 private fun BigDecimal?.isPositivePrice(): Boolean = this != null && compareTo(BigDecimal.ZERO) > 0
@@ -286,8 +286,8 @@ private fun BigDecimal?.isPositivePrice(): Boolean = this != null && compareTo(B
  * readable prompt+completion prices; everything else needs user consent.
  */
 internal fun Settings.costState(provider: ProviderSetting, model: Model): CostState {
-    if (isPollinationsAnonymousProvider(provider)) {
-        return if (model.modelId in setOf("openai-fast", "openai")) {
+    if (isKeylessAnonymousProvider(provider)) {
+        return if (isKeylessStarterModel(provider, model)) {
             CostState.KEYLESS_LIMITED
         } else {
             CostState.PAID_OR_UNKNOWN_BLOCKED

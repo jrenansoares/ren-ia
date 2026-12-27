@@ -176,7 +176,7 @@ internal fun Settings.evaluateRouteBlockReason(
     val credProvider = credential.provider
     if (!fullProvider.enabled) return RouteBlockReason.PROVIDER_DISABLED
     val hasCredential = when (credProvider) {
-        is ProviderSetting.ApiKey -> credProvider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(credProvider)
+        is ProviderSetting.ApiKey -> credProvider.apiKey.isNotBlank() || isKeylessAnonymousProvider(credProvider)
         is ProviderSetting.Account -> credProvider.credential != null
     }
     if (!hasCredential) return RouteBlockReason.MISSING_CREDENTIAL
@@ -190,7 +190,7 @@ internal fun Settings.evaluateRouteBlockReason(
     if (!hasNonPositiveReadablePricing(model)) return RouteBlockReason.PAID_OR_UNREADABLE_PRICE
     // The keyless starter is the only Pollinations route that may run
     // automatically; other models there have no confirmed cost.
-    if (isPollinationsAnonymousProvider(credProvider) && model.modelId !in setOf("openai-fast", "openai")) {
+    if (isKeylessAnonymousProvider(credProvider) && !isKeylessStarterModel(credProvider, model)) {
         return RouteBlockReason.PAID_OR_UNREADABLE_PRICE
     }
     if (spec.pinnedModelId != null && model.id != spec.pinnedModelId) return RouteBlockReason.NOT_PINNED_MODEL
@@ -421,14 +421,14 @@ private val FAMILY_PRIOR_RULES: List<FamilyPriorRule> = listOf(
  */
 internal fun baseQualityPrior(provider: ProviderSetting, model: Model): QualityPrior {
     val meta = QUALITY_PRIOR_CATALOG_METADATA
-    if (isPollinationsAnonymousProvider(provider)) {
+    if (isKeylessAnonymousProvider(provider) && isKeylessStarterModel(provider, model)) {
         return QualityPrior(
             chatScore = 44,
             codingScore = 30,
             catalogVersion = meta.version,
             updatedDate = meta.updatedDate,
             source = meta.source,
-            matchedFamily = "pollinations-starter",
+            matchedFamily = "keyless-starter",
             isUserOverride = false,
         )
     }

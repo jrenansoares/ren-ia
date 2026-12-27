@@ -306,8 +306,19 @@ internal val TRANSIENT_FAILURE_CLASSES = setOf(
 /** Longest provider-mandated wait the chat will sit through for one retry round. */
 internal const val MAX_TRANSIENT_RETRY_WAIT_MS = 10_000L
 
-internal const val FAILOVER_TOTAL_DEADLINE_MS = 10_000L
-internal const val MAX_FAILOVER_ATTEMPTS = 3
+/**
+ * Chat total failover deadline. Generous on purpose: per-attempt silence
+ * budgets keep each route honest, but sequential slow free routes must not
+ * sum into a dead second message. Fast comes from quick per-attempt
+ * failover and conversation affinity, not from a 10s give-up.
+ */
+internal const val FAILOVER_TOTAL_DEADLINE_MS = 45_000L
+
+/** Chat attempts per request: enough to walk a useful pool, bounded by the deadline. */
+internal const val MAX_FAILOVER_ATTEMPTS = 10
+
+/** Programming keeps its own tighter attempt cap; its deadlines are separate. */
+internal const val MAX_PROGRAMMING_FAILOVER_ATTEMPTS = 3
 
 /** Spec 15.2 (Programming): per-attempt deadline cap and per-step deadline. */
 internal const val PROGRAMMING_ATTEMPT_DEADLINE_MS = 120_000L
@@ -361,7 +372,7 @@ internal fun failoverAttemptBudgetMs(
 ): Long {
     val (floorMs, attemptCapMs) = when (mode) {
         TelemetryMode.CHAT ->
-            minOf(3_000L, (totalDeadlineMs / 3).coerceAtLeast(1L)) to 8_000L
+            minOf(3_000L, (totalDeadlineMs / 3).coerceAtLeast(1L)) to 6_000L
         TelemetryMode.PROGRAMMING ->
             minOf(30_000L, (totalDeadlineMs / 10).coerceAtLeast(1L)) to PROGRAMMING_ATTEMPT_DEADLINE_MS
     }
@@ -464,7 +475,7 @@ internal class FreeRoutingProvider(
     private val clockNanos: () -> Long = System::nanoTime,
     private val inferenceLimiter: InferenceActivityLimiter? = null,
     totalFailoverDeadlineMs: Long? = null,
-    private val maxFailoverAttempts: Int = MAX_FAILOVER_ATTEMPTS,
+    maxFailoverAttempts: Int? = null,
     private val postCommitInactivityMs: Long = POST_COMMIT_INACTIVITY_MS,
     private val statusFormatter: (FreeRoute, AutoSelectionReason) -> String = ::defaultAutoRouteStatus,
     /** Proven minimum window for this request; null falls back to params.model.contextLength. */
@@ -474,6 +485,10 @@ internal class FreeRoutingProvider(
 ) : Provider<ProviderSetting> {
     /** Effective total deadline: explicit override, else the mode default. */
     private val totalDeadlineMs: Long = totalFailoverDeadlineMs ?: defaultFailoverDeadlineMs(mode)
+    private val maxFailoverAttempts: Int = maxFailoverAttempts ?: when (mode) {
+        TelemetryMode.CHAT -> MAX_FAILOVER_ATTEMPTS
+        TelemetryMode.PROGRAMMING -> MAX_PROGRAMMING_FAILOVER_ATTEMPTS
+    }
 
     var activeModelId: Uuid? = null
         private set
@@ -484,6 +499,8 @@ internal class FreeRoutingProvider(
     // to the ranked leader instead of persisting the explored route.
     private var explorationSpent = false
     private val blockedCredentials = mutableSetOf<String>()
+    /** Providers skipped for the rest of this chat request after timeout/5xx/network. */
+    private val skippedProviders = mutableSetOf<Uuid>()
     // After a proven context failure, failover never tries a window smaller
     // than the one that failed (unknown/prior cannot prove they are not).
     private var contextFailureFloorTokens = 0
@@ -511,14 +528,26 @@ internal class FreeRoutingProvider(
             required <= UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
     }
 
-    private fun eligiblePool(params: TextGenerationParams): List<FreeRoute> {
+    private fun requiredModalities(messages: List<UIMessage>): Set<Modality> {
+        val required = mutableSetOf(Modality.TEXT)
+        if (messages.any { msg -> msg.parts.any { it is UIMessagePart.Image } }) {
+            required += Modality.IMAGE
+        }
+        return required
+    }
+
+    private fun eligiblePool(params: TextGenerationParams, messages: List<UIMessage>): List<FreeRoute> {
         val now = System.currentTimeMillis()
         val eligible = candidates.filter {
             (it.isManualFallback || allowed(it.provider, it.model)) &&
                 it.credentialId !in blockedCredentials &&
                 (cooldownUntil[cooldownKey(it)] ?: 0) <= now &&
                 (params.tools.isEmpty() || ModelAbility.TOOL in it.model.abilities || it.toolsVerified) &&
-                it.model.inputModalities.containsAll(params.model.inputModalities) &&
+                // Filter by the modalities this turn actually carries, not
+                // the ranked leader's: a vision leader must not evict every
+                // text-only route (including the manual fallback) from a
+                // text-only conversation.
+                it.model.inputModalities.containsAll(requiredModalities(messages)) &&
                 contextFitsRequirement(it, params)
         }
         // Continuity never overrides the quality floor: the preferred route
@@ -531,10 +560,12 @@ internal class FreeRoutingProvider(
                 (route.meetsQualityFloor || !anyAboveFloor)
         return eligible.sortedWith(
             compareBy<FreeRoute> { if (it.isManualFallback) 1 else 0 }
+                .thenBy { if (anyAboveFloor && !it.meetsQualityFloor) 1 else 0 }
                 .thenBy { it.contextTier }
                 .thenBy {
                     if (explorationSpent && it.selectionReason == AutoSelectionReason.EXPLORATION) 1 else 0
-                }.thenBy { if (leadsAsPreferred(it)) 0 else 1 },
+                }
+                .thenBy { if (leadsAsPreferred(it)) 0 else 1 },
         )
     }
 
@@ -553,6 +584,7 @@ internal class FreeRoutingProvider(
     ): FreeRoute? {
         val remaining = pool.filter { route ->
             cooldownKey(route) !in triedKeys && route.credentialId !in blockedCredentials &&
+                (route.isManualFallback || route.provider.id !in skippedProviders) &&
                 (contextFailureFloorTokens <= 0 ||
                     (!route.model.contextLengthIsPrior &&
                         (route.model.contextLength ?: 0) >= contextFailureFloorTokens))
@@ -602,6 +634,16 @@ internal class FreeRoutingProvider(
         )
         cooldownUntil[cooldownKey(route)] = System.currentTimeMillis() + classification.cooldownMs
         inferenceLimiter?.recordFailureSignal(route.provider.id, route.credentialId, route.model.id, classification)
+        // Right-scope skip: a provider that timed out / 5xx / dropped the
+        // connection is skipped whole for this chat request instead of
+        // burning attempts on its other models; the 90s pause is the
+        // classification cooldown. 429 stays route/key-scoped.
+        if (mode == TelemetryMode.CHAT && classification.failureClass in setOf(
+                FailureClass.TIMEOUT, FailureClass.SERVER_ERROR, FailureClass.NETWORK,
+            )
+        ) {
+            skippedProviders += route.provider.id
+        }
         if (classification.cooldownScope == CooldownScope.CREDENTIAL) {
             blockedCredentials += route.credentialId
         }
@@ -666,7 +708,7 @@ internal class FreeRoutingProvider(
             var earliestRetryAfterMs: Long? = null
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
             var failoverStartNanos = clockNanos()
-            val pool = eligiblePool(params)
+            val pool = eligiblePool(params, messages)
             markExplorationSpent()
             val triedKeys = mutableSetOf<String>()
             val triedProviders = mutableSetOf<Uuid>()
@@ -704,7 +746,7 @@ internal class FreeRoutingProvider(
                 retriedTransientRound = true
                 if (waitMs > 0) delay(waitMs)
                 retryable.forEach { triedKeys.remove(cooldownKey(it)) }
-                triedProviders.clear(); triedCredentials.clear()
+                triedProviders.clear(); triedCredentials.clear(); skippedProviders.clear()
                 failureClasses.clear()
                 return true
             }
@@ -966,7 +1008,7 @@ internal class FreeRoutingProvider(
             var earliestRetryAfterMs: Long? = null
             val bucket = inputSizeBucketForMessages(messages, params.tools.size)
             var failoverStartNanos = clockNanos()
-            val pool = eligiblePool(params)
+            val pool = eligiblePool(params, messages)
             markExplorationSpent()
             val triedKeys = mutableSetOf<String>()
             val triedProviders = mutableSetOf<Uuid>()
@@ -1004,7 +1046,7 @@ internal class FreeRoutingProvider(
                 retriedTransientRound = true
                 if (waitMs > 0) delay(waitMs)
                 retryable.forEach { triedKeys.remove(cooldownKey(it)) }
-                triedProviders.clear(); triedCredentials.clear()
+                triedProviders.clear(); triedCredentials.clear(); skippedProviders.clear()
                 failureClasses.clear()
                 return true
             }

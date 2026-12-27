@@ -9,7 +9,9 @@ import kotlinx.coroutines.runBlocking
 import me.rerere.ai.core.Tool
 import me.rerere.ai.provider.*
 import me.rerere.ai.ui.StreamChunk
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -103,8 +105,9 @@ class FreeModelRoutingTest {
         } catch (error: IllegalStateException) {
             assertTrue(error.cause is IOException)
         }
-        // Two routes plus one retry inside the 3-attempt cap: still zero emitted.
-        assertEquals(3, calls)
+        // Network failure skips the whole provider this request; both routes
+        // get the transient retry round (2 routes x 2 rounds), still zero emitted.
+        assertEquals(4, calls)
         assertTrue("held tool call must never reach the consumer", emitted.isEmpty())
     }
 
@@ -112,7 +115,8 @@ class FreeModelRoutingTest {
         val first = route().let { it.copy(model = it.model.copy(inputModalities = listOf(Modality.TEXT, Modality.IMAGE))) }
         val second = route(); var calls = 0
         val router = FreeRoutingProvider({ fake { calls++; error("HTTP 429") } }, listOf(first, second), MutableStateFlow(null), transientRetryDelayMs = 0)
-        try { router.streamText(first.provider, emptyList(), TextGenerationParams(first.model)).toList(); fail("Expected unavailability") } catch (_: IllegalStateException) { }
+        val imageTurn = listOf(UIMessage(role = MessageRole.USER, parts = listOf(UIMessagePart.Image(url = "file:///tmp/img.png"))))
+        try { router.streamText(first.provider, imageTurn, TextGenerationParams(first.model)).toList(); fail("Expected unavailability") } catch (_: IllegalStateException) { }
         // The transient retry round retries the same vision route, never the text-only one.
         assertEquals(2, calls)
     }

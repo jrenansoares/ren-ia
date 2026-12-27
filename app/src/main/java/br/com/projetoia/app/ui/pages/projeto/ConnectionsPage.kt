@@ -165,7 +165,7 @@ fun ConnectionsPage() {
             items(
                 settings.providers.filter { p ->
                     p is ProviderSetting.ApiKey &&
-                        (p.apiKey.isNotBlank() || isPollinationsAnonymousProvider(p)) &&
+                        (p.apiKey.isNotBlank() || isKeylessAnonymousProvider(p)) &&
                         ConnectionService.entries.none { it.matches(p) }
                 },
                 key = { it.id.toString() },
@@ -176,7 +176,7 @@ fun ConnectionsPage() {
                         headlineContent = { Text(provider.name) },
                         supportingContent = {
                             val state = settings.catalogState(provider)
-                            val keylessStarter = isPollinationsAnonymousProvider(provider)
+                            val keylessStarter = isKeylessAnonymousProvider(provider)
                             Text(
                                 stringResource(
                                     when {

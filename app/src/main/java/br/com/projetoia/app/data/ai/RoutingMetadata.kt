@@ -125,7 +125,7 @@ internal fun classifyRoutingFailure(
         FailureClass.RATE_LIMIT -> (60_000L * (consecutiveFailures + 1)).coerceAtMost(15 * 60_000L)
         FailureClass.TIMEOUT,
         FailureClass.SERVER_ERROR,
-        FailureClass.NETWORK,
+        FailureClass.NETWORK -> 90_000L
         FailureClass.EMPTY_OUTPUT,
         FailureClass.INVALID_TOOL_CALL,
         FailureClass.UNKNOWN -> 15_000L

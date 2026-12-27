@@ -3,7 +3,7 @@ package br.com.projetoia.app.data.datastore
 import br.com.projetoia.app.data.ai.ConsentScope
 import br.com.projetoia.app.data.ai.ProviderTrustSource
 import br.com.projetoia.app.data.ai.hasUsableCredential
-import br.com.projetoia.app.data.ai.isPollinationsAnonymousProvider
+import br.com.projetoia.app.data.ai.isKeylessAnonymousProvider
 import br.com.projetoia.app.data.ai.withProviderTrustForCredentials
 import br.com.projetoia.app.data.ai.legacyModelCheckFingerprint
 import br.com.projetoia.app.data.ai.legacyProviderConnectionFingerprint
@@ -83,7 +83,7 @@ private fun Settings.withProviderTrustMigration(now: Long = System.currentTimeMi
     var grantedChat = false
     providers.forEach { provider ->
         if (!provider.enabled || !provider.hasUsableCredential()) return@forEach
-        if (isPollinationsAnonymousProvider(provider)) return@forEach
+        if (isKeylessAnonymousProvider(provider)) return@forEach
         provider.resolvedCredentials().forEach { credential ->
             val hadProgramming = freeRouter.routeConsents.any { consent ->
                 consent.providerId == provider.id &&

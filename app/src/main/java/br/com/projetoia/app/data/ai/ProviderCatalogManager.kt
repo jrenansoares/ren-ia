@@ -134,7 +134,7 @@ internal class ProviderCatalogManager(
                 val configured = settings.providers.filter { provider ->
                     (providerId == null || provider.id == providerId) && provider.enabled &&
                         provider is ProviderSetting.ApiKey &&
-                        (provider.apiKey.isNotBlank() || isPollinationsAnonymousProvider(provider))
+                        (provider.apiKey.isNotBlank() || isKeylessAnonymousProvider(provider))
                 }.filter { provider ->
                     val previous = settings.catalogState(provider)
                     val interval = if (previous?.status == ModelCheckStatus.OK) CATALOG_INTERVAL_MS else 15 * 60_000L

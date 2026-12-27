@@ -298,4 +298,20 @@ class ProviderTrustTest {
         )
         assertEquals(1, programmingTrusted.programmingRoutes(now = now).size)
     }
+
+    @Test
+    fun automaticChatModeTurnsRouterOnInAutoAndPreservesTrust() {
+        val now = 60_000_000L
+        val groq = provider(models = listOf(model("llama-3.3-70b-versatile")))
+        val pinned = Settings(providers = listOf(groq))
+            .withProviderTrust(groq, chat = true, now = now)
+            .let { it.copy(freeRouter = it.freeRouter.copy(enabled = false, selectionMode = ModelSelectionMode.PINNED)) }
+
+        val automatic = pinned.withAutomaticChatMode()
+
+        assertTrue(automatic.freeRouter.enabled)
+        assertEquals(ModelSelectionMode.AUTO, automatic.freeRouter.selectionMode)
+        assertTrue(automatic.hasChatTrust(groq))
+        assertEquals(1, automatic.rankChatRoutes(ChatRankingRequest(now = now)).ranked.size)
+    }
 }

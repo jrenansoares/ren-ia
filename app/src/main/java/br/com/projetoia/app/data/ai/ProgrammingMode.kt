@@ -19,7 +19,7 @@ internal const val PROGRAMMING_MIN_CONTEXT_TOKENS = 32_768
  */
 internal fun isProgrammingRouteAllowed(provider: ProviderSetting, model: Model): Boolean =
     isAutomaticRouteCandidate(provider, model) &&
-        !isPollinationsAnonymousProvider(provider) &&
+        !isKeylessAnonymousProvider(provider) &&
         !isOpaqueAlias(provider, model) &&
         // Prior (models.dev) is not catalog proof for the 32k gate.
         !model.contextLengthIsPrior &&

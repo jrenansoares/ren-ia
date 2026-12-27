@@ -86,6 +86,9 @@ import br.com.projetoia.app.data.ai.hasNonPositiveReadablePricing
 import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
 import br.com.projetoia.app.data.ai.programmingRoutes
 import br.com.projetoia.app.data.ai.voiceModeAllowed
+import br.com.projetoia.app.data.ai.withAutomaticChatMode
+import br.com.projetoia.app.data.ai.evaluateAutomaticRoutes
+import br.com.projetoia.app.data.ai.RouteHardFilterSpec
 import br.com.projetoia.app.data.ai.providerFallbackPriority
 import br.com.projetoia.app.ui.pages.projeto.ProgrammingModePanel
 import br.com.projetoia.app.data.model.isAwaitingToolApproval
@@ -550,6 +553,17 @@ private fun ChatPageContent(
                             (!setting.hasChatTrust(provider) || !hasNonPositiveReadablePricing(model))
                         if (warnCost) pendingManualModel = model else vm.setChatModel(model)
                     },
+                    automaticSelected = setting.freeRouter.enabled &&
+                        setting.freeRouter.selectionMode != ModelSelectionMode.PINNED,
+                    onSelectAutomatic = if (conversation.config?.programmingMode == true) {
+                        null
+                    } else {
+                        {
+                            scope.launch {
+                                settingsStore.update { latest -> latest.withAutomaticChatMode() }
+                            }
+                        }
+                    },
                     onUpdateAssistant = vm::updateAssistant,
                     onMoreClick = {
                         showFilesSheet = true
@@ -793,7 +807,17 @@ private fun TopBar(
                     stringResource(R.string.ren_mode_programming)
                 settings.freeRouter.selectionMode == ModelSelectionMode.PINNED && chatModel != null ->
                     stringResource(R.string.ren_mode_pinned) + " · " + chatModel.displayName
-                settings.freeRouter.enabled -> stringResource(R.string.ren_mode_automatic)
+                settings.freeRouter.enabled -> {
+                    val readyCount = remember(settings) {
+                        settings.evaluateAutomaticRoutes(RouteHardFilterSpec())
+                            .eligible.map { it.model.id }.distinct().size
+                    }
+                    if (readyCount > 0) {
+                        stringResource(R.string.ren_mode_automatic_ready, readyCount)
+                    } else {
+                        stringResource(R.string.ren_mode_automatic)
+                    }
+                }
                 chatModel != null && provider != null -> chatModel.displayName
                 else -> null
             }
