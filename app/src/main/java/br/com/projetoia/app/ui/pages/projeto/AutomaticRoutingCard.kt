@@ -10,7 +10,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +29,9 @@ import br.com.projetoia.app.data.ai.formatAutoSelectionReason
 import br.com.projetoia.app.data.ai.rankChatRoutes
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.ui.components.ui.CardGroup
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 /**
@@ -42,8 +47,13 @@ internal fun AutomaticRoutingCard() {
     val progress by manager.progress.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val currentChatPick = remember(settings) {
-        settings.rankChatRoutes(
+    // Ranking over every provider/model is heavy on real data; never on main.
+    var currentChatPick by remember {
+        mutableStateOf<br.com.projetoia.app.data.ai.RankedChatRoute?>(null)
+    }
+    LaunchedEffect(settings) {
+        currentChatPick = withContext(Dispatchers.Default) {
+            settings.rankChatRoutes(
             ChatRankingRequest(
                 selectionMode = settings.freeRouter.selectionMode,
                 preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) {
@@ -55,7 +65,8 @@ internal fun AutomaticRoutingCard() {
                 minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
                 explorationRoll = 1.0,
             ),
-        ).selected
+            ).selected
+        }
     }
     CardGroup(modifier = Modifier.fillMaxWidth()) {
         formItem {

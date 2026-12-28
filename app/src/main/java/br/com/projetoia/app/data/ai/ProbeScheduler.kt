@@ -488,7 +488,7 @@ internal class ProbeScheduler(
     fun scheduleDrain() {
         synchronized(queueLock) {
             if (backgroundJob?.isActive == true) return
-            backgroundJob = scope.launch {
+            backgroundJob = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                 // Deferred tasks (quiet window / inference active) must
                 // actually run once the window passes, not sit in the queue
                 // until some unrelated drain. Pause stops the loop;

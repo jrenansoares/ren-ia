@@ -4,6 +4,7 @@ import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.datastore.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -135,7 +136,9 @@ internal class ProviderCatalogManager(
             return
         }
         mutableProgress.value = AutomaticSelectionProgress(running = true)
-        job = scope.launch(start = CoroutineStart.LAZY) {
+        // AppScope is Main: catalog merge + settings normalization over
+        // thousands of models must not run there (ANR on real upgrades).
+        job = scope.launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
             try {
                 val settings = store.awaitLoaded()
                 val now = System.currentTimeMillis()

@@ -27,6 +27,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -78,6 +79,21 @@ fun ConnectionsPage() {
     var selected by remember { mutableStateOf<ConnectionService?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
+    // Per-provider ready counts scan every model/check; never on main.
+    val readyCounts by produceState<Pair<Map<kotlin.uuid.Uuid, Int>, Set<kotlin.uuid.Uuid>>>(emptyMap<kotlin.uuid.Uuid, Int>() to emptySet(), settings) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            settings.providers.associate { provider ->
+                provider.id to provider.models.count { model ->
+                    settings.hasPassedModelCheck(provider, model) &&
+                        settings.catalogAllows(provider, model) &&
+                        (settings.routeHealth(provider, model)?.cooldownUntil ?: 0) <=
+                        System.currentTimeMillis()
+                }
+            } to settings.providers
+                .filter { provider -> provider.models.any { settings.hasPassedModelCheck(provider, it) } }
+                .mapTo(HashSet()) { it.id }
+        }
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
@@ -128,7 +144,7 @@ fun ConnectionsPage() {
             items(ConnectionService.entries.filter { service -> settings.providers.any { service.matches(it) && (it as? ProviderSetting.ApiKey)?.apiKey?.isNotBlank() == true } }) { service ->
                 val connection = settings.providers.firstOrNull { service.matches(it) } as? ProviderSetting.ApiKey
                 val configured = !connection?.apiKey.isNullOrBlank()
-                val count = connection?.models?.count { settings.hasPassedModelCheck(connection, it) && settings.catalogAllows(connection, it) && (settings.routeHealth(connection, it)?.cooldownUntil ?: 0) <= System.currentTimeMillis() } ?: 0
+                val count = connection?.let { readyCounts.first[it.id] } ?: 0
                 CardGroup(modifier = Modifier.fillMaxWidth()) {
                     item(
                         onClick = { selected = service },
@@ -141,7 +157,7 @@ fun ConnectionsPage() {
                                     val state = settings.catalogState(provider)
                                     Text(stringResource(when {
                                         state?.status == ModelCheckStatus.AUTH_ERROR -> R.string.ren_key_auth_failed
-                                        provider.models.any { settings.hasPassedModelCheck(provider, it) } -> R.string.ren_key_inference_ok
+                                        provider.id in readyCounts.second -> R.string.ren_key_inference_ok
                                         state?.status == ModelCheckStatus.OK -> R.string.ren_key_catalog_ok
                                         state?.status == ModelCheckStatus.QUOTA -> R.string.ren_key_limited
                                         state == null -> R.string.ren_key_not_checked
@@ -180,7 +196,7 @@ fun ConnectionsPage() {
                             Text(
                                 stringResource(
                                     when {
-                                        provider.models.any { settings.hasPassedModelCheck(provider, it) } -> R.string.ren_key_inference_ok
+                                        provider.id in readyCounts.second -> R.string.ren_key_inference_ok
                                         keylessStarter -> R.string.ren_key_starter_ready
                                         state?.status == ModelCheckStatus.OK -> R.string.ren_key_catalog_ok
                                         else -> R.string.ren_key_not_checked

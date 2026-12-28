@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -808,9 +809,12 @@ private fun TopBar(
                 settings.freeRouter.selectionMode == ModelSelectionMode.PINNED && chatModel != null ->
                     stringResource(R.string.ren_mode_pinned) + " · " + chatModel.displayName
                 settings.freeRouter.enabled -> {
-                    val readyCount = remember(settings) {
-                        settings.evaluateAutomaticRoutes(RouteHardFilterSpec())
-                            .eligible.map { it.model.id }.distinct().size
+                    // Pool evaluation over real data is heavy; never on main.
+                    val readyCount by produceState(0, settings) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            settings.evaluateAutomaticRoutes(RouteHardFilterSpec())
+                                .eligible.map { it.model.id }.distinct().size
+                        }
                     }
                     if (readyCount > 0) {
                         stringResource(R.string.ren_mode_automatic_ready, readyCount)

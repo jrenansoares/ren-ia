@@ -80,7 +80,41 @@ internal fun ProviderSetting.withSingleApiKey(key: String): ProviderSetting = wh
  * Each request uses one of these provider copies, so health, quota, consent
  * and cooldown belong to the exact credential that was used.
  */
-internal fun ProviderSetting.resolvedCredentials(): List<ResolvedCredential> = when (this) {
+// Per-model main-thread lookups re-resolve credentials and fingerprints for
+// the same provider instance thousands of times per recomposition. Memoize
+// by object identity: a changed provider is a new instance, so nothing
+// stale can survive an edit. Bounded by clearing, never by growing.
+private val identityMemoCache =
+    java.util.IdentityHashMap<Any, HashMap<String, String>>()
+
+internal fun identityMemo(owner: Any, key: String, compute: () -> String): String {
+    synchronized(identityMemoCache) {
+        identityMemoCache[owner]?.get(key)?.let { return it }
+    }
+    val computed = compute()
+    synchronized(identityMemoCache) {
+        if (identityMemoCache.size > 128) identityMemoCache.clear()
+        identityMemoCache.getOrPut(owner) { HashMap() }[key] = computed
+    }
+    return computed
+}
+
+private val resolvedCredentialsCache =
+    java.util.IdentityHashMap<ProviderSetting, List<ResolvedCredential>>()
+
+internal fun ProviderSetting.resolvedCredentials(): List<ResolvedCredential> {
+    synchronized(resolvedCredentialsCache) {
+        resolvedCredentialsCache[this]?.let { return it }
+    }
+    val resolved = resolveCredentialsUncached()
+    synchronized(resolvedCredentialsCache) {
+        if (resolvedCredentialsCache.size > 128) resolvedCredentialsCache.clear()
+        resolvedCredentialsCache[this] = resolved
+    }
+    return resolved
+}
+
+private fun ProviderSetting.resolveCredentialsUncached(): List<ResolvedCredential> = when (this) {
     is ProviderSetting.ApiKey -> {
         val keys = splitApiKeys(apiKey)
         if (keys.isEmpty()) {
@@ -181,7 +215,24 @@ private object EphemeralIdentityKey {
     @Volatile var warned: Boolean = false
 }
 
-internal fun routeIdentityHex(material: String): String =
+// Identity lookups run per model on the main thread (selector, Chaves,
+// ranking): thousands of Keystore HMACs per recomposition ANR'd the app on
+// a real upgrade with many providers/models. Cache by digest of the
+// material — never the material itself, which contains key data.
+private val routeIdentityCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+internal fun routeIdentityHex(material: String): String {
+    val cacheKey = MessageDigest.getInstance("SHA-256")
+        .digest(material.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    routeIdentityCache[cacheKey]?.let { return it }
+    val computed = computeRouteIdentityHex(material)
+    if (routeIdentityCache.size > 1024) routeIdentityCache.clear()
+    routeIdentityCache[cacheKey] = computed
+    return computed
+}
+
+private fun computeRouteIdentityHex(material: String): String =
     runCatching { SecretCipher.hmacHex(material) }.getOrElse {
         if (!EphemeralIdentityKey.warned) {
             EphemeralIdentityKey.warned = true

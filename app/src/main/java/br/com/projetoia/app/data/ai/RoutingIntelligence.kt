@@ -25,9 +25,11 @@ internal fun providerConnectionFingerprint(provider: ProviderSetting): String {
 
 /** Pre-Fase-0 connection fingerprint, only to recognize legacy records. */
 internal fun legacyProviderConnectionFingerprint(provider: ProviderSetting): String =
-    MessageDigest.getInstance("SHA-256")
-        .digest(routingJson.encodeToString<ProviderSetting>(provider.copyProvider(models = emptyList())).toByteArray())
-        .joinToString("") { "%02x".format(it) }
+    identityMemo(provider, "legacy-connection") {
+        MessageDigest.getInstance("SHA-256")
+            .digest(routingJson.encodeToString<ProviderSetting>(provider.copyProvider(models = emptyList())).toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
 
 @Serializable
 data class ProviderCatalogState(
@@ -63,12 +65,18 @@ data class ModelRouteHealth(
     val lastActualModel: String? = null,
 )
 
-internal fun Settings.catalogState(provider: ProviderSetting): ProviderCatalogState? =
-    freeRouter.catalogs.lastOrNull {
-        it.providerId == provider.id && (it.fingerprint == providerCatalogFingerprint(provider) ||
-            it.fingerprint == providerConnectionFingerprint(provider) ||
-            it.fingerprint == legacyProviderConnectionFingerprint(provider))
-    }
+internal fun Settings.catalogState(provider: ProviderSetting): ProviderCatalogState? {
+    // Fingerprints once per lookup, not once per stored catalog: this runs
+    // per model on the main thread (see routeRecordIndex).
+    val candidates = freeRouter.catalogs.filter { it.providerId == provider.id }
+    if (candidates.isEmpty()) return null
+    val fingerprints = setOf(
+        providerCatalogFingerprint(provider),
+        providerConnectionFingerprint(provider),
+        legacyProviderConnectionFingerprint(provider),
+    )
+    return candidates.lastOrNull { it.fingerprint in fingerprints }
+}
 
 internal fun Settings.catalogAllows(provider: ProviderSetting, model: Model): Boolean =
     catalogState(provider)?.let { catalog ->
@@ -83,15 +91,23 @@ internal fun Settings.routeHealth(provider: ProviderSetting, model: Model): Mode
     // Single-credential copies match exactly; a full multi-key provider
     // matches any of its credentials (provider-level UI), never just the first.
     val credentials = provider.resolvedCredentials()
-    return freeRouter.routeHealth.lastOrNull { health ->
-        health.providerId == provider.id && health.modelId == model.id && when {
+    val candidates = routeRecordIndex(
+        freeRouter.routeHealth, freeRouter.routeHealth, { it.providerId }, { it.modelId },
+    )[provider.id to model.id].orEmpty()
+    val fingerprintByCredential = HashMap<String, String>()
+    var legacyFingerprint: String? = null
+    return candidates.lastOrNull { health ->
+        when {
             health.credentialId.isNotEmpty() ->
                 credentials.any { credential ->
                     credential.credentialId == health.credentialId &&
-                        health.fingerprint == modelCheckFingerprint(credential.provider, model)
+                        health.fingerprint == fingerprintByCredential.getOrPut(credential.credentialId) {
+                            modelCheckFingerprint(credential.provider, model)
+                        }
                 }
             else -> credentials.size == 1 &&
-                health.fingerprint == legacyModelCheckFingerprint(provider, model)
+                health.fingerprint == (legacyFingerprint
+                    ?: legacyModelCheckFingerprint(provider, model).also { legacyFingerprint = it })
         }
     }
 }

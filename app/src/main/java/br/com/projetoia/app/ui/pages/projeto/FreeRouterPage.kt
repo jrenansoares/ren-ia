@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,8 +75,16 @@ fun FreeRouterPage() {
     val nav = LocalNavController.current
     var pendingTrust by remember { mutableStateOf<Pair<ProviderSetting, Boolean>?>(null) }
 
-    val chatDecision = remember(settings) {
-        settings.rankChatRoutes(
+    var chatDecision by remember {
+        mutableStateOf<br.com.projetoia.app.data.ai.ChatRankingDecision?>(null)
+    }
+    var pool by remember {
+        mutableStateOf<br.com.projetoia.app.data.ai.RouteEligibilityReport?>(null)
+    }
+    LaunchedEffect(settings) {
+        // Ranking + pool over real data is heavy; never on main.
+        val computed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            settings.rankChatRoutes(
             ChatRankingRequest(
                 selectionMode = settings.freeRouter.selectionMode,
                 preferredModelId = if (settings.freeRouter.selectionMode == ModelSelectionMode.AUTO) {
@@ -87,18 +96,18 @@ fun FreeRouterPage() {
                 minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
                 explorationRoll = 1.0,
             ),
-        )
+            ) to settings.evaluateAutomaticRoutes(
+                br.com.projetoia.app.data.ai.RouteHardFilterSpec(
+                    minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
+                ),
+            )
+        }
+        chatDecision = computed.first
+        pool = computed.second
     }
-    val pool = remember(settings) {
-        settings.evaluateAutomaticRoutes(
-            br.com.projetoia.app.data.ai.RouteHardFilterSpec(
-                minContextTokens = UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS,
-            ),
-        )
-    }
-    val inPool = remember(pool) { pool.eligible.mapTo(HashSet()) { it.provider.id to it.model.id } }
+    val inPool = remember(pool) { pool?.eligible.orEmpty().mapTo(HashSet()) { it.provider.id to it.model.id } }
     val blockReasons = remember(pool) {
-        pool.blocked.groupBy { it.provider.id to it.model.id }
+        pool?.blocked.orEmpty().groupBy { it.provider.id to it.model.id }
             .mapValues { (_, entries) -> entries.first().reason }
     }
     val configuredProviders = settings.providers.filter {
@@ -129,7 +138,7 @@ fun FreeRouterPage() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            chatDecision.selected?.let { pick ->
+            chatDecision?.selected?.let { pick ->
                 item {
                     val modelName = pick.route.model.displayName.ifBlank { pick.route.model.modelId }
                     val shortReason = context.formatAutoSelectionReason(
@@ -167,7 +176,7 @@ fun FreeRouterPage() {
                 CardGroup {
                     item(
                         headlineContent = { Text(stringResource(R.string.ren_mode_title)) },
-                        supportingContent = { Text(stringResource(R.string.ren_diag_pool, pool.eligible.size)) },
+                        supportingContent = { Text(stringResource(R.string.ren_diag_pool, pool?.eligible?.size ?: 0)) },
                     )
                     item(
                         onClick = {

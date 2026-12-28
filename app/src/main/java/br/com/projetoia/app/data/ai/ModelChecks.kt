@@ -160,29 +160,68 @@ data class ModelCostAcknowledgement(
  * abilities) does not invalidate a check; changing key or endpoint does.
  */
 internal fun modelCheckFingerprint(provider: ProviderSetting, model: Model): String =
-    routeFingerprint(provider, model)
+    identityMemo(provider, "check:${model.id}") { routeFingerprint(provider, model) }
 
 /** Pre-Fase-0 fingerprint, only to recognize legacy records during migration. */
 internal fun legacyModelCheckFingerprint(provider: ProviderSetting, model: Model): String =
-    MessageDigest.getInstance("SHA-256").digest(
-        probeJson.encodeToString<ProviderSetting>(provider.copyProvider(models = listOf(model))).toByteArray(),
-    ).joinToString("") { "%02x".format(it) }
+    identityMemo(provider, "legacy-check:${model.id}") {
+        MessageDigest.getInstance("SHA-256").digest(
+            probeJson.encodeToString<ProviderSetting>(provider.copyProvider(models = listOf(model))).toByteArray(),
+        ).joinToString("") { "%02x".format(it) }
+    }
+
+// Per-model lookups run on the main thread during composition. Scanning
+// every check/health record (and recomputing fingerprints) for every model
+// is quadratic and ANR'd Chaves on a real upgrade. Index once per
+// FreeRouterSettings instance; identity map because Settings equals/hash
+// over thousands of models is itself the quadratic cost. Only the latest
+// few instances matter, so the cache is cleared instead of grown.
+private val routeRecordIndexCache =
+    java.util.IdentityHashMap<Any, Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<Any>>>()
+
+internal fun <T> routeRecordIndex(
+    owner: Any,
+    records: List<T>,
+    providerId: (T) -> kotlin.uuid.Uuid,
+    modelId: (T) -> kotlin.uuid.Uuid,
+): Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<T>> {
+    synchronized(routeRecordIndexCache) {
+        @Suppress("UNCHECKED_CAST")
+        routeRecordIndexCache[owner]?.let {
+            return it as Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<T>>
+        }
+        val index = records.groupBy { providerId(it) to modelId(it) }
+        if (routeRecordIndexCache.size > 4) routeRecordIndexCache.clear()
+        @Suppress("UNCHECKED_CAST")
+        routeRecordIndexCache[owner] =
+            index as Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<Any>>
+        return index
+    }
+}
 
 internal fun Settings.modelCheck(provider: ProviderSetting, model: Model): ModelCheck? {
     // Single-credential copies match exactly; a full multi-key provider
     // matches any of its credentials (provider-level UI), never just the first.
     val credentials = provider.resolvedCredentials()
-    return freeRouter.modelChecks.lastOrNull { check ->
-        check.providerId == provider.id && check.modelId == model.id && when {
+    val candidates = routeRecordIndex(
+        freeRouter.modelChecks, freeRouter.modelChecks, { it.providerId }, { it.modelId },
+    )[provider.id to model.id].orEmpty()
+    val fingerprintByCredential = HashMap<String, String>()
+    var legacyFingerprint: String? = null
+    return candidates.lastOrNull { check ->
+        when {
             check.credentialId.isNotEmpty() ->
                 credentials.any { credential ->
                     credential.credentialId == check.credentialId &&
-                        check.fingerprint == modelCheckFingerprint(credential.provider, model)
+                        check.fingerprint == fingerprintByCredential.getOrPut(credential.credentialId) {
+                            modelCheckFingerprint(credential.provider, model)
+                        }
                 }
             // Legacy checks were made with an unknown key from the field, so
             // they only carry over when there is exactly one credential.
             else -> credentials.size == 1 &&
-                check.fingerprint == legacyModelCheckFingerprint(provider, model)
+                check.fingerprint == (legacyFingerprint
+                    ?: legacyModelCheckFingerprint(provider, model).also { legacyFingerprint = it })
         }
     }
 }
