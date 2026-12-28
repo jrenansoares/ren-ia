@@ -63,6 +63,7 @@ jobs:
 
       - name: Build test APKs (x86_64, debug, unsigned for store)
         run: |
+          chmod +x gradlew
           ./gradlew :app:assembleGithubDebug :app:assembleGithubDebugAndroidTest \
             -PrenTestAbi=x86_64 -x :web:buildWebUi --console=plain
 
