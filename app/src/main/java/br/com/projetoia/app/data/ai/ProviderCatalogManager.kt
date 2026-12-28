@@ -30,8 +30,15 @@ internal fun Settings.mergeProviderCatalog(provider: ProviderSetting, catalog: L
     // Empty successful catalogs are recorded, not mistaken for inference access.
     val byName = catalog.distinctBy { it.modelId }.associateBy { it.modelId }
     val oldIds = current.models.mapTo(HashSet()) { it.modelId }
+    // Keyless lanes keep only allowlisted starters: the catalog must not
+    // dump paid-looking models into the manual selector, and non-starters
+    // already stored are pruned on merge.
+    val keyless = isKeylessAnonymousProvider(current)
     val discovered = conversationalCatalog(catalog)
-    val updatedModels = current.models.map { old ->
+        .filter { !keyless || isKeylessStarterModel(current, it) }
+    val updatedModels = current.models
+        .filter { !keyless || isKeylessStarterModel(current, it) }
+        .map { old ->
         val fresh = byName[old.modelId]
         // Preserve verified capabilities and UUIDs. Explicit provider deactivation still wins.
         if (fresh == null) old else run {
@@ -84,6 +91,7 @@ internal fun Settings.providerProbeCandidates(
     limit: Int = 4,
 ): List<Model> {
     if (requireAutomaticManagement && !freeRouter.automaticManagement) return emptyList()
+    if (!freeRouter.keylessStartersEnabled && isKeylessAnonymousProvider(provider)) return emptyList()
     return provider.models.filter { model ->
         model.id !in freeRouter.excludedModelIds && canProbeModel(provider, model) &&
             isAutomaticRouteCandidate(provider, model) && catalogAllows(provider, model) &&
@@ -134,7 +142,9 @@ internal class ProviderCatalogManager(
                 val configured = settings.providers.filter { provider ->
                     (providerId == null || provider.id == providerId) && provider.enabled &&
                         provider is ProviderSetting.ApiKey &&
-                        (provider.apiKey.isNotBlank() || isKeylessAnonymousProvider(provider))
+                        (provider.apiKey.isNotBlank() ||
+                            (settings.freeRouter.keylessStartersEnabled &&
+                                isKeylessAnonymousProvider(provider)))
                 }.filter { provider ->
                     val previous = settings.catalogState(provider)
                     val interval = if (previous?.status == ModelCheckStatus.OK) CATALOG_INTERVAL_MS else 15 * 60_000L

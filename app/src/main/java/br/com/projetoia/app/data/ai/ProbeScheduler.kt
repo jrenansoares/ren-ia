@@ -616,12 +616,15 @@ internal class ProbeScheduler(
             }
 
             // Recheck exact per-credential chat trust / confirmed zero-price immediately before execution.
+            // The keyless switch binds queued probes too: turning starters
+            // off after enqueue must stop the probe before any contact.
             val manualPaidAllowed = isManual && task.allowNonFreeManual
-            val policyAllowed = manualPaidAllowed || (
-                isAutomaticRouteCandidate(currentCredential.provider, currentModel) &&
-                    (latest.isConfirmedFreeProbe(currentCredential.provider, currentModel) ||
-                        latest.hasChatTrustForCredential(currentProvider, currentCredential.credentialId))
-                )
+            val policyAllowed = latest.keylessStartersAllowed(currentCredential.provider) &&
+                (manualPaidAllowed || (
+                    isAutomaticRouteCandidate(currentCredential.provider, currentModel) &&
+                        (latest.isConfirmedFreeProbe(currentCredential.provider, currentModel) ||
+                            latest.hasChatTrustForCredential(currentProvider, currentCredential.credentialId))
+                    ))
             if (!policyAllowed) {
                 recordSkip(task, ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED)
                 continue
@@ -706,6 +709,7 @@ internal class ProbeScheduler(
                 val freshModel = freshProvider?.models?.firstOrNull { it.id == task.modelId }
                 val stillAllowed = freshProvider != null && freshCred != null && freshModel != null &&
                     canProbeModel(freshCred.provider, freshModel) &&
+                    freshSettings.keylessStartersAllowed(freshCred.provider) &&
                     modelCheckFingerprint(freshCred.provider, freshModel) == task.expectedFingerprint &&
                     (manualPaidAllowed || (
                         isAutomaticRouteCandidate(freshCred.provider, freshModel) &&
@@ -745,6 +749,7 @@ internal class ProbeScheduler(
                             val gateModel = gateProvider?.models?.firstOrNull { it.id == task.modelId }
                             val gateAllowed = gateProvider != null && gateCred != null && gateModel != null &&
                                 canProbeModel(gateCred.provider, gateModel) &&
+                                current.keylessStartersAllowed(gateCred.provider) &&
                                 modelCheckFingerprint(gateCred.provider, gateModel) == task.expectedFingerprint &&
                                 (manualPaidAllowed || (
                                     isAutomaticRouteCandidate(gateCred.provider, gateModel) &&

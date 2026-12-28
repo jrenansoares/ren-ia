@@ -1,5 +1,6 @@
 package br.com.projetoia.app.ui.components.message
 
+import br.com.projetoia.app.data.ai.measuredTps
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -315,7 +316,7 @@ private fun UIMessage.nerdStats(usage: TokenUsage): NerdStats {
         steps = stepCount ?: 1,
         contextTokens = last.promptTokens + last.completionTokens,
         durationMillis = durationMillis,
-        tps = durationMillis?.let { usage.completionTokens.toFloat() / it * 1000 },
+        tps = durationMillis?.let { measuredTps(usage.completionTokens, it)?.toFloat() },
     )
 }
 

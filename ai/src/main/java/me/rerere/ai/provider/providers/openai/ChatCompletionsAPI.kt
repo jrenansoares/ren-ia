@@ -488,7 +488,7 @@ class ChatCompletionsAPI(
             when (group) {
                 is PartGroup.Content -> {
                     // 从当前 group 中提取 reasoning（保持顺序）
-                    if (includeReasoning) {
+                    if (includeReasoning || includeOpenRouterReasoningDetails) {
                         group.parts.filterIsInstance<UIMessagePart.Reasoning>().firstOrNull()?.let {
                             reasoningPart = it
                         }

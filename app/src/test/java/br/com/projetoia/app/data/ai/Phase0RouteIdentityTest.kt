@@ -288,8 +288,9 @@ class Phase0RouteIdentityTest {
     }
 
     @Test
-    fun selectionModeDefaultsToPreferredAndPinIsExplicit() {
-        assertEquals(ModelSelectionMode.PREFERRED, FreeRouterSettings().selectionMode)
+    fun selectionModeDefaultsToAutoAndPinIsExplicit() {
+        // Fatia 1: Automatic is the factory default on a clean install.
+        assertEquals(ModelSelectionMode.AUTO, FreeRouterSettings().selectionMode)
         val pinned = Settings(freeRouter = FreeRouterSettings(selectionMode = ModelSelectionMode.PINNED))
         assertEquals(ModelSelectionMode.PINNED, pinned.freeRouter.selectionMode)
     }

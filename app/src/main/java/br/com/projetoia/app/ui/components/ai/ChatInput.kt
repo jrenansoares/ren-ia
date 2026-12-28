@@ -332,6 +332,7 @@ fun ChatInput(
                             ModelSelectorButton(
                                 state = modelListState,
                                 onlyIcon = !showModelName,
+                                automaticSelected = automaticSelected,
                                 modifier = Modifier,
                             )
 

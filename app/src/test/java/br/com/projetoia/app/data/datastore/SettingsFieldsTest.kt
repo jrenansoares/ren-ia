@@ -152,7 +152,8 @@ private val SAMPLE = Settings(
     ocrPrompt = "ocr",
     assistantId = id(20),
     providers = listOf(ProviderSetting.OpenAI(id = id(31), name = "Provider")),
-    freeRouter = FreeRouterSettings(enabled = true),
+    // Non-default on purpose: proves a stored opt-out round-trips.
+    freeRouter = FreeRouterSettings(enabled = false),
     assistants = listOf(Assistant(id = id(20), name = "Assistant")),
     assistantTags = listOf(Tag(id = id(7), name = "tag")),
     searchServices = listOf(

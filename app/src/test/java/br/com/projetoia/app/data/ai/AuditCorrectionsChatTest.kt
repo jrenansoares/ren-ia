@@ -494,7 +494,7 @@ class AuditCorrectionsChatTest {
     // long reasoning phase outliving the whole failover deadline is not
     // cancelled while chunks keep arriving (stream path, buffered pre-commit).
     @Test
-    fun reasoningProgressRenewsWatchdogPastDeadline() = runBlocking {
+    fun reasoningProgressRenewsSilenceWithinAbsoluteCap() = runBlocking {
         val leader = makeRoute("Thinker", "thinker-model")
         val backup = makeRoute("Backup", "backup-model")
         val attempted = mutableListOf<String>()
@@ -515,7 +515,7 @@ class AuditCorrectionsChatTest {
             },
             candidates = listOf(leader, backup),
             status = MutableStateFlow(null),
-            totalFailoverDeadlineMs = 900L,
+            totalFailoverDeadlineMs = 2_000L,
         )
         val chunks = router.streamText(
             leader.provider,
@@ -532,7 +532,7 @@ class AuditCorrectionsChatTest {
     // Review item 1: tool-call argument deltas are progress too; a large tool
     // call streaming its arguments past the deadline commits once validated.
     @Test
-    fun toolArgumentProgressRenewsWatchdogPastDeadline() = runBlocking {
+    fun toolArgumentProgressRenewsSilenceWithinAbsoluteCap() = runBlocking {
         val leader = makeRoute("Coder", "coder-model")
         val backup = makeRoute("Backup", "backup-model")
         val attempted = mutableListOf<String>()
@@ -555,7 +555,7 @@ class AuditCorrectionsChatTest {
             },
             candidates = listOf(leader, backup),
             status = MutableStateFlow(null),
-            totalFailoverDeadlineMs = 900L,
+            totalFailoverDeadlineMs = 2_000L,
         )
         val chunks = router.generateText(
             leader.provider,

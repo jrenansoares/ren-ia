@@ -275,17 +275,32 @@ class ChatRequestFactory(
                 is ProviderSetting.Account -> selectedProvider.credential != null
             }
         // A pinned model is never silently replaced by the starter or another route.
+        // The keyless switch also closes this lane: with starters off, the
+        // starter never re-enters Automatic through the fallback door.
         val starterFallback = if (!programming && !selectedUsable &&
             selectionMode != ModelSelectionMode.PINNED
         ) {
             settings.findModelById(DEFAULT_STARTER_MODEL_ID)
-                ?.takeIf { starter -> starter.findProvider(settings.providers)?.enabled == true }
+                ?.takeIf { starter ->
+                    val starterProvider = starter.findProvider(settings.providers)
+                    starterProvider?.enabled == true &&
+                        settings.keylessStartersAllowed(starterProvider)
+                }
         } else {
             null
         }
         val model = automatic ?: (if (selectedUsable) selectedModel else null) ?: starterFallback ?: selectedModel
             ?: throw IllegalStateException("No chat model selected")
         if (selectionMode == ModelSelectionMode.PINNED && !selectedUsable) {
+            error(context.getString(R.string.projeto_router_empty))
+        }
+        // Clean install selects the keyless starter by default, which is not
+        // an explicit pin: with the keyless switch off and no automatic
+        // route, fail visibly instead of running the starter directly.
+        if (!programming && settings.freeRouter.enabled &&
+            selectionMode != ModelSelectionMode.PINNED && automatic == null &&
+            !settings.keylessStartersAllowed(model.findProvider(settings.providers))
+        ) {
             error(context.getString(R.string.projeto_router_empty))
         }
         val fullProvider = model.findProvider(settings.providers) ?: error("Provider not found")
@@ -312,7 +327,11 @@ class ChatRequestFactory(
             val manualModel = if (selectedUsable) selectedModel else starterFallback
             val manualFullProvider = manualModel?.findProvider(settings.providers)
             val contextFits = manualModel?.contextLength?.let { it >= requiredContext } ?: true
+            // Keyless switch off: a keyless selected/starter model never
+            // re-enters Automatic as the last attempt. Pin never reaches
+            // here (excluded above) and keeps running explicitly.
             if (manualModel != null && manualFullProvider != null && contextFits &&
+                settings.keylessStartersAllowed(manualFullProvider) &&
                 rankedChatRoutes.none { it.model.id == manualModel.id }
             ) {
                 settings.explicitProviderCopy(

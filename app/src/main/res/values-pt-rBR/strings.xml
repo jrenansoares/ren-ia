@@ -722,7 +722,9 @@
   <string name="ren_mode_title">Modo do chat</string>
   <string name="ren_mode_automatic">Automático</string>
   <string name="ren_mode_automatic_ready">Automático · %1$d modelos prontos</string>
-  <string name="ren_mode_automatic_desc">O app escolhe entre modelos gratuitos confirmados e de provedores confiáveis, troca em caso de limite e só então usa seu modelo manual, avisando.</string>
+  <string name="ren_mode_automatic_desc">O app escolhe entre modelos gratuitos e de provedores confiáveis, troca em caso de limite e só então usa seu modelo manual, avisando. Sem chave é serviço gratuito de terceiros: alguns registram a conversa e podem usá-la para melhorar o serviço. Não envie dado pessoal ou confidencial.</string>
+  <string name="ren_keyless_starters">Provedores gratuitos sem chave</string>
+  <string name="ren_keyless_starters_desc">Kilo, OVH, AI Horde e Pollinations sem cadastro. Alguns registram a conversa e podem usá-la para melhorar o serviço; desligue para nunca usá-los no Automático.</string>
   <string name="ren_mode_pinned">Modelo manual fixado</string>
   <string name="ren_mode_pinned_desc">Só roda o modelo que você selecionou. Nunca é trocado em silêncio; custo desconhecido ou pago é avisado ao selecionar.</string>
   <string name="ren_mode_programming">Programação</string>

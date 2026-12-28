@@ -22,6 +22,17 @@ private const val SHORT_BUCKET_MAX_TOKENS = 1_500
 private const val MEDIUM_BUCKET_MAX_TOKENS = 8_000
 private const val MAX_REASONABLE_TPS = 10_000.0
 
+/**
+ * Output speed only when the window can mean something: a short reply
+ * delivered in one buffered burst is not 1600 tok/s. Below a sustained
+ * second or 32 output tokens there is no measurement, on screen or in
+ * telemetry.
+ */
+internal fun measuredTps(completionTokens: Int?, windowMs: Long): Double? {
+    if (completionTokens == null || completionTokens < 32 || windowMs < 1_000L) return null
+    return (completionTokens * 1_000.0) / windowMs
+}
+
 /** Telemetry mode: normal chat and programming decay at different half-lives. */
 @Serializable
 enum class TelemetryMode {

@@ -819,7 +819,12 @@ internal class FreeRoutingProvider(
                                     delay((silenceLimitMs / 10).coerceIn(10L, 50L))
                                     val silenceMs = (clockNanos() - lastProgressNanos) / 1_000_000L
                                     val limitMs = if (committed) postCommitInactivityMs else budgetMs
-                                    if (silenceMs > limitMs) {
+                                    // Absolute pre-commit cap: progress renews
+                                    // silence, never the total deadline.
+                                    val preCommitElapsedMs = (clockNanos() - startedNanos) / 1_000_000L
+                                    if (silenceMs > limitMs ||
+                                        (!committed && preCommitElapsedMs > maxOf(budgetMs, remainingMs * 4 / 5))
+                                    ) {
                                         inactivityTimedOut = true
                                         scopeJob.cancel(CancellationException("Failover inactivity deadline exceeded"))
                                         break
@@ -829,7 +834,9 @@ internal class FreeRoutingProvider(
                             try {
                                 upstream.collect { chunk ->
                                     val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
-                                    if ((clockNanos() - lastProgressNanos) / 1_000_000L > silenceLimitMs) {
+                                    if ((clockNanos() - lastProgressNanos) / 1_000_000L > silenceLimitMs ||
+                                        (!committed && elapsedMsSince(startedNanos) > maxOf(budgetMs, remainingMs * 4 / 5))
+                                    ) {
                                         inactivityTimedOut = true
                                         throw FailoverInactivityTimeoutException()
                                     }
@@ -935,7 +942,7 @@ internal class FreeRoutingProvider(
                     }
                     inferenceLimiter?.clearBackoff(route.provider.id, route.credentialId, route.model.id)
                     val completionTokens = result.usage?.completionTokens?.takeIf { it > 0 }
-                    val tps = completionTokens?.let { (it * 1_000.0) / totalMs }
+                    val tps = measuredTps(completionTokens, totalMs)
                     report(route, RouteObservation(
                         succeeded = true,
                         durationMs = totalMs,
@@ -1097,7 +1104,8 @@ internal class FreeRoutingProvider(
                 suspend fun flushAndCommit(triggerChunk: StreamChunk? = null) {
                     if (!committed) {
                         committed = true
-                        activeWatchdog?.cancel()
+                        // Watchdog stays: post-commit it enforces the
+                        // inactivity ceiling instead of the attempt budget.
                         preCommitBuffer.forEach { emit(it) }
                         preCommitBuffer.clear()
                     }
@@ -1116,16 +1124,20 @@ internal class FreeRoutingProvider(
                     try {
                         coroutineScope {
                             val scopeJob = coroutineContext.job
-                            // Inactivity watchdog: the budget is a silence
-                            // ceiling renewed by every progress chunk
-                            // (reasoning, tool-call arguments), never a wall
-                            // clock on a demonstrably alive attempt. Commit
-                            // cancels it: emitted output is never replayed.
+                            // Inactivity watchdog: pre-commit the budget is
+                            // a silence ceiling renewed by progress chunks,
+                            // inside an absolute cap of the remaining total
+                            // deadline; post-commit only the generous
+                            // inactivity ceiling applies, so a hung stream
+                            // dies instead of holding until the read timeout.
                             val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
-                                while (!committed) {
-                                    delay((budgetMs / 10).coerceIn(10L, 50L))
-                                    if (!committed &&
-                                        (clockNanos() - lastProgressNanos) / 1_000_000L > budgetMs
+                                while (true) {
+                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
+                                    delay((silenceLimitMs / 10).coerceIn(10L, 50L))
+                                    val silenceMs = (clockNanos() - lastProgressNanos) / 1_000_000L
+                                    val preCommitElapsedMs = (clockNanos() - startedNanos) / 1_000_000L
+                                    if (silenceMs > silenceLimitMs ||
+                                        (!committed && preCommitElapsedMs > maxOf(budgetMs, initialRemainingMs * 4 / 5))
                                     ) {
                                         inactivityTimedOut = true
                                         scopeJob.cancel(CancellationException("Failover inactivity deadline exceeded"))
@@ -1136,8 +1148,9 @@ internal class FreeRoutingProvider(
                             activeWatchdog = watchdog
                             try {
                                 upstream.collect { chunk ->
-                                    if (!committed &&
-                                        (clockNanos() - lastProgressNanos) / 1_000_000L > budgetMs
+                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
+                                    if ((clockNanos() - lastProgressNanos) / 1_000_000L > silenceLimitMs ||
+                                        (!committed && elapsedMsSince(startedNanos) > maxOf(budgetMs, initialRemainingMs * 4 / 5))
                                     ) {
                                         inactivityTimedOut = true
                                         throw FailoverInactivityTimeoutException()
@@ -1218,7 +1231,9 @@ internal class FreeRoutingProvider(
                         }
                     } catch (cancelled: CancellationException) {
                         currentCoroutineContext().ensureActive()
-                        if (inactivityTimedOut && !committed) {
+                        if (inactivityTimedOut) {
+                            // Pre-commit this fails over; post-commit the
+                            // partial output stands and the error surfaces.
                             throw FailoverInactivityTimeoutException()
                         }
                         throw cancelled
@@ -1301,7 +1316,7 @@ internal class FreeRoutingProvider(
                     pendingFinish?.let { emit(it) }
                     val completionTokens = mergedUsage?.completionTokens?.takeIf { it > 0 }
                     val genWindowMs = (totalMs - (firstMeaningfulOutputMs ?: firstReasoningMs ?: 0L)).coerceAtLeast(1L)
-                    val tps = completionTokens?.let { (it * 1_000.0) / genWindowMs }
+                    val tps = measuredTps(completionTokens, genWindowMs)
                     report(route, RouteObservation(
                         succeeded = true,
                         durationMs = firstMeaningfulOutputMs ?: totalMs,

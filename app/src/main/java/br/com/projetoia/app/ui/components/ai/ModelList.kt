@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -200,6 +199,7 @@ internal fun ModelSelectorButton(
     state: ModelListState,
     modifier: Modifier = Modifier,
     onlyIcon: Boolean = false,
+    automaticSelected: Boolean = false,
     allowClear: Boolean = false,
     onClear: () -> Unit = {},
 ) {
@@ -207,7 +207,7 @@ internal fun ModelSelectorButton(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(
             onClick = state::open,
-            modifier = modifier.testTag("model_selector_button"),
+            modifier = modifier,
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
@@ -218,7 +218,11 @@ internal fun ModelSelectorButton(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = model?.displayName ?: stringResource(R.string.model_list_select_model),
+                    text = if (automaticSelected) {
+                        stringResource(R.string.ren_mode_automatic)
+                    } else {
+                        model?.displayName ?: stringResource(R.string.model_list_select_model)
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelMedium,

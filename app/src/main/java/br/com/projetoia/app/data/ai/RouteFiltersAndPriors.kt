@@ -193,6 +193,10 @@ internal fun Settings.evaluateRouteBlockReason(
     if (isKeylessAnonymousProvider(credProvider) && !isKeylessStarterModel(credProvider, model)) {
         return RouteBlockReason.PAID_OR_UNREADABLE_PRICE
     }
+    // The user's one keyless switch: off keeps every starter lane out.
+    if (isKeylessAnonymousProvider(credProvider) && !freeRouter.keylessStartersEnabled) {
+        return RouteBlockReason.EXCLUDED_BY_USER
+    }
     if (spec.pinnedModelId != null && model.id != spec.pinnedModelId) return RouteBlockReason.NOT_PINNED_MODEL
     if (model.id in freeRouter.excludedModelIds) return RouteBlockReason.EXCLUDED_BY_USER
     when (spec.scope) {

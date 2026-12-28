@@ -235,9 +235,19 @@ val dataSourceModule = module {
             }
             .addNetworkInterceptor(RequestLoggingInterceptor())
             .addInterceptor(AIRequestInterceptor())
+            // Never log credentials: headers only in debug builds, with every
+            // auth header redacted; release logs nothing from this interceptor.
             .addInterceptor(HttpLoggingInterceptor().apply {
+                redactHeader("Authorization")
                 redactHeader("Proxy-Authorization")
-                level = HttpLoggingInterceptor.Level.HEADERS
+                redactHeader("x-api-key")
+                redactHeader("x-goog-api-key")
+                redactHeader("Cookie")
+                level = if (BuildConfig.DEBUG) {
+                    HttpLoggingInterceptor.Level.HEADERS
+                } else {
+                    HttpLoggingInterceptor.Level.NONE
+                }
             })
             .build()
         client.also { SearchService.init(it, get()) }

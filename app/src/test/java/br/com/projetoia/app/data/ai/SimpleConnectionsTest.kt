@@ -45,7 +45,8 @@ class SimpleConnectionsTest {
         assertFalse(isAutomaticRouteCandidate(saved, speech))
         assertEquals(listOf(chat.id), updated.favoriteModels)
         assertEquals(other, updated.providers[1])
-        assertFalse(updated.freeRouter.enabled)
+        // Factory default stays on; reconnecting does not change it.
+        assertTrue(updated.freeRouter.enabled)
     }
 
     @Test fun newImportKeepsUnknownCandidatesForVerificationButExcludesNonChatModels() {

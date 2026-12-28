@@ -94,9 +94,11 @@ class RoutingIntelligenceTest {
         assertTrue(revoked.automaticRoutes("").isEmpty())
     }
 
-    @Test fun migratedSettingsDefaultToNoAutomaticInferenceOrProviderConsent() {
+    @Test fun migratedSettingsDefaultToAutomaticManagementButNoProviderConsent() {
+        // Fatia 1: factory default is Automatic on; consent/trust still
+        // starts empty, so no provider is trusted by default.
         val settings = Json.decodeFromString<FreeRouterSettings>("{}")
-        assertFalse(settings.automaticManagement)
+        assertTrue(settings.automaticManagement)
         assertTrue(settings.catalogs.isEmpty())
         assertTrue(settings.providerAuthorizations.isEmpty())
     }

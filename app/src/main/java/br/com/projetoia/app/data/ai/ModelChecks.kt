@@ -275,6 +275,16 @@ internal fun isKeylessStarterModel(provider: ProviderSetting, model: Model): Boo
     }
 }
 
+/**
+ * The user's one keyless switch, for every automatic lane: pool, starter
+ * fallback, manual fallback inside Automatic, and probes. Off means no
+ * anonymous provider is contacted automatically; an explicit pin/manual
+ * selection is the caller's separate decision and never goes through here.
+ */
+internal fun Settings.keylessStartersAllowed(provider: ProviderSetting?): Boolean =
+    freeRouter.keylessStartersEnabled ||
+        provider == null || !isKeylessAnonymousProvider(provider)
+
 internal fun isPollinationsAnonymousProvider(provider: ProviderSetting): Boolean {
     val api = provider as? ProviderSetting.OpenAI ?: return false
     val url = runCatching { URI(api.baseUrl) }.getOrNull() ?: return false

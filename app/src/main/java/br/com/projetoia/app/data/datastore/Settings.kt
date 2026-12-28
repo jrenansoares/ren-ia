@@ -204,14 +204,17 @@ data class BackupReminderConfig(
 
 @Serializable
 data class FreeRouterSettings(
-    val enabled: Boolean = false,
+    // Fatia 1 (auditoria 27/12/2026): Automatic is the factory default so a
+    // clean install opens on the pool; a stored false (user turned it off)
+    // still decodes as false and is preserved.
+    val enabled: Boolean = true,
     // approvedModelIds was removed in modelos v2: nothing gated on it,
     // and the settings decoder ignores unknown keys, so old saves decode.
     // Kept to decode earlier alpha settings. New routing requires a config-specific acknowledgement below.
     val costAcknowledgedModelIds: List<Uuid> = emptyList(),
     val costAcknowledgements: List<br.com.projetoia.app.data.ai.ModelCostAcknowledgement> = emptyList(),
     val modelChecks: List<br.com.projetoia.app.data.ai.ModelCheck> = emptyList(),
-    val automaticManagement: Boolean = false,
+    val automaticManagement: Boolean = true,
     val excludedModelIds: List<Uuid> = emptyList(),
     val catalogs: List<br.com.projetoia.app.data.ai.ProviderCatalogState> = emptyList(),
     val providerAuthorizations: List<br.com.projetoia.app.data.ai.ProviderRoutingAuthorization> = emptyList(),
@@ -219,7 +222,10 @@ data class FreeRouterSettings(
     // Fase 0: consent separated by scope (PROBE/CHAT/PROGRAMMING), per credential and model.
     val routeConsents: List<br.com.projetoia.app.data.ai.RouteConsent> = emptyList(),
     val selectionMode: br.com.projetoia.app.data.ai.ModelSelectionMode =
-        br.com.projetoia.app.data.ai.ModelSelectionMode.PREFERRED,
+        br.com.projetoia.app.data.ai.ModelSelectionMode.AUTO,
+    // One switch for every keyless starter lane: off keeps them out of the
+    // automatic pool and catalog refresh never resurrects them into it.
+    val keylessStartersEnabled: Boolean = true,
     // One-time marker: the invented legacy 1_000_000 context is nulled only
     // once, so a genuine 1M window confirmed later by catalog/manual edit
     // is never erased again by normalization.

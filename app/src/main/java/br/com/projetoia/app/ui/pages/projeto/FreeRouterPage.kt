@@ -194,6 +194,26 @@ fun FreeRouterPage() {
                         },
                     )
                     item(
+                        headlineContent = { Text(stringResource(R.string.ren_keyless_starters)) },
+                        supportingContent = { Text(stringResource(R.string.ren_keyless_starters_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.freeRouter.keylessStartersEnabled,
+                                onCheckedChange = { checked ->
+                                    scope.launch {
+                                        store.update { latest ->
+                                            latest.copy(
+                                                freeRouter = latest.freeRouter.copy(
+                                                    keylessStartersEnabled = checked,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                    )
+                    item(
                         onClick = {
                             scope.launch {
                                 store.update { latest ->

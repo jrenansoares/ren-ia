@@ -5,6 +5,7 @@ import br.com.projetoia.app.data.ai.FailureClass
 import br.com.projetoia.app.data.ai.FreeRoute
 import br.com.projetoia.app.data.ai.InferenceActivityLimiter
 import br.com.projetoia.app.data.ai.ModelSelectionMode
+import br.com.projetoia.app.data.ai.measuredTps
 import br.com.projetoia.app.data.ai.PROGRAMMING_MIN_CONTEXT_TOKENS
 import br.com.projetoia.app.data.ai.PROGRAMMING_MIN_OUTPUT_TOKENS
 import br.com.projetoia.app.data.ai.ProgrammingRankingRequest
@@ -768,7 +769,7 @@ internal class OpenCodeSessionRouter(
                     activeRouteRef.set(route)
 
                     val completionTokens = result.usage?.completionTokens?.takeIf { it > 0 }
-                    val tps = completionTokens?.let { (it * 1_000.0) / latencyMs }
+                    val tps = measuredTps(completionTokens, latencyMs)
                     safeObserve(
                         route,
                         RouteObservation(
