@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,6 +60,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
@@ -84,6 +90,9 @@ import me.rerere.hugeicons.stroke.Text
 import me.rerere.hugeicons.stroke.Tools
 import br.com.projetoia.app.R
 import br.com.projetoia.app.Screen
+import br.com.projetoia.app.data.ai.ChatSelectorMode
+import br.com.projetoia.app.data.ai.ModelCostLabel
+import br.com.projetoia.app.data.ai.modelCostLabel
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.data.datastore.findModelById
 import br.com.projetoia.app.data.datastore.findProvider
@@ -297,6 +306,8 @@ fun ModelListSheet(
     state: ModelListState,
     automaticSelected: Boolean = false,
     onSelectAutomatic: (() -> Unit)? = null,
+    selectorMode: ChatSelectorMode? = null,
+    onOpenProgramming: (() -> Unit)? = null,
     onSelect: (Model) -> Unit,
 ) {
     if (!state.visible) return
@@ -328,32 +339,49 @@ fun ModelListSheet(
                 .imePadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (onSelectAutomatic != null) {
-                Surface(
+            if (selectorMode != null) {
+                // Three explicit choices (Parte 3): Automatic decides, pinning
+                // is picking from the list below, Programming is its own
+                // conversation. Exactly one is highlighted; selection is
+                // text + semantics, never color alone.
+                SelectorModeOption(
+                    title = stringResource(R.string.ren_mode_automatic),
+                    description = stringResource(R.string.ren_mode_automatic_desc),
+                    selected = selectorMode == ChatSelectorMode.AUTOMATIC,
+                    onClick = onSelectAutomatic?.let { select ->
+                        {
+                            select()
+                            dismiss()
+                        }
+                    },
+                )
+                SelectorModeOption(
+                    title = stringResource(R.string.ren_selector_pin),
+                    description = stringResource(R.string.ren_selector_pin_desc),
+                    selected = selectorMode == ChatSelectorMode.PINNED,
+                    onClick = null,
+                )
+                SelectorModeOption(
+                    title = stringResource(R.string.ren_mode_programming),
+                    description = stringResource(R.string.ren_selector_programming_desc),
+                    selected = selectorMode == ChatSelectorMode.PROGRAMMING,
+                    onClick = onOpenProgramming?.let { open ->
+                        {
+                            open()
+                            dismiss()
+                        }
+                    },
+                )
+            } else if (onSelectAutomatic != null) {
+                SelectorModeOption(
+                    title = stringResource(R.string.ren_mode_automatic),
+                    description = stringResource(R.string.ren_mode_automatic_desc),
+                    selected = automaticSelected,
                     onClick = {
                         onSelectAutomatic()
                         dismiss()
                     },
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (automaticSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(
-                            text = stringResource(R.string.ren_mode_automatic),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = stringResource(R.string.ren_mode_automatic_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                )
             }
             ModelList(
                 currentModel = state.modelId,
@@ -368,6 +396,55 @@ fun ModelListSheet(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun SelectorModeOption(
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: (() -> Unit)?,
+) {
+    // Motion: 150ms ease-out color change (micro-transition), never blocks touch.
+    val container by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "selectorModeOption",
+    )
+    val content: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            color = container,
+            modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
+        ) { content() }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = container,
+            modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
+        ) { content() }
     }
 }
 
@@ -584,6 +661,13 @@ private fun ColumnScope.ModelList(
                             .scale(if (isDragging) 0.95f else 1f)
                             ,
                         providerSetting = provider,
+                        costLabel = if (modelType == ModelType.CHAT) {
+                            remember(model.id, settings.value.freeRouter.providerTrusts) {
+                                settings.value.modelCostLabel(provider, model)
+                            }
+                        } else {
+                            null
+                        },
                         select = model.id == currentModel,
                         onDismiss = {
                             onDismiss()
@@ -680,6 +764,13 @@ private fun ColumnScope.ModelList(
                     onSelect = onSelect,
                     modifier = Modifier,
                     providerSetting = providerSetting,
+                    costLabel = if (modelType == ModelType.CHAT) {
+                        remember(model.id, settings.value.freeRouter.providerTrusts) {
+                            settings.value.modelCostLabel(providerSetting, model)
+                        }
+                    } else {
+                        null
+                    },
                     select = currentModel == model.id,
                     onDismiss = {
                         onDismiss()
@@ -777,6 +868,7 @@ private fun ModelItem(
     model: Model,
     providerSetting: ProviderSetting,
     select: Boolean,
+    costLabel: ModelCostLabel? = null,
     onSelect: (Model) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -844,6 +936,28 @@ private fun ModelItem(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        // Cost badge with text, never color alone (ui-ux P0).
+                        costLabel?.let { label ->
+                            Tag(
+                                type = when (label) {
+                                    ModelCostLabel.CONFIRMED_FREE -> TagType.SUCCESS
+                                    ModelCostLabel.PROVIDER_TRUSTED -> TagType.INFO
+                                    ModelCostLabel.UNKNOWN -> TagType.WARNING
+                                    ModelCostLabel.PAID -> TagType.ERROR
+                                },
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        when (label) {
+                                            ModelCostLabel.CONFIRMED_FREE -> R.string.projeto_router_price_free
+                                            ModelCostLabel.PROVIDER_TRUSTED -> R.string.ren_price_authorized
+                                            ModelCostLabel.UNKNOWN -> R.string.ren_cost_unknown
+                                            ModelCostLabel.PAID -> R.string.ren_cost_paid
+                                        },
+                                    ),
+                                )
+                            }
+                        }
                         ModelTypeTag(model = model)
 
                         ModelModalityTag(model = model)

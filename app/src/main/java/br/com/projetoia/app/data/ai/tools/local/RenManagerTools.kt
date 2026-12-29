@@ -20,6 +20,7 @@ import br.com.projetoia.app.data.ai.modelCheckFingerprint
 import br.com.projetoia.app.data.ai.providerProbeCandidates
 import br.com.projetoia.app.data.ai.recordCatalogFailure
 import br.com.projetoia.app.data.ai.hasChatTrust
+import br.com.projetoia.app.data.ai.isChatTrustSufficientForModel
 import br.com.projetoia.app.data.datastore.DEFAULT_STARTER_MODEL_ID
 import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.datastore.SettingsStore
@@ -310,7 +311,9 @@ internal fun buildRefreshProviderTool(
                 for (model in candidates) {
                     for (credential in refreshedProvider.resolvedCredentials()) {
                         if (refreshedSettings.isConfirmedFreeProbe(credential.provider, model) ||
-                            refreshedSettings.hasChatTrust(credential.provider)
+                            refreshedSettings.isChatTrustSufficientForModel(
+                                refreshedProvider, credential.credentialId, model,
+                            )
                         ) {
                             tasks += ProbeTask(
                                 providerId = refreshedProvider.id,

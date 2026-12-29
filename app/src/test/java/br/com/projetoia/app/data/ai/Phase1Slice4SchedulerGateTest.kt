@@ -325,10 +325,11 @@ class Phase1Slice4SchedulerGateTest {
     }
 
     // -------------------------------------------------------------------------
-    // GATE 3: HTTP 429 with Retry-After stops further probes on rate-limited credential
+    // GATE 3: HTTP 429 with Retry-After pauses only the route that took it;
+    // sibling models on the same credential keep probing (same rule as chat)
     // -------------------------------------------------------------------------
     @Test
-    fun gateHttp429RespectsRetryAfterAndStopsCascadingCallsOnThatCredential() = runBlocking {
+    fun gateHttp429RespectsRetryAfterAndPausesOnlyThatRoute() = runBlocking {
         var nowMs = 20_000_000L
         val limitedProvider = openAiProvider("limited", modelCount = 5)
         val healthyProvider = openAiProvider("healthy", modelCount = 2)
@@ -388,12 +389,14 @@ class Phase1Slice4SchedulerGateTest {
         }
 
         val report = scheduler.drainOnce()
-        assertEquals("429 must stop further probes on the same credential after 1 call", 1, limitedCalls.get())
+        // Each sibling model is probed once and takes its own route
+        // cooldown; the 429 does not pause the whole credential.
+        assertEquals("429 pauses only its route, siblings still probe (steady cap 4/provider/day)", 4, limitedCalls.get())
         assertEquals("Healthy second provider must still execute normally", 2, healthyCalls.get())
-        assertEquals(3, report.executed)
-        assertEquals(4, report.skippedByReason[ProbeSkipReason.CREDENTIAL_OR_ROUTE_COOLDOWN])
+        assertEquals(6, report.executed)
+        assertEquals(0, report.skippedByReason[ProbeSkipReason.CREDENTIAL_OR_ROUTE_COOLDOWN] ?: 0)
 
-        // Still blocked 1ms before Retry-After expires.
+        // The route that took the 429 is still blocked 1ms before Retry-After expires.
         nowMs += 119_999L
         val limCred = limitedProvider.resolvedCredentials().single()
         scheduler.enqueue(
@@ -406,10 +409,12 @@ class Phase1Slice4SchedulerGateTest {
             ),
         )
         assertEquals(0, scheduler.drainOnce().executed)
-        assertEquals(1, limitedCalls.get())
+        assertEquals(4, limitedCalls.get())
 
-        // Retry-After elapsed -> allowed to recover.
-        nowMs += 1L
+        // Retry-After elapsed -> allowed to recover. Jump past the daily
+        // steady-probe budget window too: the four sibling probes above
+        // consumed this provider's 4/day cap.
+        nowMs += 24L * 60L * 60L * 1_000L
         return429 = false
         scheduler.enqueue(
             ProbeTask(
@@ -421,7 +426,7 @@ class Phase1Slice4SchedulerGateTest {
             ),
         )
         assertEquals(1, scheduler.drainOnce().executed)
-        assertEquals(2, limitedCalls.get())
+        assertEquals(5, limitedCalls.get())
     }
 
     // -------------------------------------------------------------------------

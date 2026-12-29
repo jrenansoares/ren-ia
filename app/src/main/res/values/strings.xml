@@ -1787,7 +1787,7 @@
   <string name="projeto_workspace">Your workspace</string>
   <string name="projeto_projects">Projects and terminal</string>
   <string name="projeto_projects_desc">Files, Linux environment, and commands</string>
-  <string name="projeto_connections">AI keys</string>
+  <string name="projeto_connections">Providers</string>
   <string name="projeto_connections_desc">Choose a service and paste your key</string>
   <string name="projeto_router">Automatic AI routing</string>
   <string name="projeto_router_desc">Modes, provider trust and diagnostic</string>
@@ -1836,7 +1836,7 @@
   <string name="projeto_drawer_projects">Projects</string>
   <string name="projeto_drawer_saved">Saved</string>
   <string name="projeto_drawer_routing">Routing</string>
-  <string name="projeto_drawer_stats">Usage</string>
+  <string name="projeto_drawer_stats">Analytics</string>
   <string name="projeto_drawer_backup">Backup</string>
   <string name="projeto_share_connection">Share connection without API key</string>
   <string name="programming_title">Programming</string>
@@ -1959,6 +1959,7 @@
   <string name="projeto_router_price_free">Confirmed free</string>
   <string name="projeto_router_price_confirmed">Provider trusted</string>
   <string name="projeto_router_price_unknown">Unknown cost (manual only)</string>
+  <string name="projeto_router_price_paid">Paid or unreadable price (manual only)</string>
   <string name="projeto_model_checks_search">Search providers or models</string>
   <string name="projeto_model_checks_state_running">Checking…</string>
   <string name="projeto_model_checks_state_ok">Responded · %1$d ms</string>
@@ -2017,7 +2018,8 @@
   <string name="projeto_model_check_blocked_quota">Skipped after quota limit</string>
   <string name="about_page_license_desc">Project license and required source acknowledgements</string>
   <string name="about_page_license_notice_title">Licenses and credits</string>
-  <string name="about_page_license_notice_body">This app contains modified code from RikkaHub 3.1.1, originally licensed under AGPL-3.0. That license and the notices for included components still apply. Projeto IA branding and independent changes do not grant exclusive ownership over inherited code.</string>
+  <string name="about_page_license_notice_body">Ren is developed by Renan (Honro). It is based on RikkaHub 3.1.1 and contains modified code from it, originally licensed under AGPL-3.0. That license and the notices for included components still apply, and the corresponding source must remain available under its terms. Ren branding and independent changes do not grant exclusive ownership over inherited code.</string>
+  <string name="about_page_credit">Developed by Renan (Honro)</string>
   <string name="about_page_source_credit">View original source</string>
   <string name="ren_auto_title">Automatic AI selection</string>
   <string name="ren_auto_description">Catalog refresh and background health checks (at most 4 probes per provider per day, 12 per day). No per-model approval or mandatory test screen.</string>
@@ -2096,7 +2098,7 @@
   <string name="chat_page_select_all">Select all</string>
   <string name="chat_page_options">Chat options</string>
   <string name="chat_page_search_clear">Clear</string>
-  <string name="projeto_drawer_keys_router">AI keys &amp; router</string>
+  <string name="projeto_drawer_keys_router">Providers</string>
   <string name="workspace_export_result">Export result</string>
   <string name="workspace_export_count">Export (%d)</string>
   <string name="workspace_exporting_progress">Exporting %1$d/%2$d</string>
@@ -2146,7 +2148,7 @@
   <string name="ren_mode_title">Chat mode</string>
   <string name="ren_mode_automatic">Automatic</string>
   <string name="ren_mode_automatic_ready">Automatic · %1$d models ready</string>
-  <string name="ren_mode_automatic_desc">The app picks among free and trusted-provider models, fails over on limits, and only then visibly uses your manual model. Keyless means a free third-party service: some log the conversation and may use it to improve their service. Do not send personal or confidential data.</string>
+  <string name="ren_mode_automatic_desc">The app picks among confirmed-free and trusted-provider models and fails over on limits. Your manual model is only the visible fallback when it is confirmed free or covered by your current trust; with no allowed route, Automatic stops with a warning instead of charging you. Keyless means a free third-party service: some log the conversation and may use it to improve their service. Do not send personal or confidential data.</string>
   <string name="ren_keyless_starters">Free keyless providers</string>
   <string name="ren_keyless_starters_desc">Kilo, OVH, AI Horde and Pollinations with no sign-up. Some log the conversation and may use it to improve their service; turn off to never use them in Automatic.</string>
   <string name="ren_mode_pinned">Pinned manual model</string>
@@ -2159,11 +2161,32 @@
   <string name="ren_diag_include">Include in automatic</string>
   <string name="ren_diag_in_pool">In pool</string>
   <string name="ren_diag_out_pool">Out: %1$s</string>
-  <string name="ren_migration_notice_title">Automatic chat is on</string>
-  <string name="ren_migration_notice_body">Your already-connected providers were trusted for automatic chat so the chat keeps working without per-model approvals. Confirmed-free models enter on their own; paid-price models never do. Review or revoke trust per provider in the diagnostic.</string>
+  <string name="ren_migration_notice_title">Confirm provider trust</string>
+  <string name="ren_migration_notice_body">This update did not automatically trust any already-connected provider. Confirmed-free models enter Automatic on their own; paid-price models never do. To use unknown-cost models in Automatic, confirm trust per provider in the diagnostic.</string>
   <string name="ren_migration_notice_open">Review trust</string>
   <string name="ren_migration_notice_dismiss">Got it</string>
+  <string name="ren_keyless_notice_title">Automatic uses free keyless providers</string>
+  <string name="ren_keyless_notice_body">With no account or key of yours, Automatic sends your conversation to third-party free providers (such as Pollinations, Kilo, OVH and AI Horde). They may log the conversation and use it to improve their service. Nothing was sent to them yet. Tap Got it to allow it, or turn keyless providers off and connect your own provider instead.</string>
+  <string name="ren_keyless_notice_dismiss">Got it</string>
+  <string name="ren_keyless_notice_turn_off">Turn off keyless</string>
+  <string name="ren_keyless_notice_pending_error">Read the keyless-providers notice above the message box first: nothing is sent to them until you tap Got it or turn them off.</string>
   <string name="ren_manual_cost_title">Use this model manually?</string>
-  <string name="ren_manual_cost_body">%2$s at %1$s is not confirmed free and its provider is not trusted for automatic chat. As your manual model it can run (including as the visible fallback when Automatic exhausts) and may consume quota, credits or charges on your account.</string>
+  <string name="ren_manual_cost_body">%2$s at %1$s does not enter Automatic: its price is paid/unreadable, or its cost is unknown without your current trust, so it is not the fallback either. Pinned as your manual model it can run and may consume quota, credits or charges on your account.</string>
   <string name="ren_manual_cost_confirm">Use manually</string>
+
+  <string name="ren_selector_pin">Pin a model</string>
+  <string name="ren_selector_pin_desc">Pick a model from the list below. Only it runs, never swapped silently.</string>
+  <string name="ren_selector_programming_desc">Code conversation, only with providers trusted to receive the project.</string>
+  <string name="ren_cost_unknown">Unknown cost</string>
+  <string name="ren_cost_paid">Paid</string>
+  <string name="ren_trust_save_warning_title">Save without trust?</string>
+  <string name="ren_trust_save_warning_body">Without trust checked, %1$s stays out of Automatic. Its models only run if you pin one manually. You can grant trust later, in Providers.</string>
+  <string name="ren_trust_save_warning_confirm">Save without trust</string>
+  <string name="ren_drawer_more">More</string>
+  <string name="projeto_chat_suggestion_explain">Explain a topic in simple terms</string>
+  <string name="projeto_chat_suggestion_write">Help me write a text</string>
+  <plurals name="ren_mode_automatic_ready_plural">
+    <item quantity="one">Automatic · %1$d model ready</item>
+    <item quantity="other">Automatic · %1$d models ready</item>
+  </plurals>
 </resources>

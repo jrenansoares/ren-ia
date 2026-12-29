@@ -7,7 +7,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -140,9 +142,12 @@ class InferenceActivityLimiter(
             classification.cooldownScope == CooldownScope.CREDENTIAL ->
                 recordCredentialBackoff(providerId, credentialId, until)
             classification.failureClass == FailureClass.RATE_LIMIT -> {
+                // A 429 pauses only the route that took it, in memory and
+                // persisted alike — the same rule as chat. Rate limits are
+                // commonly per-model; sibling models on the same credential
+                // stay probeable. Only key evidence (AUTH/BILLING, scope
+                // CREDENTIAL above) pauses the whole credential.
                 recordRouteBackoff(providerId, credentialId, modelId, until)
-                // Stop further background probes on the same rate-limited credential until Retry-After expires.
-                recordCredentialBackoff(providerId, credentialId, until)
             }
             classification.cooldownScope == CooldownScope.ROUTE ->
                 recordRouteBackoff(providerId, credentialId, modelId, until)
@@ -348,6 +353,10 @@ internal class ProbeScheduler(
     private val limiter: InferenceActivityLimiter,
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
+    // Background drain never runs on the caller's (Main) dispatcher:
+    // settings reads/normalization over thousands of models ANR there.
+    // Injectable so tests can drive the drain on virtual time.
+    private val drainDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     constructor(
         store: SettingsStore,
@@ -434,6 +443,12 @@ internal class ProbeScheduler(
         limit: Int = if (priority == ProbePriority.ONBOARDING) MAX_ONBOARDING_PROBES_PER_PROVIDER else MAX_STEADY_PROBES_PER_PROVIDER_PER_DAY,
     ): Int {
         val settings = settingsRepo.read()
+        // Boot/background probes wait for the migration notice to be seen.
+        if ((priority == ProbePriority.STEADY_STATE || priority == ProbePriority.RECOVERY) &&
+            settings.freeRouter.providerTrustNoticePending
+        ) {
+            return 0
+        }
         val provider = settings.providers.firstOrNull { it.id == providerId } ?: return 0
         val currentNow = now()
         val requireAuto = priority == ProbePriority.STEADY_STATE || priority == ProbePriority.RECOVERY
@@ -448,7 +463,7 @@ internal class ProbeScheduler(
         provider.resolvedCredentials().forEach { credential ->
             models.forEach { model ->
                 if (settings.isConfirmedFreeProbe(credential.provider, model) ||
-                    settings.hasChatTrustForCredential(provider, credential.credentialId)
+                    settings.isChatTrustSufficientForModel(provider, credential.credentialId, model)
                 ) {
                     enqueue(
                         ProbeTask(
@@ -488,7 +503,7 @@ internal class ProbeScheduler(
     fun scheduleDrain() {
         synchronized(queueLock) {
             if (backgroundJob?.isActive == true) return
-            backgroundJob = scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            backgroundJob = scope.launch(drainDispatcher) {
                 // Deferred tasks (quiet window / inference active) must
                 // actually run once the window passes, not sit in the queue
                 // until some unrelated drain. Pause stops the loop;
@@ -500,7 +515,12 @@ internal class ProbeScheduler(
                     // need a drain, and deferred tasks need the next one
                     // after the quiet window.
                     if (pendingCount() == 0) break
-                    if (mutablePaused.value || settingsRepo.read().freeRouter.probesPaused) break
+                    val drainSettings = settingsRepo.read()
+                    if (mutablePaused.value || drainSettings.freeRouter.probesPaused) break
+                    // Deferred only by the pending migration notice: stop
+                    // instead of spinning until the user dismisses it; the
+                    // next catalog start re-enqueues/drains.
+                    if (drainSettings.freeRouter.providerTrustNoticePending) break
                     if (report.deferredCount > 0) {
                         delay(
                             limiter.remainingQuietMs(now())
@@ -591,6 +611,18 @@ internal class ProbeScheduler(
                 continue
             }
 
+            // Boot/background probes wait for the migration notice: they
+            // stay queued (deferred), never spend before the user has seen
+            // it. Manual/onboarding are the user's own explicit action.
+            if ((task.priority == ProbePriority.STEADY_STATE ||
+                    task.priority == ProbePriority.RECOVERY) &&
+                latest.freeRouter.providerTrustNoticePending
+            ) {
+                deferred += task
+                recordSkip(task, ProbeSkipReason.PAUSED)
+                continue
+            }
+
             if (!isManual && limiter.isInferenceActiveOrCoolingDown(currentNow)) {
                 deferred += task
                 recordSkip(task, ProbeSkipReason.INFERENCE_ACTIVE_OR_QUIET)
@@ -623,7 +655,7 @@ internal class ProbeScheduler(
                 (manualPaidAllowed || (
                     isAutomaticRouteCandidate(currentCredential.provider, currentModel) &&
                         (latest.isConfirmedFreeProbe(currentCredential.provider, currentModel) ||
-                            latest.hasChatTrustForCredential(currentProvider, currentCredential.credentialId))
+                            latest.isChatTrustSufficientForModel(currentProvider, currentCredential.credentialId, currentModel))
                     ))
             if (!policyAllowed) {
                 recordSkip(task, ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED)
@@ -643,8 +675,9 @@ internal class ProbeScheduler(
                 continue
             }
             // Cooldown binds every priority, manual included: an explicit
-            // click never re-hammers a credential that just returned
-            // 401/429. (Catalog readiness stays background-only so fixing a
+            // click never re-hammers a route that just returned 429 (or a
+            // credential that just returned 401). (Catalog readiness stays
+            // background-only so fixing a
             // key can be rechecked manually at once; the new credential has
             // a different id and no cooldown of its own.)
             if (latest.isCredentialInCooldown(currentCredential.provider, currentNow) ||
@@ -699,6 +732,14 @@ internal class ProbeScheduler(
                     recordSkip(task, ProbeSkipReason.PAUSED)
                     return@withProbePermit null
                 }
+                if ((task.priority == ProbePriority.STEADY_STATE ||
+                        task.priority == ProbePriority.RECOVERY) &&
+                    freshSettings.freeRouter.providerTrustNoticePending
+                ) {
+                    deferred += task
+                    recordSkip(task, ProbeSkipReason.PAUSED)
+                    return@withProbePermit null
+                }
                 if (!isManual && limiter.isInferenceActiveOrCoolingDown(recheckNow)) {
                     deferred += task
                     recordSkip(task, ProbeSkipReason.INFERENCE_ACTIVE_OR_QUIET)
@@ -714,7 +755,7 @@ internal class ProbeScheduler(
                     (manualPaidAllowed || (
                         isAutomaticRouteCandidate(freshCred.provider, freshModel) &&
                             (freshSettings.isConfirmedFreeProbe(freshCred.provider, freshModel) ||
-                                freshSettings.hasChatTrustForCredential(freshProvider, freshCred.credentialId))
+                                freshSettings.isChatTrustSufficientForModel(freshProvider, freshCred.credentialId, freshModel))
                         ))
                 if (!stillAllowed) {
                     recordSkip(task, ProbeSkipReason.CONSENT_OR_PRICE_BLOCKED)
@@ -754,8 +795,8 @@ internal class ProbeScheduler(
                                 (manualPaidAllowed || (
                                     isAutomaticRouteCandidate(gateCred.provider, gateModel) &&
                                         (current.isConfirmedFreeProbe(gateCred.provider, gateModel) ||
-                                            current.hasChatTrustForCredential(
-                                                gateProvider, gateCred.credentialId,
+                                            current.isChatTrustSufficientForModel(
+                                                gateProvider, gateCred.credentialId, gateModel,
                                             ))
                                     )) &&
                                 (stage == ProbeCallStage.CHAT || current.hasProgrammingTrustForCredential(
@@ -768,7 +809,11 @@ internal class ProbeScheduler(
                             // flight, the probe cedes before its next call
                             // instead of overlapping it. Manual explicit
                             // checks keep their existing bypass.
-                            if (!isManual && (mutablePaused.value || current.freeRouter.probesPaused)) {
+                            if (!isManual && (mutablePaused.value || current.freeRouter.probesPaused ||
+                                    ((task.priority == ProbePriority.STEADY_STATE ||
+                                        task.priority == ProbePriority.RECOVERY) &&
+                                        current.freeRouter.providerTrustNoticePending))
+                            ) {
                                 denial = ProbeSkipReason.PAUSED
                                 current
                             } else if (!isManual && limiter.isInferenceActiveOrCoolingDown(gateNow)) {

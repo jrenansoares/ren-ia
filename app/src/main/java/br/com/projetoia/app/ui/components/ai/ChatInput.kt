@@ -139,6 +139,8 @@ fun ChatInput(
     onUpdateChatModel: (Model) -> Unit,
     automaticSelected: Boolean = false,
     onSelectAutomatic: (() -> Unit)? = null,
+    selectorMode: br.com.projetoia.app.data.ai.ChatSelectorMode? = null,
+    onOpenProgramming: (() -> Unit)? = null,
     onUpdateAssistant: (Assistant) -> Unit,
     onMoreClick: () -> Unit,
     onCancelClick: () -> Unit,
@@ -348,7 +350,7 @@ fun ChatInput(
                             }
                         }
 
-                        if (!voiceState.isActive && (asrState.isAvailable || asrState.isRecording)) {
+                        if (onStartVoiceMode == null && !voiceState.isActive && (asrState.isAvailable || asrState.isRecording)) {
                             AsrButton(
                                 state = asrState,
                                 onClick = {
@@ -413,6 +415,8 @@ fun ChatInput(
         onSelect = onUpdateChatModel,
         automaticSelected = automaticSelected,
         onSelectAutomatic = onSelectAutomatic,
+        selectorMode = selectorMode,
+        onOpenProgramming = onOpenProgramming,
     )
 }
 

@@ -2,6 +2,7 @@ package br.com.projetoia.app.data.ai
 
 import br.com.projetoia.app.data.datastore.Settings
 import kotlinx.serialization.Serializable
+import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
 import kotlin.uuid.Uuid
 
@@ -64,6 +65,142 @@ internal fun Settings.hasProgrammingTrustForCredential(
     credentialId: String,
 ): Boolean = freeRouter.providerTrusts.any {
     it.providerId == provider.id && it.credentialId == credentialId && it.programming
+}
+
+/** Chat trust the user granted themselves, never one a migration created. */
+internal fun Settings.hasUserChatTrustForCredential(
+    provider: ProviderSetting,
+    credentialId: String,
+): Boolean = freeRouter.providerTrusts.any {
+    it.providerId == provider.id && it.credentialId == credentialId && it.chat &&
+        it.source == ProviderTrustSource.USER
+}
+
+internal fun Settings.hasUserChatTrust(provider: ProviderSetting): Boolean =
+    provider.resolvedCredentials().any { hasUserChatTrustForCredential(provider, it.credentialId) }
+
+/**
+ * Whether current chat trust authorizes [model] in automatic routing.
+ * Unknown catalog cost (pricing == null) is only ever authorized by trust
+ * of user origin: a migration-granted record (older installs) never
+ * authorizes spending on a model whose price nobody has read. A readable
+ * non-positive price carries its own cost evidence, so any current trust
+ * suffices there; confirmed-free routes need no trust at all.
+ */
+internal fun Settings.isChatTrustSufficientForModel(
+    provider: ProviderSetting,
+    credentialId: String,
+    model: Model,
+): Boolean = if (model.pricing == null) {
+    hasUserChatTrustForCredential(provider, credentialId)
+} else {
+    hasChatTrustForCredential(provider, credentialId)
+}
+
+/**
+ * The visible manual fallback inside Automatic is still automatic
+ * spending: it requires confirmed-free cost or current trust sufficient
+ * for the model, and a user-excluded model never comes back through it.
+ * Revoking trust therefore disarms the fallback on the next turn.
+ */
+internal fun Settings.isManualFallbackAllowed(
+    provider: ProviderSetting,
+    credentialId: String,
+    model: Model,
+): Boolean = model.id !in freeRouter.excludedModelIds &&
+    isAutomaticRouteCandidate(provider, model) &&
+    (isConfirmedFreeProbe(provider, model) ||
+        isChatTrustSufficientForModel(provider, credentialId, model))
+
+/**
+ * Whether an Automatic chat turn may proceed at all. An empty automatic
+ * pool may only run the allowed manual fallback (confirmed-free or
+ * covered by current trust sufficient for its cost, never user-excluded);
+ * with no such fallback the turn fails visibly instead of running the
+ * selected model directly outside the cost policy. An explicit pin and
+ * router-off manual mode are the user's own choice and always proceed.
+ */
+internal fun Settings.automaticChatTurnMayProceed(
+    selectionMode: ModelSelectionMode,
+    automaticPoolEmpty: Boolean,
+    manualFallbackAvailable: Boolean,
+): Boolean = !freeRouter.enabled ||
+    selectionMode == ModelSelectionMode.PINNED ||
+    !automaticPoolEmpty ||
+    manualFallbackAvailable
+
+/** Honest cost label for diagnostics: trust never relabels a paid price. */
+internal enum class ModelCostLabel { CONFIRMED_FREE, PROVIDER_TRUSTED, PAID, UNKNOWN }
+
+/**
+ * The label a model earns in the diagnostic/check screens. A readable
+ * positive (or unreadable) price is PAID even on a trusted provider;
+ * unknown cost is PROVIDER_TRUSTED only when current trust actually
+ * authorizes it for automatic chat (user-origin trust for pricing ==
+ * null, so a migration-only record stays UNKNOWN).
+ */
+internal fun Settings.modelCostLabel(provider: ProviderSetting, model: Model): ModelCostLabel = when {
+    isConfirmedFreeProbe(provider, model) -> ModelCostLabel.CONFIRMED_FREE
+    model.pricing != null && !hasNonPositiveReadablePricing(model) -> ModelCostLabel.PAID
+    provider.resolvedCredentials().any {
+        isChatTrustSufficientForModel(provider, it.credentialId, model)
+    } -> ModelCostLabel.PROVIDER_TRUSTED
+    else -> ModelCostLabel.UNKNOWN
+}
+
+/**
+ * Whether picking [model] as the manual/pinned model needs the cost
+ * warning: paid and unknown-without-sufficient-trust warn; confirmed-free
+ * and trust-authorized unknown cost do not.
+ */
+internal fun Settings.needsManualCostWarning(provider: ProviderSetting, model: Model): Boolean =
+    modelCostLabel(provider, model) in setOf(ModelCostLabel.PAID, ModelCostLabel.UNKNOWN)
+
+/** Picking a specific model in the selector pins it; Automatic is its own explicit choice. */
+internal fun Settings.withPinnedModelSelection(): Settings = copy(
+    freeRouter = freeRouter.copy(selectionMode = ModelSelectionMode.PINNED),
+)
+
+/** What the selector shows: "Automatic" only while automatic routing actually decides. */
+internal fun Settings.isAutomaticModeSelected(): Boolean =
+    freeRouter.enabled && freeRouter.selectionMode != ModelSelectionMode.PINNED
+
+/** The three choices the model selector offers, exactly one highlighted. */
+enum class ChatSelectorMode { AUTOMATIC, PINNED, PROGRAMMING }
+
+/**
+ * Which selector choice is active. A programming conversation is its own
+ * mode regardless of the chat selection; with the router off the selected
+ * model is what runs, so that reads as pinned, never as automatic.
+ */
+internal fun Settings.chatSelectorMode(programmingConversation: Boolean): ChatSelectorMode = when {
+    programmingConversation -> ChatSelectorMode.PROGRAMMING
+    isAutomaticModeSelected() -> ChatSelectorMode.AUTOMATIC
+    else -> ChatSelectorMode.PINNED
+}
+
+/**
+ * Saving a key without the trust checkbox is allowed, but never silently:
+ * warn once, before the save, that the provider stays out of Automatic.
+ */
+internal fun needsUntrustedSaveWarning(trustChecked: Boolean, warningShown: Boolean): Boolean =
+    !trustChecked && !warningShown
+
+/**
+ * Drops trust records for credentials [provider] no longer carries (key
+ * rotated or removed). Without this, re-adding an old key later would
+ * silently resurrect trust granted to it before the rotation.
+ */
+internal fun Settings.withoutOrphanProviderTrusts(provider: ProviderSetting): Settings {
+    val currentIds = provider.resolvedCredentials().map { it.credentialId }.toSet()
+    val kept = freeRouter.providerTrusts.filterNot {
+        it.providerId == provider.id && it.credentialId !in currentIds
+    }
+    return if (kept.size == freeRouter.providerTrusts.size) {
+        this
+    } else {
+        copy(freeRouter = freeRouter.copy(providerTrusts = kept))
+    }
 }
 
 /**
@@ -161,10 +298,16 @@ internal fun Settings.applyChatTrustChoice(
     typedKey: String,
     currentlyTrusted: Boolean,
     trustChecked: Boolean,
-): Settings = when {
-    trustChecked && currentlyTrusted && typedKey == savedKey -> this
-    trustChecked -> enableChatTrust(provider)
-    else -> withProviderTrust(provider, chat = false)
+): Settings {
+    // Saving is where a rotation lands: trust of credentials the provider
+    // no longer carries is orphaned and removed, so the old key coming
+    // back later needs a fresh choice instead of resurrecting trust.
+    val pruned = withoutOrphanProviderTrusts(provider)
+    return when {
+        trustChecked && currentlyTrusted && typedKey == savedKey -> pruned
+        trustChecked -> pruned.enableChatTrust(provider)
+        else -> pruned.withProviderTrust(provider, chat = false)
+    }
 }
 
 /** Whether this provider currently carries a usable credential. */

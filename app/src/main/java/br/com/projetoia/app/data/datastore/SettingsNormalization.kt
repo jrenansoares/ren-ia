@@ -3,6 +3,7 @@ package br.com.projetoia.app.data.datastore
 import br.com.projetoia.app.data.ai.ConsentScope
 import br.com.projetoia.app.data.ai.ProviderTrustSource
 import br.com.projetoia.app.data.ai.hasUsableCredential
+import br.com.projetoia.app.data.ai.hasUserChatTrustForCredential
 import br.com.projetoia.app.data.ai.isKeylessAnonymousProvider
 import br.com.projetoia.app.data.ai.withProviderTrustForCredentials
 import br.com.projetoia.app.data.ai.legacyModelCheckFingerprint
@@ -17,6 +18,7 @@ internal fun Settings.normalized(): Settings =
     // Legacy consent and legacy health proof compare stored fingerprints against
     // the configuration exactly as loaded, before defaults/context migration rewrite it.
     withLegacyConsentsMigrated()
+        .withKeylessNoticeMigration()
         .withProviderTrustMigration()
         .withLegacyHealthTelemetryMigrated()
         .withLegacyContextUnknown()
@@ -25,15 +27,18 @@ internal fun Settings.normalized(): Settings =
         .withValuesInRange()
 
 /**
- * Legacy broad authorizations become scoped consents only when the stored
- * fingerprint proves the exact same configuration — and therefore the same
- * single credential — that the user authorized: PROBE + CHAT only, never
- * PROGRAMMING and never future models. A multi-key field is ambiguous (the
- * legacy grant cannot prove which key it covered), and a fingerprint
- * mismatch means the key/endpoint/model changed since authorization; in
- * both cases nothing is granted and the user re-authorizes explicitly.
- * Legacy fields are cleared either way so migration runs once and
- * revocation stays revoked.
+ * Legacy authorizations are preserved only when the stored fingerprint
+ * proves the exact same configuration — and therefore the same single
+ * credential — that the user authorized, and only as MIGRATION-source
+ * chat trust, never USER trust and never PROGRAMMING. A single-model
+ * cost acknowledgement in particular must not scale up into user trust
+ * for the whole provider: unknown-price models stay out of Automatic
+ * until the user confirms provider trust themselves (readable
+ * non-positive prices carry their own cost evidence). A multi-key field
+ * is ambiguous (the legacy grant cannot prove which key it covered),
+ * and a fingerprint mismatch means the key/endpoint/model changed since
+ * authorization; in both cases nothing is granted. Legacy fields are
+ * cleared either way so migration runs once and revocation stays revoked.
  */
 private fun Settings.withLegacyConsentsMigrated(): Settings {
     if (freeRouter.providerAuthorizations.isEmpty() && freeRouter.costAcknowledgements.isEmpty()) return this
@@ -41,20 +46,30 @@ private fun Settings.withLegacyConsentsMigrated(): Settings {
     providers.forEach { provider ->
         val credentials = provider.resolvedCredentials()
         val singleCredential = credentials.singleOrNull() ?: return@forEach
+        // Migration never downgrades trust the user already granted.
+        if (migrated.hasUserChatTrustForCredential(provider, singleCredential.credentialId)) {
+            return@forEach
+        }
         val broadProven = freeRouter.providerAuthorizations.any { authorization ->
             authorization.providerId == provider.id &&
                 (authorization.fingerprint == legacyProviderConnectionFingerprint(provider) ||
                     authorization.fingerprint == providerConnectionFingerprint(provider))
         }
         if (broadProven) {
-            migrated = migrated.withProviderTrustForCredentials(provider, setOf(singleCredential.credentialId), chat = true)
+            migrated = migrated.withProviderTrustForCredentials(
+                provider, setOf(singleCredential.credentialId), chat = true,
+                source = ProviderTrustSource.MIGRATION,
+            )
         }
         freeRouter.costAcknowledgements.filter { it.providerId == provider.id }.forEach { ack ->
             val model = provider.models.firstOrNull { it.id == ack.modelId } ?: return@forEach
             val proven = ack.fingerprint == legacyModelCheckFingerprint(provider, model) ||
                 ack.fingerprint == modelCheckFingerprint(singleCredential.provider, model)
             if (proven) {
-                migrated = migrated.withProviderTrustForCredentials(provider, setOf(singleCredential.credentialId), chat = true)
+                migrated = migrated.withProviderTrustForCredentials(
+                    provider, setOf(singleCredential.credentialId), chat = true,
+                    source = ProviderTrustSource.MIGRATION,
+                )
             }
         }
     }
@@ -68,57 +83,72 @@ private fun Settings.withLegacyConsentsMigrated(): Settings {
 }
 
 /**
- * Modelos v2 migration, once: providers the user already configured with a
- * key gain chat trust so automatic chat works on first open instead of
- * falling into an empty pool that demands per-model reconsent. A one-time
- * visible notice explains the change and where to revoke it. Programming
- * trust is only preserved for credentials that already held a PROGRAMMING
- * grant — sending code never gains trust silently. The done flag means a
- * later revocation is never re-granted by normalization, and providers
- * connected after the migration need their own confirmation at save time.
+ * First-use keyless notice, resolved once. A clean install (factory
+ * defaults only: no configured credential, no trust/check/catalog/
+ * telemetry history, trust migration not yet done) starts undismissed,
+ * so the ChatPage notice shows and keyless contact waits for it. Any
+ * evidence of prior use marks it dismissed: an upgrade is never blocked
+ * retroactively for a notice that did not exist when they started.
+ */
+private fun Settings.withKeylessNoticeMigration(): Settings {
+    if (freeRouter.keylessNoticeDismissed != null) return this
+    val priorUse = freeRouter.providerTrustMigrationDone ||
+        freeRouter.providerTrusts.isNotEmpty() ||
+        freeRouter.modelChecks.isNotEmpty() ||
+        freeRouter.catalogs.isNotEmpty() ||
+        freeRouter.routeTelemetry.isNotEmpty() ||
+        freeRouter.excludedModelIds.isNotEmpty() ||
+        providers.any { !isKeylessAnonymousProvider(it) && it.hasUsableCredential() }
+    return copy(freeRouter = freeRouter.copy(keylessNoticeDismissed = priorUse))
+}
+
+/**
+ * Modelos v2 migration, once. It grants nothing on its own: chat trust is
+ * the user's confirmation to give per provider, so a configured key never
+ * becomes trusted for automatic chat by upgrading, and a router the user
+ * turned off (enabled / automaticManagement / selectionMode) stays exactly
+ * as stored. The only preservation is Programming trust for a credential
+ * that already held an explicit provider-wide PROGRAMMING grant
+ * (modelId == null && includeFutureModels); a single-model consent never
+ * scales up to the whole provider. Configured providers get a one-time
+ * visible notice asking the user to confirm trust themselves; background
+ * probes wait for that notice. The done flag means migration runs once
+ * and a later revocation is never re-granted by normalization.
  */
 private fun Settings.withProviderTrustMigration(now: Long = System.currentTimeMillis()): Settings {
     if (freeRouter.providerTrustMigrationDone) return this
     var migrated = this
-    var grantedChat = false
+    var hasConfiguredProvider = false
     providers.forEach { provider ->
         if (!provider.enabled || !provider.hasUsableCredential()) return@forEach
         if (isKeylessAnonymousProvider(provider)) return@forEach
+        hasConfiguredProvider = true
         provider.resolvedCredentials().forEach { credential ->
-            val hadProgramming = freeRouter.routeConsents.any { consent ->
+            val hadBroadProgramming = freeRouter.routeConsents.any { consent ->
                 consent.providerId == provider.id &&
                     consent.credentialId == credential.credentialId &&
+                    consent.modelId == null &&
+                    consent.includeFutureModels &&
                     ConsentScope.PROGRAMMING in consent.scopes
             }
-            migrated = migrated.withProviderTrustForCredentials(
-                provider = provider,
-                credentialIds = setOf(credential.credentialId),
-                chat = true,
-                programming = if (hadProgramming) true else null,
-                source = ProviderTrustSource.MIGRATION,
-                now = now,
-            )
-            grantedChat = true
+            if (hadBroadProgramming) {
+                migrated = migrated.withProviderTrustForCredentials(
+                    provider = provider,
+                    credentialIds = setOf(credential.credentialId),
+                    // chat = null: preserve whatever exists, grant nothing.
+                    chat = null,
+                    programming = true,
+                    source = ProviderTrustSource.MIGRATION,
+                    now = now,
+                )
+            }
         }
     }
     return migrated.copy(
         freeRouter = migrated.freeRouter.copy(
             providerTrustMigrationDone = true,
             providerTrustNoticePending =
-                migrated.freeRouter.providerTrustNoticePending || grantedChat,
-            // Automatic chat on from first open when trust was granted;
-            // a pinned model stays pinned, the old preferred hybrid
-            // becomes plain Automatic (manual model = visible fallback).
-            enabled = migrated.freeRouter.enabled || grantedChat,
-            automaticManagement = migrated.freeRouter.automaticManagement || grantedChat,
-            selectionMode = if (
-                grantedChat &&
-                migrated.freeRouter.selectionMode == br.com.projetoia.app.data.ai.ModelSelectionMode.PREFERRED
-            ) {
-                br.com.projetoia.app.data.ai.ModelSelectionMode.AUTO
-            } else {
-                migrated.freeRouter.selectionMode
-            },
+                migrated.freeRouter.providerTrustNoticePending || hasConfiguredProvider,
             // Per-model consent records are converted/neutralized; do not
             // keep them as a second source of truth.
             routeConsents = emptyList(),
@@ -285,6 +315,18 @@ internal fun Settings.withoutInvalidReferences(): Settings {
     val validLorebookIds = settings.lorebooks.map { it.id }.toSet()
     val validQuickMessageIds = settings.quickMessages.map { it.id }.toSet()
     val validModelIds by lazy { settings.providers.flatMap { it.models }.mapTo(HashSet()) { it.id } }
+    // Precomputed membership sets: filtering thousands of free-router
+    // records with providers.any { models.any {} } per record is quadratic
+    // and ran on every settings load after a big upgrade (20x300).
+    val validProviderIds = settings.providers.mapTo(HashSet()) { it.id }
+    val validProviderModelPairs = settings.providers.flatMapTo(HashSet()) { provider ->
+        provider.models.map { model -> provider.id to model.id }
+    }
+    val validCredentialPairs by lazy {
+        settings.providers.flatMapTo(HashSet()) { provider ->
+            provider.resolvedCredentials().map { provider.id to it.credentialId }
+        }
+    }
     val asrProviders = settings.asrProviders.distinctBy { it.id }
     return settings.copy(
         providers = settings.providers.distinctBy { it.id }.map { provider ->
@@ -313,31 +355,31 @@ internal fun Settings.withoutInvalidReferences(): Settings {
         ttsProviders = settings.ttsProviders.distinctBy { it.id },
         asrProviders = asrProviders,
         selectedASRProviderId = settings.selectedASRProviderId
-            ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
+            ?.takeIf { id -> id in asrProviders.mapTo(HashSet()) { it.id } }
             ?: asrProviders.firstOrNull()?.id,
         favoriteModels = settings.favoriteModels.filter { it in validModelIds },
         freeRouter = settings.freeRouter.copy(
             excludedModelIds = settings.freeRouter.excludedModelIds.filter { it in validModelIds }.distinct(),
-            catalogs = settings.freeRouter.catalogs.filter { item -> settings.providers.any { it.id == item.providerId } }.distinctBy { it.providerId },
-            providerAuthorizations = settings.freeRouter.providerAuthorizations.filter { item -> settings.providers.any { it.id == item.providerId } }.distinctBy { it.providerId },
-            routeHealth = settings.freeRouter.routeHealth.filter { item -> settings.providers.any { p -> p.id == item.providerId && p.models.any { it.id == item.modelId } } }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) },
+            catalogs = settings.freeRouter.catalogs.filter { item -> item.providerId in validProviderIds }.distinctBy { it.providerId },
+            providerAuthorizations = settings.freeRouter.providerAuthorizations.filter { item -> item.providerId in validProviderIds }.distinctBy { it.providerId },
+            routeHealth = settings.freeRouter.routeHealth.filter { item -> (item.providerId to item.modelId) in validProviderModelPairs }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) },
             costAcknowledgedModelIds = settings.freeRouter.costAcknowledgedModelIds.filter { it in validModelIds }.distinct(),
             costAcknowledgements = settings.freeRouter.costAcknowledgements.filter { acknowledgement ->
-                settings.providers.any { provider ->
-                    provider.id == acknowledgement.providerId && provider.models.any { model -> model.id == acknowledgement.modelId }
-                }
+                (acknowledgement.providerId to acknowledgement.modelId) in validProviderModelPairs
             }.distinctBy { Triple(it.providerId, it.modelId, it.fingerprint) },
+            // Trust belongs to one exact credential: a record whose
+            // credential the provider no longer carries (key rotated or
+            // removed) is orphaned and dropped, so re-adding the old key
+            // later cannot resurrect trust without a fresh choice.
             providerTrusts = settings.freeRouter.providerTrusts.filter { trust ->
-                settings.providers.any { it.id == trust.providerId }
+                (trust.providerId to trust.credentialId) in validCredentialPairs
             }.distinctBy { it.providerId to it.credentialId },
             routeConsents = settings.freeRouter.routeConsents.filter { consent ->
-                settings.providers.any { provider ->
-                    provider.id == consent.providerId &&
-                        (consent.modelId == null || provider.models.any { it.id == consent.modelId })
-                }
+                consent.providerId in validProviderIds &&
+                    (consent.modelId == null || (consent.providerId to consent.modelId) in validProviderModelPairs)
             }.distinctBy { Triple(it.providerId, it.credentialId, it.modelId) },
             modelChecks = settings.freeRouter.modelChecks.filter { check ->
-                settings.providers.any { provider -> provider.id == check.providerId && provider.models.any { it.id == check.modelId } }
+                (check.providerId to check.modelId) in validProviderModelPairs
             }.distinctBy { Triple(it.providerId, it.modelId, it.credentialId) }.map { check ->
                 if (check.toolLevel == null) {
                     val migratedLevel = if (check.toolsVerified) {
@@ -354,19 +396,15 @@ internal fun Settings.withoutInvalidReferences(): Settings {
                 }
             },
             quotaStates = settings.freeRouter.quotaStates.filter { state ->
-                settings.providers.any { provider ->
-                    provider.id == state.providerId &&
-                        (state.modelId == null || provider.models.any { it.id == state.modelId })
-                }
+                state.providerId in validProviderIds &&
+                    (state.modelId == null || (state.providerId to state.modelId) in validProviderModelPairs)
             }.distinctBy { Triple(it.providerId, it.credentialId, it.modelId) },
             routeTelemetry = settings.freeRouter.routeTelemetry.filter { stats ->
-                settings.providers.any { provider ->
-                    provider.id == stats.providerId && provider.models.any { it.id == stats.modelId }
-                }
+                (stats.providerId to stats.modelId) in validProviderModelPairs
             }.distinctBy { listOf(it.providerId, it.credentialId, it.modelId, it.mode, it.inputBucket) },
             probeBudget = settings.freeRouter.probeBudget.copy(
                 records = settings.freeRouter.probeBudget.records.filter { record ->
-                    settings.providers.any { it.id == record.providerId }
+                    record.providerId in validProviderIds
                 },
             ),
             modelQualityOverrides = settings.freeRouter.modelQualityOverrides

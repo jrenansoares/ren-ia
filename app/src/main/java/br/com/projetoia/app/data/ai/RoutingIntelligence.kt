@@ -92,7 +92,7 @@ internal fun Settings.routeHealth(provider: ProviderSetting, model: Model): Mode
     // matches any of its credentials (provider-level UI), never just the first.
     val credentials = provider.resolvedCredentials()
     val candidates = routeRecordIndex(
-        freeRouter.routeHealth, freeRouter.routeHealth, { it.providerId }, { it.modelId },
+        freeRouter.routeHealth, "health", freeRouter.routeHealth, { it.providerId }, { it.modelId },
     )[provider.id to model.id].orEmpty()
     val fingerprintByCredential = HashMap<String, String>()
     var legacyFingerprint: String? = null
@@ -245,12 +245,12 @@ internal fun Settings.recordRouteObservation(route: FreeRoute, observation: Rout
         }
     }
 
-    // 429/Retry-After and 401 cooldowns persist per credential (modelId ==
-    // null) so they survive restart and bind every route on that key, not
-    // only the model that happened to be probed.
-    if (!effectiveSucceeded && (effectiveScope == CooldownScope.CREDENTIAL ||
-            classification?.failureClass == FailureClass.RATE_LIMIT)
-    ) {
+    // Only an explicitly credential-scoped failure (401/402, or a
+    // classification that says so) persists a per-credential cooldown
+    // (modelId == null) binding every route on that key. A 429 stays
+    // route/model-scoped above: one model hitting its limit must not
+    // cool down the whole credential and its sibling models.
+    if (!effectiveSucceeded && effectiveScope == CooldownScope.CREDENTIAL) {
         val prevCredQuota = quotaStates.lastOrNull {
             it.providerId == provider.id && it.credentialId == credential.credentialId && it.modelId == null
         }

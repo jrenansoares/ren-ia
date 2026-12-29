@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,9 +83,10 @@ import me.rerere.hugeicons.stroke.MessageAdd01
 import br.com.projetoia.app.R
 import br.com.projetoia.app.Screen
 import br.com.projetoia.app.data.ai.ModelSelectionMode
-import br.com.projetoia.app.data.ai.hasChatTrust
-import br.com.projetoia.app.data.ai.hasNonPositiveReadablePricing
-import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
+import br.com.projetoia.app.data.ai.chatSelectorMode
+import br.com.projetoia.app.data.ai.isAutomaticModeSelected
+import br.com.projetoia.app.data.ai.keylessNoticePending
+import br.com.projetoia.app.data.ai.needsManualCostWarning
 import br.com.projetoia.app.data.ai.programmingRoutes
 import br.com.projetoia.app.data.ai.voiceModeAllowed
 import br.com.projetoia.app.data.ai.withAutomaticChatMode
@@ -96,7 +98,6 @@ import br.com.projetoia.app.data.model.isAwaitingToolApproval
 import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.data.datastore.findProvider
-import br.com.projetoia.app.data.datastore.getSelectedASRProvider
 import br.com.projetoia.app.data.files.FilesManager
 import br.com.projetoia.app.data.model.Assistant
 import br.com.projetoia.app.data.model.Conversation
@@ -354,19 +355,27 @@ private fun ChatPageContent(
     // Programming picker stays restricted to eligible code routes. Chat
     // picker shows every model: the selected one is the manual model
     // (pinned, or visible fallback in Automatic), warned on unknown cost.
-    val routeModelIds = remember(setting, conversation.config?.programmingMode, currentChatModel?.id) {
-        if (conversation.config?.programmingMode == true) {
-            setting.programmingRoutes(preferredModelId = currentChatModel?.id).mapTo(HashSet()) { it.model.id }
+    // programmingRoutes() walks the whole catalog; computing it in
+    // remember{} ran it on main every settings change. Compute on Default
+    // and keep the previous set while recomputing, so the programming
+    // picker never flashes ineligible models.
+    var routeModelIds by remember { mutableStateOf<Set<kotlin.uuid.Uuid>?>(null) }
+    LaunchedEffect(setting, conversation.config?.programmingMode, currentChatModel?.id) {
+        routeModelIds = if (conversation.config?.programmingMode == true) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                setting.programmingRoutes(preferredModelId = currentChatModel?.id).mapTo(HashSet()) { it.model.id }
+            }
         } else {
             null
         }
     }
-    val modelPickerProviders = remember(setting.providers, routeModelIds) {
-        if (routeModelIds == null) {
+    val pickerRouteModelIds = routeModelIds
+    val modelPickerProviders = remember(setting.providers, pickerRouteModelIds) {
+        if (pickerRouteModelIds == null) {
             setting.providers.sortedBy(::providerFallbackPriority)
         } else {
             setting.providers.sortedBy(::providerFallbackPriority).map { provider ->
-                provider.copyProvider(models = provider.models.filter { it.id in routeModelIds })
+                provider.copyProvider(models = provider.models.filter { it.id in pickerRouteModelIds })
             }
         }
     }
@@ -437,6 +446,57 @@ private fun ChatPageContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().widthIn(max = 768.dp)) {
+                        if (setting.keylessNoticePending()) {
+                            // First use: honest keyless notice. No keyless
+                            // provider is contacted (boot probes or the
+                            // first automatic message) until dismissed.
+                            Surface(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                shape = MaterialTheme.shapes.medium,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.ren_keyless_notice_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        stringResource(R.string.ren_keyless_notice_body),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                settingsStore.update { latest ->
+                                                    latest.copy(
+                                                        freeRouter = latest.freeRouter.copy(
+                                                            keylessNoticeDismissed = true,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }) { Text(stringResource(R.string.ren_keyless_notice_dismiss)) }
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                settingsStore.update { latest ->
+                                                    latest.copy(
+                                                        freeRouter = latest.freeRouter.copy(
+                                                            keylessNoticeDismissed = true,
+                                                            keylessStartersEnabled = false,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }) { Text(stringResource(R.string.ren_keyless_notice_turn_off)) }
+                                    }
+                                }
+                            }
+                        }
                         if (setting.freeRouter.providerTrustNoticePending) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth()
@@ -550,12 +610,10 @@ private fun ChatPageContent(
                         val provider = model.findProvider(setting.providers)
                         val warnCost = conversation.config?.programmingMode != true &&
                             provider != null &&
-                            !setting.isConfirmedFreeProbe(provider, model) &&
-                            (!setting.hasChatTrust(provider) || !hasNonPositiveReadablePricing(model))
+                            setting.needsManualCostWarning(provider, model)
                         if (warnCost) pendingManualModel = model else vm.setChatModel(model)
                     },
-                    automaticSelected = setting.freeRouter.enabled &&
-                        setting.freeRouter.selectionMode != ModelSelectionMode.PINNED,
+                    automaticSelected = setting.isAutomaticModeSelected(),
                     onSelectAutomatic = if (conversation.config?.programmingMode == true) {
                         null
                     } else {
@@ -564,6 +622,14 @@ private fun ChatPageContent(
                                 settingsStore.update { latest -> latest.withAutomaticChatMode() }
                             }
                         }
+                    },
+                    selectorMode = setting.chatSelectorMode(
+                        programmingConversation = conversation.config?.programmingMode == true,
+                    ),
+                    onOpenProgramming = if (conversation.config?.programmingMode == true) {
+                        null
+                    } else {
+                        { programmingOpenRequest++ }
                     },
                     onUpdateAssistant = vm::updateAssistant,
                     onMoreClick = {
@@ -643,9 +709,7 @@ private fun ChatPageContent(
                 onConversationSystemPromptChange = { newPrompt ->
                     vm.updateConversationSystemPrompt(newPrompt)
                 },
-                onOpenProgramming = { programmingOpenRequest++ },
-                onOpenProjects = { navController.navigate(Screen.Workspaces) },
-                onOpenConnections = { navController.navigate(Screen.Connections) },
+
                     )
                 }
             }
@@ -660,7 +724,6 @@ private fun ChatPageContent(
                 chatModel = currentChatModel,
                 vm = vm,
                 attachmentPickerActions = attachmentPickerActions,
-                onStartVoiceMode = onStartVoiceMode,
                 onOpenProgramming = {
                     showFilesSheet = false
                     programmingOpenRequest++
@@ -680,13 +743,9 @@ private fun ChatFilesPickerSheet(
     chatModel: Model?,
     vm: ChatVM,
     attachmentPickerActions: ChatAttachmentPickerActions,
-    onStartVoiceMode: () -> Unit,
     onOpenProgramming: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val voiceState by vm.voiceSession.state.collectAsStateWithLifecycle()
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
     var showCompressDialog by remember { mutableStateOf(false) }
 
     fun dismissAll() {
@@ -731,18 +790,6 @@ private fun ChatFilesPickerSheet(
             onPickAudio = attachmentPickerActions.onPickAudio,
             onPickFile = attachmentPickerActions.onPickFile,
             onSketch = attachmentPickerActions.onSketch,
-            onStartVoiceMode = if (
-                setting.getSelectedASRProvider()?.supportsServerVadVoiceMode == true &&
-                conversation.voiceModeAllowed &&
-                voiceState.phase == VoicePhase.Off
-            ) {
-                {
-                    dismissAll()
-                    focusManager.clearFocus(force = true)
-                    keyboardController?.hide()
-                    onStartVoiceMode()
-                }
-            } else null,
             onOpenProgramming = {
                 dismissAll()
                 onOpenProgramming()
@@ -810,14 +857,18 @@ private fun TopBar(
                     stringResource(R.string.ren_mode_pinned) + " · " + chatModel.displayName
                 settings.freeRouter.enabled -> {
                     // Pool evaluation over real data is heavy; never on main.
-                    val readyCount by produceState(0, settings) {
+                    val readyCount by produceState(-1, settings) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                             settings.evaluateAutomaticRoutes(RouteHardFilterSpec())
                                 .eligible.map { it.model.id }.distinct().size
                         }
                     }
-                    if (readyCount > 0) {
-                        stringResource(R.string.ren_mode_automatic_ready, readyCount)
+                    if (readyCount >= 0) {
+                        pluralStringResource(
+                            R.plurals.ren_mode_automatic_ready_plural,
+                            readyCount,
+                            readyCount,
+                        )
                     } else {
                         stringResource(R.string.ren_mode_automatic)
                     }

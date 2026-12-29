@@ -6,10 +6,7 @@ import me.rerere.hugeicons.stroke.ArrowDown01
 import me.rerere.hugeicons.stroke.ArrowUp01
 import me.rerere.hugeicons.stroke.ArrowDownDouble
 import me.rerere.hugeicons.stroke.ArrowUpDouble
-import me.rerere.hugeicons.stroke.Codesandbox
 import me.rerere.hugeicons.stroke.CursorPointer01
-import me.rerere.hugeicons.stroke.Folder01
-import me.rerere.hugeicons.stroke.Key01
 import me.rerere.hugeicons.stroke.Search01
 import me.rerere.hugeicons.stroke.Cancel01
 import br.com.projetoia.app.ui.modifier.ImmediateContent as MaterialAnimatedContent
@@ -32,13 +29,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -155,9 +151,6 @@ fun ChatList(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
-    onOpenProgramming: (() -> Unit)? = null,
-    onOpenProjects: (() -> Unit)? = null,
-    onOpenConnections: (() -> Unit)? = null,
 ) {
     AnimatedContent(
         targetState = previewMode,
@@ -200,9 +193,6 @@ fun ChatList(
                 onToolAnswer = onToolAnswer,
                 onToggleFavorite = onToggleFavorite,
                 onConversationSystemPromptChange = onConversationSystemPromptChange,
-                onOpenProgramming = onOpenProgramming,
-                onOpenProjects = onOpenProjects,
-                onOpenConnections = onOpenConnections,
             )
         }
     }
@@ -252,9 +242,6 @@ private fun ChatListNormal(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
-    onOpenProgramming: (() -> Unit)? = null,
-    onOpenProjects: (() -> Unit)? = null,
-    onOpenConnections: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
@@ -385,43 +372,34 @@ private fun ChatListNormal(
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center,
                         )
-                        val quickActions = buildList {
-                            onOpenProgramming?.let { add(Triple(HugeIcons.Codesandbox, R.string.programming_title, it)) }
-                            onOpenProjects?.let { add(Triple(HugeIcons.Folder01, R.string.projeto_drawer_projects, it)) }
-                            onOpenConnections?.let { add(Triple(HugeIcons.Key01, R.string.projeto_connections, it)) }
-                        }
-                        if (quickActions.isNotEmpty()) {
-                            @OptIn(ExperimentalLayoutApi::class)
-                            FlowRow(
-                                modifier = Modifier.padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                quickActions.forEach { (icon, labelRes, onClick) ->
-                                    Surface(
-                                        onClick = onClick,
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Text(
-                                                text = stringResource(labelRes),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                    }
+                        // Opening without chips (Parte 3): plain suggestion
+                        // rows that fill the input field; the field below
+                        // stays the single main action.
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf(
+                                R.string.projeto_chat_suggestion_code,
+                                R.string.projeto_chat_suggestion_project,
+                                R.string.projeto_chat_suggestion_explain,
+                                R.string.projeto_chat_suggestion_write,
+                            ).forEach { suggestionRes ->
+                                val suggestion = stringResource(suggestionRes)
+                                Surface(
+                                    onClick = { onClickSuggestion(suggestion) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = suggestion,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    )
                                 }
                             }
                         }

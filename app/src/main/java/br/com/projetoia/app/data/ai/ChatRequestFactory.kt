@@ -301,15 +301,24 @@ class ChatRequestFactory(
             selectionMode != ModelSelectionMode.PINNED && automatic == null &&
             !settings.keylessStartersAllowed(model.findProvider(settings.providers))
         ) {
-            error(context.getString(R.string.projeto_router_empty))
+            error(
+                context.getString(
+                    if (settings.keylessNoticePending()) {
+                        R.string.ren_keyless_notice_pending_error
+                    } else {
+                        R.string.projeto_router_empty
+                    },
+                ),
+            )
         }
         val fullProvider = model.findProvider(settings.providers) ?: error("Provider not found")
         // Manual/pinned execution uses one explicit credential copy, never
-        // the multi-key field. A manually selected chat model is the user's
-        // explicit choice and runs even without provider trust (unknown
-        // cost is warned at selection time); Programming fails closed
-        // without Programming trust, and the model is never silently
-        // swapped either way.
+        // the multi-key field. A pinned (or router-off manual) chat model
+        // is the user's explicit choice and runs even without provider
+        // trust (unknown cost is warned at selection time); inside
+        // Automatic the gate below stops an empty-pool turn instead.
+        // Programming fails closed without Programming trust, and the
+        // model is never silently swapped either way.
         val provider = settings.explicitProviderCopy(
             fullProvider,
             model,
@@ -317,8 +326,11 @@ class ChatRequestFactory(
             requireConsent = programming,
         ) ?: error(context.getString(R.string.projeto_router_no_consent))
         // Visible manual fallback: in Automatic mode the manually selected
-        // usable model is the last attempt after the pool exhausts, even
-        // with unknown/paid cost (explicit choice, warned at selection).
+        // usable model is the last attempt after the pool exhausts — but
+        // only when it is confirmed-free or covered by current trust
+        // sufficient for its cost, and never when user-excluded. It is
+        // automatic spending, so paid/unknown-untrusted cost does not ride
+        // in on an old manual selection; revoking trust disarms it.
         // Pinned never swaps and Programming never falls back to manual.
         val manualFallbackRoute = if (
             !programming && settings.freeRouter.enabled &&
@@ -336,7 +348,13 @@ class ChatRequestFactory(
             ) {
                 settings.explicitProviderCopy(
                     manualFullProvider, manualModel, ConsentScope.CHAT, requireConsent = false,
-                )?.let { credentialCopy ->
+                )?.takeIf { credentialCopy ->
+                    settings.isManualFallbackAllowed(
+                        manualFullProvider,
+                        credentialCopy.resolvedCredentials().singleOrNull()?.credentialId.orEmpty(),
+                        manualModel,
+                    )
+                }?.let { credentialCopy ->
                     FreeRoute(
                         provider = credentialCopy,
                         model = manualModel,
@@ -354,6 +372,18 @@ class ChatRequestFactory(
             }
         } else {
             null
+        }
+        // R1: Automatic with an empty pool and no allowed manual fallback
+        // fails visibly here. The selected model (paid, unknown without
+        // current trust, or user-excluded) never runs directly outside
+        // the cost policy; an explicit pin above already proceeded.
+        if (!programming && !settings.automaticChatTurnMayProceed(
+                selectionMode = selectionMode,
+                automaticPoolEmpty = automatic == null,
+                manualFallbackAvailable = manualFallbackRoute != null,
+            )
+        ) {
+            error(context.getString(R.string.projeto_router_empty))
         }
         return ChatTurnContext(
             settings = settings,
@@ -451,13 +481,12 @@ class ChatRequestFactory(
             } else {
                 automaticCandidates
             }
-            // Empty pool and no manual fallback: run the selected/starter
-            // model directly instead of an empty router killing the turn.
-            // With a manual fallback the router runs it as the visible
-            // last attempt, saying automatic routing exhausted.
-            if (candidates.isEmpty() && !turn.programmingMode && turn.automaticChatRoutes.isEmpty()) {
-                null
-            } else FreeRoutingProvider(
+            // R1: no direct-run lane inside Automatic. With a manual
+            // fallback the router runs it as the visible last attempt;
+            // with no candidate at all the empty router fails visibly
+            // instead of running turn.providerSetting/model outside the
+            // cost policy (createContext already errors on that turn).
+            FreeRoutingProvider(
                 { setting -> usageRecorder.wrap(providerManager.getProviderByType(setting), usageTag) },
                 candidates,
                 processingStatus,
@@ -562,6 +591,9 @@ class ChatRequestFactory(
                             requireTools = turn.tools.isNotEmpty(),
                             requireVision = compressionNeedsVision,
                             messages = requestMessages,
+                            // Long history never goes to an unknown/small
+                            // keyless window as a last resort.
+                            allowUnknownContextLastResort = false,
                         )
                     }).filter {
                         turn.settings.freeRouter.selectionMode != ModelSelectionMode.PINNED ||

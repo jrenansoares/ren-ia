@@ -4,7 +4,7 @@
   <string name="assistant_page_default_assistant">Assistente</string>
   <string name="chat_page_history">Conversas</string>
   <string name="chat_page_new_chat">Nova conversa</string>
-  <string name="setting_page_providers">Conexões de IA</string>
+  <string name="setting_page_providers">Provedores</string>
   <string name="setting_page_providers_desc">Adicione e configure seus provedores</string>
   <string name="setting_page_preferences">Preferências</string>
   <string name="setting_page_preferences_desc">Tema, notificações e opções gerais</string>
@@ -38,7 +38,7 @@
   <string name="projeto_workspace">Seu espaço de trabalho</string>
   <string name="projeto_projects">Projetos e terminal</string>
   <string name="projeto_projects_desc">Arquivos, ambiente Linux e execução de comandos</string>
-  <string name="projeto_connections">Chaves de IA</string>
+  <string name="projeto_connections">Provedores</string>
   <string name="projeto_connections_desc">Escolha o serviço e cole sua chave</string>
   <string name="projeto_router">Roteamento automático de IAs</string>
   <string name="projeto_router_desc">Modos, confiança por provedor e diagnóstico</string>
@@ -88,7 +88,7 @@
   <string name="projeto_drawer_projects">Projetos</string>
   <string name="projeto_drawer_saved">Salvos</string>
   <string name="projeto_drawer_routing">Roteamento</string>
-  <string name="projeto_drawer_stats">Uso e estatísticas</string>
+  <string name="projeto_drawer_stats">Análises</string>
   <string name="projeto_drawer_backup">Backup</string>
   <string name="pinned_chats">Fixados</string>
   <string name="chat_page_today">Hoje</string>
@@ -219,6 +219,7 @@
   <string name="projeto_router_price_free">Gratuito confirmado</string>
   <string name="projeto_router_price_confirmed">Provedor confiável</string>
   <string name="projeto_router_price_unknown">Custo desconhecido (só manual)</string>
+  <string name="projeto_router_price_paid">Preço pago ou ilegível (só manual)</string>
   <string name="projeto_model_checks_search">Buscar provedores ou modelos</string>
   <string name="projeto_model_checks_state_running">Verificando…</string>
   <string name="projeto_model_checks_state_ok">Respondeu · %1$d ms</string>
@@ -277,7 +278,8 @@
   <string name="projeto_repositories_legacy_search">Esta integração de busca salva não é mais compatível. Remova-a e escolha outro serviço de busca.</string>
   <string name="about_page_license_desc">Licença do projeto e créditos obrigatórios do código-fonte</string>
   <string name="about_page_license_notice_title">Licenças e créditos</string>
-  <string name="about_page_license_notice_body">Este aplicativo contém código modificado do RikkaHub 3.1.1, originalmente licenciado sob AGPL-3.0. Essa licença e os avisos dos componentes incluídos continuam válidos. A marca Projeto IA e as alterações próprias não concedem propriedade exclusiva sobre o código herdado.</string>
+  <string name="about_page_license_notice_body">O Ren é desenvolvido por Renan (Honro). Ele é baseado no RikkaHub 3.1.1 e contém código modificado dele, originalmente licenciado sob AGPL-3.0. Essa licença e os avisos dos componentes incluídos continuam válidos, e o código-fonte correspondente deve permanecer disponível nos termos dela. A marca Ren e as alterações próprias não concedem propriedade exclusiva sobre o código herdado.</string>
+  <string name="about_page_credit">Desenvolvido por Renan (Honro)</string>
   <string name="about_page_source_credit">Ver código-fonte original</string>
   <string name="ren_auto_title">Seleção automática de IAs</string>
   <string name="ren_auto_description">Atualização de catálogo e testes de saúde em segundo plano (no máximo 4 testes por provedor por dia, 12 por dia). Sem aprovação modelo a modelo nem tela de teste obrigatória.</string>
@@ -358,7 +360,7 @@
   <string name="chat_page_select_all">Selecionar tudo</string>
   <string name="chat_page_options">Opções da conversa</string>
   <string name="chat_page_search_clear">Limpar</string>
-  <string name="projeto_drawer_keys_router">Chaves e roteador</string>
+  <string name="projeto_drawer_keys_router">Provedores</string>
   <string name="asr_button_content_description">Reconhecimento de voz</string>
   <string name="asr_button_stop">Parar</string>
   <string name="assistant_page_current_assistant">Assistente atual</string>
@@ -722,7 +724,7 @@
   <string name="ren_mode_title">Modo do chat</string>
   <string name="ren_mode_automatic">Automático</string>
   <string name="ren_mode_automatic_ready">Automático · %1$d modelos prontos</string>
-  <string name="ren_mode_automatic_desc">O app escolhe entre modelos gratuitos e de provedores confiáveis, troca em caso de limite e só então usa seu modelo manual, avisando. Sem chave é serviço gratuito de terceiros: alguns registram a conversa e podem usá-la para melhorar o serviço. Não envie dado pessoal ou confidencial.</string>
+  <string name="ren_mode_automatic_desc">O app escolhe entre modelos gratuitos confirmados e de provedores com sua confiança, e troca em caso de limite. Seu modelo manual só é a reserva visível se for gratuito confirmado ou estiver coberto pela sua confiança vigente; sem rota permitida, o Automático para e avisa em vez de cobrar. Sem chave é serviço gratuito de terceiros: alguns registram a conversa e podem usá-la para melhorar o serviço. Não envie dado pessoal ou confidencial.</string>
   <string name="ren_keyless_starters">Provedores gratuitos sem chave</string>
   <string name="ren_keyless_starters_desc">Kilo, OVH, AI Horde e Pollinations sem cadastro. Alguns registram a conversa e podem usá-la para melhorar o serviço; desligue para nunca usá-los no Automático.</string>
   <string name="ren_mode_pinned">Modelo manual fixado</string>
@@ -735,11 +737,32 @@
   <string name="ren_diag_include">Incluir no automático</string>
   <string name="ren_diag_in_pool">No pool</string>
   <string name="ren_diag_out_pool">Fora: %1$s</string>
-  <string name="ren_migration_notice_title">Chat automático ligado</string>
-  <string name="ren_migration_notice_body">Seus provedores já conectados ganharam confiança para o chat automático, para o chat continuar funcionando sem aprovação modelo a modelo. Modelo gratuito confirmado entra sozinho; modelo com preço pago, nunca. Revise ou revogue a confiança por provedor no diagnóstico.</string>
+  <string name="ren_migration_notice_title">Confirme a confiança dos provedores</string>
+  <string name="ren_migration_notice_body">A atualização não deu confiança automática a nenhum provedor já conectado. Modelo gratuito confirmado entra sozinho no Automático; modelo com preço pago, nunca. Para usar modelos de custo desconhecido no Automático, confirme a confiança de cada provedor no diagnóstico.</string>
   <string name="ren_migration_notice_open">Revisar confiança</string>
   <string name="ren_migration_notice_dismiss">Entendi</string>
+  <string name="ren_keyless_notice_title">O Automático usa provedores gratuitos sem chave</string>
+  <string name="ren_keyless_notice_body">Sem conta nem chave sua, o Automático envia sua conversa a provedores gratuitos de terceiros (como Pollinations, Kilo, OVH e AI Horde). Eles podem registrar a conversa e usá-la para melhorar o serviço. Nada foi enviado a eles ainda. Toque em Entendi para permitir, ou desligue os provedores sem chave e conecte um provedor seu.</string>
+  <string name="ren_keyless_notice_dismiss">Entendi</string>
+  <string name="ren_keyless_notice_turn_off">Desligar sem chave</string>
+  <string name="ren_keyless_notice_pending_error">Leia primeiro o aviso sobre provedores sem chave acima da caixa de mensagem: nada é enviado a eles até você tocar em Entendi ou desligá-los.</string>
   <string name="ren_manual_cost_title">Usar este modelo manualmente?</string>
-  <string name="ren_manual_cost_body">%2$s em %1$s não é gratuito confirmado e o provedor não tem sua confiança para o chat automático. Como seu modelo manual ele pode rodar (inclusive como reserva visível quando o Automático esgotar) e pode consumir cota, créditos ou cobrança na sua conta.</string>
+  <string name="ren_manual_cost_body">%2$s em %1$s não entra no Automático: o preço é pago/ilegível ou o custo é desconhecido sem sua confiança vigente, então também não é a reserva. Fixado como seu modelo manual, ele pode rodar e consumir cota, créditos ou cobrança na sua conta.</string>
   <string name="ren_manual_cost_confirm">Usar manualmente</string>
+
+  <string name="ren_selector_pin">Fixar modelo</string>
+  <string name="ren_selector_pin_desc">Escolha um modelo na lista abaixo. Só ele roda, sem troca em silêncio.</string>
+  <string name="ren_selector_programming_desc">Conversa de código, só com provedores confiados para receber o projeto.</string>
+  <string name="ren_cost_unknown">Custo desconhecido</string>
+  <string name="ren_cost_paid">Pago</string>
+  <string name="ren_trust_save_warning_title">Salvar sem confiança?</string>
+  <string name="ren_trust_save_warning_body">Sem a confiança marcada, %1$s fica fora do Automático. Os modelos dele só rodam se você fixar um manualmente. Dá para conceder a confiança depois, em Provedores.</string>
+  <string name="ren_trust_save_warning_confirm">Salvar sem confiança</string>
+  <string name="ren_drawer_more">Mais</string>
+  <string name="projeto_chat_suggestion_explain">Explique um assunto de forma simples</string>
+  <string name="projeto_chat_suggestion_write">Me ajude a escrever um texto</string>
+  <plurals name="ren_mode_automatic_ready_plural">
+    <item quantity="one">Automático · %1$d modelo pronto</item>
+    <item quantity="other">Automático · %1$d modelos prontos</item>
+  </plurals>
 </resources>

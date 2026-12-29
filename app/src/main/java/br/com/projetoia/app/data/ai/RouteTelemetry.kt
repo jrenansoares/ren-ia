@@ -337,22 +337,37 @@ internal fun migrateLegacyHealthToTelemetry(
     )
 }
 
+// Telemetry lookups run per model during ranking; scanning every stats
+// record per model is quadratic on a big upgrade. Same per-instance index
+// as checks/health (see routeRecordIndex); only the few candidates for
+// this provider+model are fingerprint-checked. Order/last-wins preserved.
+private fun Settings.telemetryCandidates(
+    provider: ProviderSetting,
+    model: Model,
+): List<RouteTelemetryStats> =
+    routeRecordIndex(
+        freeRouter.routeTelemetry, "telemetry", freeRouter.routeTelemetry, { it.providerId }, { it.modelId },
+    )[provider.id to model.id].orEmpty()
+
+// Fingerprint per credential, computed once per lookup: recomputing it
+// per candidate record multiplies identity work by the candidate count
+// (and ephemeral identities are deliberately never memoised).
+private fun ProviderSetting.fingerprintsByCredential(model: Model): Map<String, String> =
+    resolvedCredentials().associate { credential ->
+        credential.credentialId to modelCheckFingerprint(credential.provider, model)
+    }
+
 internal fun Settings.routeTelemetry(
     provider: ProviderSetting,
     model: Model,
     mode: TelemetryMode,
     inputBucket: InputSizeBucket,
 ): RouteTelemetryStats? {
-    val credentials = provider.resolvedCredentials()
-    return freeRouter.routeTelemetry.lastOrNull { stats ->
-        stats.providerId == provider.id &&
-            stats.modelId == model.id &&
-            stats.mode == mode &&
+    val fingerprints = provider.fingerprintsByCredential(model)
+    return telemetryCandidates(provider, model).lastOrNull { stats ->
+        stats.mode == mode &&
             stats.inputBucket == inputBucket &&
-            credentials.any { credential ->
-                credential.credentialId == stats.credentialId &&
-                    stats.fingerprint == modelCheckFingerprint(credential.provider, model)
-            }
+            fingerprints[stats.credentialId] == stats.fingerprint
     }
 }
 
@@ -361,14 +376,9 @@ internal fun Settings.routeTelemetryForMode(
     model: Model,
     mode: TelemetryMode,
 ): List<RouteTelemetryStats> {
-    val credentials = provider.resolvedCredentials()
-    return freeRouter.routeTelemetry.filter { stats ->
-        stats.providerId == provider.id &&
-            stats.modelId == model.id &&
-            stats.mode == mode &&
-            credentials.any { credential ->
-                credential.credentialId == stats.credentialId &&
-                    stats.fingerprint == modelCheckFingerprint(credential.provider, model)
-            }
+    val fingerprints = provider.fingerprintsByCredential(model)
+    return telemetryCandidates(provider, model).filter { stats ->
+        stats.mode == mode &&
+            fingerprints[stats.credentialId] == stats.fingerprint
     }
 }

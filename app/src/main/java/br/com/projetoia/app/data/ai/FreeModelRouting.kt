@@ -38,6 +38,71 @@ import br.com.projetoia.app.data.datastore.findModelById
 import br.com.projetoia.app.data.datastore.findProvider
 import kotlin.uuid.Uuid
 
+/**
+ * Watchdog poll interval: pre-commit it must stay responsive (the silence
+ * budget is the failover deadline), post-commit the ceiling is generous,
+ * so polling every 50ms for a whole generation is pure wakeups — ~1s is
+ * plenty and never exceeds the silence limit itself.
+ */
+internal fun watchdogPollMs(committed: Boolean, silenceLimitMs: Long): Long =
+    if (committed) silenceLimitMs.coerceIn(50L, 1_000L)
+    else (silenceLimitMs / 10).coerceIn(10L, 50L)
+
+/**
+ * Watchdog state shared between the collector and the watchdog coroutine.
+ * Progress, commit and the timeout decision are serialised on one lock:
+ * with bare atomics there was a narrow window where the watchdog computed
+ * silence/limit from a stale snapshot and then cancelled a stream that had
+ * just made progress or just committed (pre-commit budget applied to a
+ * committed stream). Here the decision and its claim are atomic against
+ * progress/commit — whichever side takes the lock first wins, and a
+ * claimed timeout is sticky against late progress.
+ */
+internal class StreamWatchdogState(private val startedNanos: Long) {
+    private val lock = Any()
+    private var committed = false
+    private var timedOut = false
+    private var lastProgressNanos = startedNanos
+
+    fun progress(nowNanos: Long) {
+        synchronized(lock) {
+            if (!timedOut) lastProgressNanos = nowNanos
+        }
+    }
+
+    fun commit() {
+        synchronized(lock) { committed = true }
+    }
+
+    fun isCommitted(): Boolean = synchronized(lock) { committed }
+
+    fun isTimedOut(): Boolean = synchronized(lock) { timedOut }
+
+    /**
+     * Atomically decide and claim a timeout against the latest
+     * progress/commit. Pre-commit the silence budget applies inside an
+     * absolute cap (progress renews silence, never the total deadline);
+     * post-commit only the generous inactivity ceiling applies.
+     */
+    fun checkTimeout(
+        nowNanos: Long,
+        budgetMs: Long,
+        postCommitInactivityMs: Long,
+        preCommitCapMs: Long,
+    ): Boolean = synchronized(lock) {
+        if (timedOut) return true
+        val silenceMs = (nowNanos - lastProgressNanos) / 1_000_000L
+        val limitMs = if (committed) postCommitInactivityMs else budgetMs
+        val preCommitElapsedMs = (nowNanos - startedNanos) / 1_000_000L
+        if (silenceMs > limitMs || (!committed && preCommitElapsedMs > preCommitCapMs)) {
+            timedOut = true
+            true
+        } else {
+            false
+        }
+    }
+}
+
 internal data class FreeRoute(
     /** Provider copy carrying exactly one explicit credential. */
     val provider: ProviderSetting,
@@ -61,9 +126,10 @@ internal data class FreeRoute(
     /**
      * The user's manually selected model, appended after the automatic
      * pool as a visible last attempt when automatic routing exhausts.
-     * Explicit user choice: it may carry unknown/paid cost, so the
-     * automatic cost policy does not apply to this route. Never used in
-     * Programming and never for a pinned model (pin never swaps).
+     * Still automatic spending: ChatRequestFactory only builds it when
+     * confirmed-free or covered by current trust, and eligiblePool
+     * applies the same allowed check as every automatic route. Never
+     * used in Programming and never for a pinned model (pin never swaps).
      */
     val isManualFallback: Boolean = false,
 )
@@ -89,8 +155,13 @@ internal fun isAutomaticRouteCandidate(provider: ProviderSetting, model: Model):
 
 /** Whether [model] on [provider] satisfies the automatic cost policy (confirmed free or provider-trusted). */
 internal fun Settings.isCostPolicyAllowed(provider: ProviderSetting, model: Model): Boolean =
-    isAutomaticRouteCandidate(provider, model) &&
-        (isConfirmedFreeProbe(provider, model) || hasChatTrust(provider))
+    model.id !in freeRouter.excludedModelIds &&
+        keylessStartersAllowed(provider) &&
+        isAutomaticRouteCandidate(provider, model) &&
+        (isConfirmedFreeProbe(provider, model) ||
+            provider.resolvedCredentials().any {
+                isChatTrustSufficientForModel(provider, it.credentialId, model)
+            })
 
 /**
  * Resolves a model for auxiliary/background tasks (titles, suggestions, memory, OCR, translation),
@@ -103,6 +174,12 @@ internal fun Settings.resolveAuxiliaryRoute(
     requireVision: Boolean = false,
     /** Estimated proven minimum window for the auxiliary input, when its size is known. */
     minContextTokens: Int? = null,
+    /**
+     * Content from a Programming conversation: only a credential with
+     * Programming trust may receive it, never a keyless starter and
+     * never on chat trust alone — enforced here, not only by callers.
+     */
+    programmingMode: Boolean = false,
 ): Pair<ProviderSetting, Model>? {
     fun contextFits(model: Model): Boolean {
         val required = minContextTokens ?: return true
@@ -113,8 +190,17 @@ internal fun Settings.resolveAuxiliaryRoute(
     }
     val preferredModel = preferredModelId?.let { findModelById(it) }
     val preferredProvider = preferredModel?.findProvider(providers)
-    if (preferredModel != null && preferredProvider != null) {
-        if (!enforceFreePolicy) {
+    // The keyless switch, the undismissed first-use notice and the user's
+    // excluded list bind every auxiliary lane (title, suggestions,
+    // translation, memory, OCR), even a manually configured fast model
+    // with the free router off: background content never leaks to a
+    // starter the user turned off or a model they excluded.
+    val preferredAllowed = preferredModel != null && preferredProvider != null &&
+        preferredModel.id !in freeRouter.excludedModelIds &&
+        keylessStartersAllowed(preferredProvider) &&
+        (!programmingMode || !isKeylessAnonymousProvider(preferredProvider))
+    if (preferredModel != null && preferredProvider != null && preferredAllowed) {
+        if (!enforceFreePolicy && !programmingMode) {
             // Even a manually configured auxiliary model executes through
             // one explicit credential copy, never the multi-key field.
             explicitProviderCopy(preferredProvider, preferredModel)?.let {
@@ -126,6 +212,8 @@ internal fun Settings.resolveAuxiliaryRoute(
         val credential = preferredProvider.resolvedCredentials().firstOrNull { candidate ->
             contextFits(preferredModel) &&
                 isCostPolicyAllowed(candidate.provider, preferredModel) &&
+                (!programmingMode ||
+                    hasProgrammingTrustForCredential(preferredProvider, candidate.credentialId)) &&
                 (!requireTools || ModelAbility.TOOL in preferredModel.abilities ||
                     modelCheck(candidate.provider, preferredModel)?.toolsVerified == true) &&
                 (!requireVision || Modality.IMAGE in preferredModel.inputModalities)
@@ -135,8 +223,10 @@ internal fun Settings.resolveAuxiliaryRoute(
     val fallback = automaticRoutes(
         task = "",
         preferredModelId = preferredModelId,
+        scope = if (programmingMode) ConsentScope.PROGRAMMING else ConsentScope.CHAT,
         minContextTokens = minContextTokens,
     ).firstOrNull { route ->
+        (!programmingMode || !isKeylessAnonymousProvider(route.provider)) &&
         (!requireTools || ModelAbility.TOOL in route.model.abilities || route.toolsVerified) &&
             (!requireVision || Modality.IMAGE in route.model.inputModalities)
     } ?: return null
@@ -168,7 +258,7 @@ internal fun Settings.explicitProviderCopy(
         ConsentScope.PROGRAMMING ->
             hasProgrammingTrustForCredential(provider, candidate.credentialId)
         ConsentScope.CHAT, ConsentScope.PROBE ->
-            hasChatTrustForCredential(provider, candidate.credentialId) ||
+            isChatTrustSufficientForModel(provider, candidate.credentialId, model) ||
                 isConfirmedFreeProbe(candidate.provider, model)
     }
     val consented = credentials.firstOrNull {
@@ -216,6 +306,8 @@ internal fun Settings.automaticRoutes(
     requireTools: Boolean = false,
     requireVision: Boolean = false,
     messages: List<UIMessage> = emptyList(),
+    /** Compression opts out: long history never goes to an unknown window. */
+    allowUnknownContextLastResort: Boolean = true,
 ): List<FreeRoute> {
     if (scope == ConsentScope.CHAT) {
         val mode = if (preferredModelId != null) {
@@ -235,6 +327,7 @@ internal fun Settings.automaticRoutes(
                 minContextTokens = minContextTokens,
                 now = now,
                 explorationRoll = 1.0,
+                allowUnknownContextLastResort = allowUnknownContextLastResort,
             ),
         ).routes
     }
@@ -539,7 +632,9 @@ internal class FreeRoutingProvider(
     private fun eligiblePool(params: TextGenerationParams, messages: List<UIMessage>): List<FreeRoute> {
         val now = System.currentTimeMillis()
         val eligible = candidates.filter {
-            (it.isManualFallback || allowed(it.provider, it.model)) &&
+            // allowed binds the manual fallback too: it is automatic
+            // spending, so a paid/unreadable price never rides it in.
+            allowed(it.provider, it.model) &&
                 it.credentialId !in blockedCredentials &&
                 (cooldownUntil[cooldownKey(it)] ?: 0) <= now &&
                 (params.tools.isEmpty() || ModelAbility.TOOL in it.model.abilities || it.toolsVerified) &&
@@ -796,9 +891,9 @@ internal class FreeRoutingProvider(
                     var finishReason: String? = null
                     var responseId: String? = null
                     var mergedUsage: me.rerere.ai.core.TokenUsage? = null
-                    var committed = false
-                    var inactivityTimedOut = false
-                    var lastProgressNanos = startedNanos
+                    // Shared with the watchdog coroutine; progress/commit
+                    // and the timeout claim are atomic (StreamWatchdogState).
+                    val watchdogState = StreamWatchdogState(startedNanos)
                     val toolCallBuffers = linkedMapOf<String, StreamToolCallAccumulator>()
                     val upstream = resolve(route.provider).streamText(
                         route.provider,
@@ -815,17 +910,15 @@ internal class FreeRoutingProvider(
                             // the provider read timeout. Progress renews both.
                             val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
                                 while (true) {
-                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
-                                    delay((silenceLimitMs / 10).coerceIn(10L, 50L))
-                                    val silenceMs = (clockNanos() - lastProgressNanos) / 1_000_000L
-                                    val limitMs = if (committed) postCommitInactivityMs else budgetMs
-                                    // Absolute pre-commit cap: progress renews
-                                    // silence, never the total deadline.
-                                    val preCommitElapsedMs = (clockNanos() - startedNanos) / 1_000_000L
-                                    if (silenceMs > limitMs ||
-                                        (!committed && preCommitElapsedMs > maxOf(budgetMs, remainingMs * 4 / 5))
+                                    val silenceLimitMs = if (watchdogState.isCommitted()) postCommitInactivityMs else budgetMs
+                                    delay(watchdogPollMs(watchdogState.isCommitted(), silenceLimitMs))
+                                    if (watchdogState.checkTimeout(
+                                            nowNanos = clockNanos(),
+                                            budgetMs = budgetMs,
+                                            postCommitInactivityMs = postCommitInactivityMs,
+                                            preCommitCapMs = maxOf(budgetMs, remainingMs * 4 / 5),
+                                        )
                                     ) {
-                                        inactivityTimedOut = true
                                         scopeJob.cancel(CancellationException("Failover inactivity deadline exceeded"))
                                         break
                                     }
@@ -833,14 +926,16 @@ internal class FreeRoutingProvider(
                             }
                             try {
                                 upstream.collect { chunk ->
-                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
-                                    if ((clockNanos() - lastProgressNanos) / 1_000_000L > silenceLimitMs ||
-                                        (!committed && elapsedMsSince(startedNanos) > maxOf(budgetMs, remainingMs * 4 / 5))
+                                    if (watchdogState.checkTimeout(
+                                            nowNanos = clockNanos(),
+                                            budgetMs = budgetMs,
+                                            postCommitInactivityMs = postCommitInactivityMs,
+                                            preCommitCapMs = maxOf(budgetMs, remainingMs * 4 / 5),
+                                        )
                                     ) {
-                                        inactivityTimedOut = true
                                         throw FailoverInactivityTimeoutException()
                                     }
-                                    if (chunk.isProgressChunk()) lastProgressNanos = clockNanos()
+                                    if (chunk.isProgressChunk()) watchdogState.progress(clockNanos())
                                     assembled = handler.handle(assembled, chunk)
                                     when (chunk) {
                                         is StreamChunk.ResponseMetadata -> responseMeta = chunk.metadata
@@ -874,20 +969,20 @@ internal class FreeRoutingProvider(
                                         }
                                         is StreamChunk.ToolCallEnd -> {
                                             val acc = toolCallBuffers[chunk.id]
-                                            if (!committed && acc != null) {
+                                            if (!watchdogState.isCommitted() && acc != null) {
                                                 // A tool call only commits once validated.
                                                 if (!isValidToolCall(acc.name.toString(), acc.input.toString(), params.tools)) {
                                                     throw InvalidToolCallFailoverException()
                                                 }
-                                                committed = true
+                                                watchdogState.commit()
                                                 firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
                                             }
                                         }
                                         else -> {
-                                            if (!committed && chunk.isMeaningfulOutputChunk() &&
+                                            if (!watchdogState.isCommitted() && chunk.isMeaningfulOutputChunk() &&
                                                 chunk !is StreamChunk.ToolCallStart && chunk !is StreamChunk.ToolCallDelta
                                             ) {
-                                                committed = true
+                                                watchdogState.commit()
                                                 firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
                                             }
                                         }
@@ -901,7 +996,7 @@ internal class FreeRoutingProvider(
                         currentCoroutineContext().ensureActive()
                         // Nothing was emitted to the caller yet, so even a
                         // post-commit silence timeout may fail over.
-                        if (inactivityTimedOut) {
+                        if (watchdogState.isTimedOut()) {
                             throw FailoverInactivityTimeoutException()
                         }
                         throw cancelled
@@ -1082,7 +1177,6 @@ internal class FreeRoutingProvider(
                 attempts++
 
                 select(route, isFallbackAttempt = attempts > 1)
-                var committed = false
                 var hasMeaningfulOutput = false
                 var firstMeaningfulOutputMs: Long? = null
                 var firstReasoningMs: Long? = null
@@ -1098,12 +1192,13 @@ internal class FreeRoutingProvider(
                 val pendingToolChunks = linkedMapOf<String, MutableList<StreamChunk>>()
                 val startedNanos = clockNanos()
 
-                var inactivityTimedOut = false
-                var lastProgressNanos = startedNanos
+                // Shared with the watchdog coroutine; progress/commit
+                // and the timeout claim are atomic (StreamWatchdogState).
+                val watchdogState = StreamWatchdogState(startedNanos)
                 var activeWatchdog: kotlinx.coroutines.Job? = null
                 suspend fun flushAndCommit(triggerChunk: StreamChunk? = null) {
-                    if (!committed) {
-                        committed = true
+                    if (!watchdogState.isCommitted()) {
+                        watchdogState.commit()
                         // Watchdog stays: post-commit it enforces the
                         // inactivity ceiling instead of the attempt budget.
                         preCommitBuffer.forEach { emit(it) }
@@ -1132,14 +1227,15 @@ internal class FreeRoutingProvider(
                             // dies instead of holding until the read timeout.
                             val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
                                 while (true) {
-                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
-                                    delay((silenceLimitMs / 10).coerceIn(10L, 50L))
-                                    val silenceMs = (clockNanos() - lastProgressNanos) / 1_000_000L
-                                    val preCommitElapsedMs = (clockNanos() - startedNanos) / 1_000_000L
-                                    if (silenceMs > silenceLimitMs ||
-                                        (!committed && preCommitElapsedMs > maxOf(budgetMs, initialRemainingMs * 4 / 5))
+                                    val silenceLimitMs = if (watchdogState.isCommitted()) postCommitInactivityMs else budgetMs
+                                    delay(watchdogPollMs(watchdogState.isCommitted(), silenceLimitMs))
+                                    if (watchdogState.checkTimeout(
+                                            nowNanos = clockNanos(),
+                                            budgetMs = budgetMs,
+                                            postCommitInactivityMs = postCommitInactivityMs,
+                                            preCommitCapMs = maxOf(budgetMs, initialRemainingMs * 4 / 5),
+                                        )
                                     ) {
-                                        inactivityTimedOut = true
                                         scopeJob.cancel(CancellationException("Failover inactivity deadline exceeded"))
                                         break
                                     }
@@ -1148,14 +1244,16 @@ internal class FreeRoutingProvider(
                             activeWatchdog = watchdog
                             try {
                                 upstream.collect { chunk ->
-                                    val silenceLimitMs = if (committed) postCommitInactivityMs else budgetMs
-                                    if ((clockNanos() - lastProgressNanos) / 1_000_000L > silenceLimitMs ||
-                                        (!committed && elapsedMsSince(startedNanos) > maxOf(budgetMs, initialRemainingMs * 4 / 5))
+                                    if (watchdogState.checkTimeout(
+                                            nowNanos = clockNanos(),
+                                            budgetMs = budgetMs,
+                                            postCommitInactivityMs = postCommitInactivityMs,
+                                            preCommitCapMs = maxOf(budgetMs, initialRemainingMs * 4 / 5),
+                                        )
                                     ) {
-                                        inactivityTimedOut = true
                                         throw FailoverInactivityTimeoutException()
                                     }
-                                    if (chunk.isProgressChunk()) lastProgressNanos = clockNanos()
+                                    if (chunk.isProgressChunk()) watchdogState.progress(clockNanos())
                                     when (chunk) {
                                         is StreamChunk.ResponseMetadata -> {
                                             responseMeta = chunk.metadata
@@ -1168,7 +1266,7 @@ internal class FreeRoutingProvider(
                                                 totalTokens = maxOf(prevUsage.totalTokens, chunk.usage.totalTokens),
                                                 cachedTokens = maxOf(prevUsage.cachedTokens, chunk.usage.cachedTokens),
                                             )
-                                            if (committed) emit(chunk) else preCommitBuffer += chunk
+                                            if (watchdogState.isCommitted()) emit(chunk) else preCommitBuffer += chunk
                                         }
                                         is StreamChunk.Finish -> {
                                             actualModel = sanitizeObservedModel(chunk.model) ?: actualModel
@@ -1178,7 +1276,7 @@ internal class FreeRoutingProvider(
                                             if (chunk.isReasoningContentChunk() && firstReasoningMs == null) {
                                                 firstReasoningMs = elapsedMsSince(startedNanos)
                                             }
-                                            if (committed) emit(chunk) else preCommitBuffer += chunk
+                                            if (watchdogState.isCommitted()) emit(chunk) else preCommitBuffer += chunk
                                         }
                                         is StreamChunk.ToolCallStart -> {
                                             val acc = toolCallBuffers.getOrPut(chunk.id) { StreamToolCallAccumulator(chunk.id) }
@@ -1199,13 +1297,13 @@ internal class FreeRoutingProvider(
                                                     // Invalid call: held chunks are dropped,
                                                     // never emitted. Pre-commit it fails over;
                                                     // post-commit the final check reports it.
-                                                    if (!committed) throw InvalidToolCallFailoverException()
+                                                    if (!watchdogState.isCommitted()) throw InvalidToolCallFailoverException()
                                                 } else {
                                                     hasMeaningfulOutput = true
                                                     if (firstMeaningfulOutputMs == null) {
                                                         firstMeaningfulOutputMs = elapsedMsSince(startedNanos)
                                                     }
-                                                    if (!committed) flushAndCommit()
+                                                    if (!watchdogState.isCommitted()) flushAndCommit()
                                                     held.forEach { emit(it) }
                                                     emit(chunk)
                                                 }
@@ -1219,7 +1317,7 @@ internal class FreeRoutingProvider(
                                                 }
                                                 flushAndCommit(chunk)
                                             } else {
-                                                if (committed) emit(chunk) else preCommitBuffer += chunk
+                                                if (watchdogState.isCommitted()) emit(chunk) else preCommitBuffer += chunk
                                             }
                                         }
                                     }
@@ -1231,7 +1329,7 @@ internal class FreeRoutingProvider(
                         }
                     } catch (cancelled: CancellationException) {
                         currentCoroutineContext().ensureActive()
-                        if (inactivityTimedOut) {
+                        if (watchdogState.isTimedOut()) {
                             // Pre-commit this fails over; post-commit the
                             // partial output stands and the error surfaces.
                             throw FailoverInactivityTimeoutException()
@@ -1252,7 +1350,7 @@ internal class FreeRoutingProvider(
                         if (firstMeaningfulOutputMs == null) {
                             firstMeaningfulOutputMs = totalMs
                         }
-                        if (!committed) flushAndCommit()
+                        if (!watchdogState.isCommitted()) flushAndCommit()
                         validPending.values.forEach { held -> held.forEach { emit(it) } }
                     }
                     pendingToolChunks.clear()
@@ -1274,7 +1372,7 @@ internal class FreeRoutingProvider(
                             mode = mode,
                             inputBucket = bucket,
                         ))
-                        if (!committed) {
+                        if (!watchdogState.isCommitted()) {
                             preCommitBuffer.clear()
                             failureClasses += FailureClass.INVALID_TOOL_CALL
                             last = InvalidToolCallFailoverException()
@@ -1302,7 +1400,7 @@ internal class FreeRoutingProvider(
                             inputBucket = bucket,
                             emptyOutput = true,
                         ))
-                        if (!committed) {
+                        if (!watchdogState.isCommitted()) {
                             preCommitBuffer.clear()
                             failureClasses += FailureClass.EMPTY_OUTPUT
                             last = IOException("Provider returned empty response")
@@ -1358,7 +1456,7 @@ internal class FreeRoutingProvider(
                         mode = mode,
                         inputBucket = bucket,
                     ))
-                    if (committed) throw error
+                    if (watchdogState.isCommitted()) throw error
                     preCommitBuffer.clear()
                     if (failed(route, error) == null) throw error
                     failureClasses += classification.failureClass

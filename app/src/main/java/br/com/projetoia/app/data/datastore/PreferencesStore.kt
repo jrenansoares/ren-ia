@@ -41,10 +41,25 @@ import br.com.projetoia.app.data.datastore.migration.PreferenceStoreV4Migration
 import br.com.projetoia.app.data.datastore.migration.PreferenceStoreV5Migration
 import br.com.projetoia.app.data.model.Assistant
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 
 private const val TAG = "PreferencesStore"
+
+// Normalisation + the deep equals against the pre-normalisation copy scale
+// with catalog size (~240ms at 20 providers x 300 models on desktop).
+// Below this many models/records the work is single-digit ms and stays
+// inline, preserving the synchronous publish typing/sliders rely on;
+// above it, apply moves to Dispatchers.Default under strict sequencing.
+private const val INLINE_NORMALIZE_LIMIT = 512
+
+private fun Settings.normalizationWeight(): Int =
+    providers.sumOf { it.models.size } +
+        freeRouter.modelChecks.size +
+        freeRouter.routeTelemetry.size +
+        freeRouter.routeHealth.size +
+        freeRouter.quotaStates.size
 
 private const val SETTINGS_STORE_NAME = "settings"
 
@@ -215,6 +230,14 @@ class SettingsStore internal constructor(
 
     private val stateLock = Any()
 
+    // Update sequencing: every update takes a ticket synchronously, in
+    // caller order, and applies strictly in ticket order. That is what
+    // makes moving a heavy apply to Dispatchers.Default safe — dispatched
+    // coroutines race to a mutex, but tickets cannot overtake each other,
+    // so an older absolute-value write (typing) never lands after a newer.
+    private val nextUpdateTicket = AtomicLong(0L)
+    private val applyTurn = MutableStateFlow(0L)
+
     // 已经落盘的那一份，只在持有 persistMutex 时读写。
     // 启动后第一次写入前是 null，那一次整份写入：读盘时规整过、补出来的值要固定到盘上，不能只留在内存里
     private var persisted: Settings? = null
@@ -285,6 +308,43 @@ class SettingsStore internal constructor(
     suspend fun update(fn: (Settings) -> Settings) {
         // 加载完成前的修改等真实设置出来再应用。已加载时这里不能挂起：输入框、slider 依赖修改同步生效
         if (state.value.init) awaitLoaded()
+        // Ticket first, synchronously: caller order is apply order.
+        val ticket = nextUpdateTicket.getAndIncrement()
+        // Cheap catalog and nobody ahead in line: apply inline so the
+        // change is visible in settingsFlow before this call suspends
+        // (typing/slider contract). Only the turn holder may apply, and
+        // the turn advances after the apply, so an inline apply can never
+        // be overtaken by a queued heavy one (or vice versa).
+        val inline = applyTurn.value == ticket &&
+            state.value.normalizationWeight() <= INLINE_NORMALIZE_LIMIT
+        if (inline) {
+            try {
+                // fn may grow the catalog past the limit (catalog
+                // import): that one normalisation still runs inline, but
+                // every following update takes the background path.
+                applyUpdate(fn)
+            } finally {
+                applyTurn.value = ticket + 1
+            }
+        } else {
+            // Heavy apply (or queued behind one): normalisation and the
+            // deep equals run on Dispatchers.Default, in ticket order.
+            // NonCancellable: a cancelled caller (page closed) must not
+            // leave a ticket gap that blocks every later update, and the
+            // change was already promised to memory + disk.
+            withContext(NonCancellable + Dispatchers.Default) {
+                applyTurn.first { it == ticket }
+                try {
+                    applyUpdate(fn)
+                } finally {
+                    applyTurn.value = ticket + 1
+                }
+            }
+        }
+        persist()
+    }
+
+    private fun applyUpdate(fn: (Settings) -> Settings) {
         synchronized(stateLock) {
             val updated = fn(state.value)
             if (updated.init) {
@@ -295,7 +355,6 @@ class SettingsStore internal constructor(
             val normalized = updated.normalized()
             state.value = if (normalized == updated) updated else normalized
         }
-        persist()
     }
 
     // 连续修改只写最新的一份：排队等锁的调用拿到锁时，它的修改多半已经被前一次写盘带上了。

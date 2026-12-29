@@ -37,8 +37,14 @@ private const val LEGACY_LRU_CACHE_FILE = "lru_key_roulette.json"
 private val SPLIT_KEY_REGEX = "[\\s,]+".toRegex()
 
 /** Splits a legacy multi-key field into separate logical credentials, in order. */
-fun splitApiKeys(keys: String): List<String> =
-    keys.split(SPLIT_KEY_REGEX).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+fun splitApiKeys(keys: String): List<String> {
+    // Fast path: the overwhelmingly common single key (identity lookups
+    // split per model) skips the regex entirely.
+    val trimmed = keys.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    if (trimmed.none { it.isWhitespace() || it == ',' }) return listOf(trimmed)
+    return keys.split(SPLIT_KEY_REGEX).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+}
 
 private object DeterministicKeyRoulette : KeyRoulette {
     override fun next(keys: String, providerId: String): String =

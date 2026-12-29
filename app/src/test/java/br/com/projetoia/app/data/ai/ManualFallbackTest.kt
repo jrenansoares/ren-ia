@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import me.rerere.ai.provider.Model
-import me.rerere.ai.provider.ModelPricing
 import me.rerere.ai.provider.Provider
 import me.rerere.ai.provider.ProviderHttpException
 import me.rerere.ai.provider.ProviderSetting
@@ -23,8 +22,10 @@ class ManualFallbackTest {
             modelId = modelId,
             displayName = modelId,
             chatSupported = true,
-            // The manual model may be paid: explicit user choice.
-            pricing = if (manual) ModelPricing(prompt = "0.001", completion = "0.002") else null,
+            // The manual fallback is automatic spending: it must satisfy
+            // the same allowed check (no paid price) as the pool. The
+            // factory additionally requires confirmed-free/current trust.
+            pricing = null,
         )
         val provider = ProviderSetting.OpenAI(
             name = name,

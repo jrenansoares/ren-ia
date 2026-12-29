@@ -177,8 +177,16 @@ fun ProgrammingModePanel(
     var show by rememberSaveable(conversation.id.toString()) { mutableStateOf(openInitially) }
     var name by rememberSaveable { mutableStateOf("") }
     val project = workspaces.firstOrNull { it.id == state.selectedId }
-    val approvedCount = settings.programmingRoutes().size
-    val availableCount = settings.providers.sumOf { provider -> provider.models.count { isProgrammingRouteAllowed(provider, it) } }
+    // programmingRoutes() walks the whole catalog; never on main (same
+    // produceState+Default pattern as the ChatPage readyCount ANR fix).
+    val routeCounts by produceState(0 to 0, settings) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            settings.programmingRoutes().size to
+                settings.providers.sumOf { provider -> provider.models.count { isProgrammingRouteAllowed(provider, it) } }
+        }
+    }
+    val approvedCount = routeCounts.first
+    val availableCount = routeCounts.second
 
     LaunchedEffect(openRequestKey) { if (openRequestKey > 0) show = true }
     LaunchedEffect(show) { if (show) vm.refreshSharedLinux() }
@@ -340,10 +348,6 @@ fun ProgrammingModePanel(
                     supportingContent = { Text(stringResource(R.string.programming_route_policy)) },
                 )
                 formItem {
-                    if (availableCount > 0) TextButton(
-                        enabled = !state.busy && !executing,
-                        onClick = { show = false; nav.navigate(Screen.ModelChecks) },
-                    ) { Text(stringResource(R.string.projeto_model_checks_open)) }
                     if (availableCount > 0) TextButton(
                         enabled = !state.busy && !executing,
                         onClick = { show = false; nav.navigate(Screen.FreeRouter) },

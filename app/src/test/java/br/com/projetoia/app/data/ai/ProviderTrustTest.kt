@@ -147,7 +147,8 @@ class ProviderTrustTest {
         assertTrue(unchecked.hasProgrammingTrust(groq))
 
         // Different key saved unchecked: no trust for it, and the old
-        // credential's record is not revoked provider-wide.
+        // credential's orphaned record is dropped so re-adding the old
+        // key later cannot resurrect trust without a fresh choice.
         val rotated = groq.copy(apiKey = "key-2")
         val rotatedSettings = trusted.copy(providers = listOf(rotated))
         val savedUnchecked = rotatedSettings.applyChatTrustChoice(
@@ -155,7 +156,7 @@ class ProviderTrustTest {
             currentlyTrusted = true, trustChecked = false,
         )
         assertFalse(savedUnchecked.hasChatTrust(rotated))
-        assertTrue(savedUnchecked.hasChatTrust(groq))
+        assertFalse(savedUnchecked.hasChatTrust(groq))
 
         // Different key saved checked: trust granted to the new credential.
         val savedChecked = rotatedSettings.applyChatTrustChoice(
@@ -210,55 +211,77 @@ class ProviderTrustTest {
     }
 
     @Test
-    fun migrationGrantsChatTrustToConfiguredProvidersAndNoticeOnce() {
+    fun migrationGrantsNoChatTrustAndNoticesOnce() {
         val unknown = model("llama-3.3-70b-versatile")
         val groq = provider(models = listOf(unknown))
         val settings = Settings(
             providers = listOf(groq),
-            freeRouter = FreeRouterSettings(selectionMode = ModelSelectionMode.PREFERRED),
+            freeRouter = FreeRouterSettings(
+                enabled = false,
+                automaticManagement = false,
+                selectionMode = ModelSelectionMode.PREFERRED,
+            ),
         ).normalized()
 
-        assertTrue(settings.hasChatTrust(groq))
+        // Migration grants nothing and never turns a stored-off router on;
+        // the user confirms trust themselves after the one-time notice.
+        assertFalse(settings.hasChatTrust(groq))
         assertFalse(settings.hasProgrammingTrust(groq))
-        assertTrue(settings.freeRouter.enabled)
-        assertTrue(settings.freeRouter.automaticManagement)
-        assertEquals(ModelSelectionMode.AUTO, settings.freeRouter.selectionMode)
+        assertFalse(settings.freeRouter.enabled)
+        assertFalse(settings.freeRouter.automaticManagement)
+        assertEquals(ModelSelectionMode.PREFERRED, settings.freeRouter.selectionMode)
         assertTrue(settings.freeRouter.providerTrustNoticePending)
         assertTrue(settings.freeRouter.providerTrustMigrationDone)
         assertTrue(
             settings.evaluateAutomaticRoutes(RouteHardFilterSpec(now = now))
-                .eligible.any { it.model.id == unknown.id },
+                .eligible.none { it.model.id == unknown.id },
         )
 
-        // Revoking after migration is final: normalization never re-grants.
-        val revoked = settings.revokeProviderTrust(groq, chat = true).normalized()
-        assertFalse(revoked.hasChatTrust(groq))
+        // Normalization never grants later either.
+        val again = settings.normalized()
+        assertFalse(again.hasChatTrust(groq))
     }
 
     @Test
-    fun migrationPreservesProgrammingOnlyWhenAlreadyGrantedAndKeepsPin() {
+    fun migrationPreservesProgrammingOnlyFromBroadGrantAndKeepsPin() {
         val unknown = model("llama-3.3-70b-versatile")
         val groq = provider(models = listOf(unknown))
         val credential = groq.resolvedCredentials().single()
-        val settings = Settings(
+        fun migrated(consent: RouteConsent) = Settings(
             providers = listOf(groq),
             freeRouter = FreeRouterSettings(
                 selectionMode = ModelSelectionMode.PINNED,
-                routeConsents = listOf(
-                    RouteConsent(
-                        providerId = groq.id,
-                        credentialId = credential.credentialId,
-                        modelId = unknown.id,
-                        modelTextId = unknown.modelId,
-                        scopes = setOf(ConsentScope.PROGRAMMING),
-                    ),
-                ),
+                routeConsents = listOf(consent),
             ),
         ).normalized()
 
-        assertTrue(settings.hasProgrammingTrust(groq))
-        assertEquals(ModelSelectionMode.PINNED, settings.freeRouter.selectionMode)
-        assertTrue(settings.freeRouter.routeConsents.isEmpty())
+        // A single-model Programming consent does not scale to the provider.
+        val singleModel = migrated(
+            RouteConsent(
+                providerId = groq.id,
+                credentialId = credential.credentialId,
+                modelId = unknown.id,
+                modelTextId = unknown.modelId,
+                scopes = setOf(ConsentScope.PROGRAMMING),
+            ),
+        )
+        assertFalse(singleModel.hasProgrammingTrust(groq))
+        assertEquals(ModelSelectionMode.PINNED, singleModel.freeRouter.selectionMode)
+        assertTrue(singleModel.freeRouter.routeConsents.isEmpty())
+
+        // Only the explicit provider-wide grant is preserved, without chat.
+        val broad = migrated(
+            RouteConsent(
+                providerId = groq.id,
+                credentialId = credential.credentialId,
+                modelId = null,
+                scopes = setOf(ConsentScope.PROGRAMMING),
+                includeFutureModels = true,
+            ),
+        )
+        assertTrue(broad.hasProgrammingTrust(groq))
+        assertFalse(broad.hasChatTrust(groq))
+        assertEquals(ModelSelectionMode.PINNED, broad.freeRouter.selectionMode)
     }
 
     @Test

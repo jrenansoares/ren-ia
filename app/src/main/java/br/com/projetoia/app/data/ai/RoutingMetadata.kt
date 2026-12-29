@@ -138,19 +138,28 @@ internal fun classifyRoutingFailure(
     )
 }
 
+// Quota lookups run per model during ranking/composition; scanning every
+// quota record per model is quadratic on a big upgrade. Same per-instance
+// index as checks/health (see routeRecordIndex), keyed by provider+model
+// with null model for the credential-wide record. Last record still wins.
+private fun Settings.quotaIndex(): Map<Pair<Uuid, Uuid?>, List<RouteQuotaState>> =
+    routeRecordIndexBy(freeRouter.quotaStates, "quota", freeRouter.quotaStates) {
+        it.providerId to it.modelId
+    }
+
 internal fun Settings.routeQuotaState(provider: ProviderSetting, model: Model): RouteQuotaState? {
     val credentialIds = provider.resolvedCredentials().map { it.credentialId }.toSet()
     if (credentialIds.isEmpty()) return null
-    return freeRouter.quotaStates.lastOrNull {
-        it.providerId == provider.id && it.modelId == model.id && it.credentialId in credentialIds
+    return quotaIndex()[provider.id to model.id].orEmpty().lastOrNull {
+        it.credentialId in credentialIds
     }
 }
 
 internal fun Settings.credentialQuotaState(provider: ProviderSetting): RouteQuotaState? {
     val credentialIds = provider.resolvedCredentials().map { it.credentialId }.toSet()
     if (credentialIds.isEmpty()) return null
-    return freeRouter.quotaStates.lastOrNull {
-        it.providerId == provider.id && it.modelId == null && it.credentialId in credentialIds
+    return quotaIndex()[provider.id to null].orEmpty().lastOrNull {
+        it.credentialId in credentialIds
     }
 }
 

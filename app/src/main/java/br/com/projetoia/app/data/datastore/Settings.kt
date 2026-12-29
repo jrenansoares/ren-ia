@@ -247,4 +247,12 @@ data class FreeRouterSettings(
     val providerTrustMigrationDone: Boolean = false,
     /** One-time visible notice after the migration granted chat trust. */
     val providerTrustNoticePending: Boolean = false,
+    /**
+     * First-use keyless notice (Fatia B): null = undecided (pre-notice
+     * save or clean install not yet normalized); normalization resolves
+     * it once — false only on a clean install, true for anyone who
+     * already used the app, so upgrades are never blocked retroactively.
+     * While false, no keyless provider is contacted automatically.
+     */
+    val keylessNoticeDismissed: Boolean? = null,
 )

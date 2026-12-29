@@ -193,8 +193,9 @@ internal fun Settings.evaluateRouteBlockReason(
     if (isKeylessAnonymousProvider(credProvider) && !isKeylessStarterModel(credProvider, model)) {
         return RouteBlockReason.PAID_OR_UNREADABLE_PRICE
     }
-    // The user's one keyless switch: off keeps every starter lane out.
-    if (isKeylessAnonymousProvider(credProvider) && !freeRouter.keylessStartersEnabled) {
+    // The user's one keyless switch (and the undismissed first-use
+    // notice): off/pending keeps every starter lane out of the pool.
+    if (isKeylessAnonymousProvider(credProvider) && !keylessStartersAllowed(credProvider)) {
         return RouteBlockReason.EXCLUDED_BY_USER
     }
     if (spec.pinnedModelId != null && model.id != spec.pinnedModelId) return RouteBlockReason.NOT_PINNED_MODEL
@@ -208,7 +209,7 @@ internal fun Settings.evaluateRouteBlockReason(
         }
         ConsentScope.CHAT, ConsentScope.PROBE -> {
             if (!isConfirmedFreeProbe(credProvider, model) &&
-                !hasChatTrustForCredential(fullProvider, credential.credentialId)
+                !isChatTrustSufficientForModel(fullProvider, credential.credentialId, model)
             ) {
                 return RouteBlockReason.UNKNOWN_COST_NOT_AUTHORIZED
             }

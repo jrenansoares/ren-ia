@@ -58,10 +58,16 @@ class Phase0RouteIdentityTest {
     @Test
     fun healthAndChecksBelongToOneCredential() {
         val single = provider.copy(apiKey = "fake-key-one")
+        // Provider trust is per credential: granting only the first
+        // credential must not let the second key route on its check.
         val settings = Settings(
             providers = listOf(provider),
             freeRouter = FreeRouterSettings(enabled = true),
-        ).withProviderTrust(provider, chat = true)
+        ).withProviderTrustForCredentials(
+            provider,
+            setOf(provider.resolvedCredentials()[0].credentialId),
+            chat = true,
+        )
             .recordModelCheck(
                 ModelCheck(
                     provider.id, model.id, modelCheckFingerprint(single, model),
@@ -76,7 +82,7 @@ class Phase0RouteIdentityTest {
     }
 
     @Test
-    fun legacyConsentMigratesToExistingModelsProbeAndChatOnly() {
+    fun legacyConsentMigratesToMigrationChatTrustOnly() {
         val single = provider.copy(apiKey = "fake-key-one")
         val legacy = Settings(
             providers = listOf(single),
@@ -87,13 +93,16 @@ class Phase0RouteIdentityTest {
             ),
         ).normalized()
         assertTrue(legacy.freeRouter.providerAuthorizations.isEmpty())
+        // Preserved only as migration-source chat trust: never user trust,
+        // never Programming, and unknown-price models (existing or future)
+        // stay out of Automatic until the user confirms trust themselves.
         assertTrue(legacy.hasChatTrust(single))
-        assertTrue(legacy.hasChatTrust(single))
+        assertFalse(legacy.hasUserChatTrust(single))
         assertFalse(legacy.hasProgrammingTrust(single))
-        // A model that appears later is not covered by the legacy grant.
+        val credentialId = single.resolvedCredentials().single().credentialId
+        assertFalse(legacy.isChatTrustSufficientForModel(single, credentialId, model))
         val future = Model(modelId = "future-model", chatSupported = true)
-        assertFalse(legacy.hasChatTrust(single))
-        assertFalse(legacy.hasChatTrust(single))
+        assertFalse(legacy.isChatTrustSufficientForModel(single, credentialId, future))
     }
 
     @Test
@@ -127,7 +136,9 @@ class Phase0RouteIdentityTest {
         assertTrue(changed.freeRouter.routeConsents.isEmpty())
         assertFalse(changed.hasChatTrust(single))
 
-        // Proven per-model acknowledgement migrates for that model only.
+        // A proven per-model acknowledgement never scales into user trust
+        // for the whole provider: migration-source chat trust at most, so
+        // this unknown-price model still cannot enter Automatic.
         val acked = Settings(
             providers = listOf(single),
             freeRouter = FreeRouterSettings(
@@ -137,7 +148,12 @@ class Phase0RouteIdentityTest {
             ),
         ).normalized()
         assertTrue(acked.hasChatTrust(single))
-        assertTrue(acked.hasChatTrust(single))
+        assertFalse(acked.hasUserChatTrust(single))
+        assertFalse(
+            acked.isChatTrustSufficientForModel(
+                single, single.resolvedCredentials().single().credentialId, model,
+            ),
+        )
         assertFalse(acked.hasProgrammingTrust(single))
     }
 

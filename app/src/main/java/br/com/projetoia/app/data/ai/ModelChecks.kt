@@ -160,51 +160,72 @@ data class ModelCostAcknowledgement(
  * abilities) does not invalidate a check; changing key or endpoint does.
  */
 internal fun modelCheckFingerprint(provider: ProviderSetting, model: Model): String =
-    identityMemo(provider, "check:${model.id}") { routeFingerprint(provider, model) }
+    identityMemo(provider, "check:${model.id}:${modelRouteMaterial(model)}") {
+        routeFingerprint(provider, model)
+    }
 
 /** Pre-Fase-0 fingerprint, only to recognize legacy records during migration. */
 internal fun legacyModelCheckFingerprint(provider: ProviderSetting, model: Model): String =
-    identityMemo(provider, "legacy-check:${model.id}") {
+    // The legacy material serializes the whole model, so the memo key
+    // carries the whole model too — same UUID, changed fields, new key.
+    identityMemo(provider, "legacy-check:${model.id}:$model") {
         MessageDigest.getInstance("SHA-256").digest(
             probeJson.encodeToString<ProviderSetting>(provider.copyProvider(models = listOf(model))).toByteArray(),
         ).joinToString("") { "%02x".format(it) }
     }
 
 // Per-model lookups run on the main thread during composition. Scanning
-// every check/health record (and recomputing fingerprints) for every model
-// is quadratic and ANR'd Chaves on a real upgrade. Index once per
-// FreeRouterSettings instance; identity map because Settings equals/hash
-// over thousands of models is itself the quadratic cost. Only the latest
-// few instances matter, so the cache is cleared instead of grown.
+// every check/health/quota/telemetry record (and recomputing fingerprints)
+// for every model is quadratic and ANR'd Chaves on a real upgrade. Index
+// once per records-list instance; identity map because Settings equals/hash
+// over thousands of models is itself the quadratic cost. LRU-bounded by
+// owner: only the latest few settings snapshots matter, and evicting the
+// least recently used one must not wipe the indexes still in use.
+// The kind is part of the cache key: owners are records-list instances and
+// emptyList() is a shared singleton, so checks/health/quota/telemetry with
+// empty lists would otherwise collide on the same owner and serve each
+// other's index.
 private val routeRecordIndexCache =
-    java.util.IdentityHashMap<Any, Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<Any>>>()
+    BoundedIdentityCache<Any, HashMap<String, Map<Any, List<Any>>>>(8)
+
+internal fun <T, K : Any> routeRecordIndexBy(
+    owner: Any,
+    kind: String,
+    records: List<T>,
+    key: (T) -> K,
+): Map<K, List<T>> {
+    routeRecordIndexCache.get(owner)?.let { byKind ->
+        synchronized(byKind) {
+            @Suppress("UNCHECKED_CAST")
+            byKind[kind]?.let { return it as Map<K, List<T>> }
+        }
+    }
+    val index = records.groupBy(key)
+    val byKind = routeRecordIndexCache.get(owner) ?: HashMap<String, Map<Any, List<Any>>>().also {
+        routeRecordIndexCache.put(owner, it)
+    }
+    synchronized(byKind) {
+        @Suppress("UNCHECKED_CAST")
+        byKind[kind] = index as Map<Any, List<Any>>
+    }
+    return index
+}
 
 internal fun <T> routeRecordIndex(
     owner: Any,
+    kind: String,
     records: List<T>,
     providerId: (T) -> kotlin.uuid.Uuid,
     modelId: (T) -> kotlin.uuid.Uuid,
-): Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<T>> {
-    synchronized(routeRecordIndexCache) {
-        @Suppress("UNCHECKED_CAST")
-        routeRecordIndexCache[owner]?.let {
-            return it as Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<T>>
-        }
-        val index = records.groupBy { providerId(it) to modelId(it) }
-        if (routeRecordIndexCache.size > 4) routeRecordIndexCache.clear()
-        @Suppress("UNCHECKED_CAST")
-        routeRecordIndexCache[owner] =
-            index as Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<Any>>
-        return index
-    }
-}
+): Map<Pair<kotlin.uuid.Uuid, kotlin.uuid.Uuid>, List<T>> =
+    routeRecordIndexBy(owner, kind, records) { providerId(it) to modelId(it) }
 
 internal fun Settings.modelCheck(provider: ProviderSetting, model: Model): ModelCheck? {
     // Single-credential copies match exactly; a full multi-key provider
     // matches any of its credentials (provider-level UI), never just the first.
     val credentials = provider.resolvedCredentials()
     val candidates = routeRecordIndex(
-        freeRouter.modelChecks, freeRouter.modelChecks, { it.providerId }, { it.modelId },
+        freeRouter.modelChecks, "checks", freeRouter.modelChecks, { it.providerId }, { it.modelId },
     )[provider.id to model.id].orEmpty()
     val fingerprintByCredential = HashMap<String, String>()
     var legacyFingerprint: String? = null
@@ -316,13 +337,19 @@ internal fun isKeylessStarterModel(provider: ProviderSetting, model: Model): Boo
 
 /**
  * The user's one keyless switch, for every automatic lane: pool, starter
- * fallback, manual fallback inside Automatic, and probes. Off means no
- * anonymous provider is contacted automatically; an explicit pin/manual
- * selection is the caller's separate decision and never goes through here.
+ * fallback, manual fallback inside Automatic, auxiliary tasks, and probes.
+ * Off — or the first-use notice still undismissed on a clean install —
+ * means no anonymous provider is contacted automatically; an explicit
+ * pin/manual selection is the caller's separate decision and never goes
+ * through here.
  */
 internal fun Settings.keylessStartersAllowed(provider: ProviderSetting?): Boolean =
-    freeRouter.keylessStartersEnabled ||
-        provider == null || !isKeylessAnonymousProvider(provider)
+    provider == null || !isKeylessAnonymousProvider(provider) ||
+        (freeRouter.keylessStartersEnabled && freeRouter.keylessNoticeDismissed != false)
+
+/** Clean install that has not dismissed the first-use keyless notice yet. */
+internal fun Settings.keylessNoticePending(): Boolean =
+    freeRouter.keylessStartersEnabled && freeRouter.keylessNoticeDismissed == false
 
 internal fun isPollinationsAnonymousProvider(provider: ProviderSetting): Boolean {
     val api = provider as? ProviderSetting.OpenAI ?: return false

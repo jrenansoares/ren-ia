@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -31,9 +33,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.projetoia.app.R
-import br.com.projetoia.app.Screen
 import br.com.projetoia.app.data.ai.ChatRankingRequest
 import br.com.projetoia.app.data.ai.ModelSelectionMode
+import br.com.projetoia.app.data.ai.ProviderCatalogManager
 import br.com.projetoia.app.data.ai.QUALITY_PRIOR_CATALOG_METADATA
 import br.com.projetoia.app.data.ai.UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
 import br.com.projetoia.app.data.ai.enableChatTrust
@@ -43,9 +45,10 @@ import br.com.projetoia.app.data.ai.formatRouteBlockReason
 import br.com.projetoia.app.data.ai.hasChatTrust
 import br.com.projetoia.app.data.ai.hasProgrammingTrust
 import br.com.projetoia.app.data.ai.hasUsableCredential
-import br.com.projetoia.app.data.ai.isConfirmedFreeProbe
+import br.com.projetoia.app.data.ai.ModelCostLabel
 import br.com.projetoia.app.data.ai.isKeylessAnonymousProvider
 import br.com.projetoia.app.data.ai.modelCheck
+import br.com.projetoia.app.data.ai.modelCostLabel
 import br.com.projetoia.app.data.ai.rankChatRoutes
 import br.com.projetoia.app.data.ai.revokeProviderTrust
 import br.com.projetoia.app.data.ai.routeHealth
@@ -53,7 +56,6 @@ import br.com.projetoia.app.data.ai.withProviderTrust
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.ui.components.nav.BackButton
 import br.com.projetoia.app.ui.components.ui.CardGroup
-import br.com.projetoia.app.ui.context.LocalNavController
 import br.com.projetoia.app.ui.theme.CustomColors
 import br.com.projetoia.app.utils.plus
 import kotlinx.coroutines.launch
@@ -69,10 +71,11 @@ import org.koin.compose.koinInject
 @Composable
 fun FreeRouterPage() {
     val store = koinInject<SettingsStore>()
+    val catalogManager = koinInject<ProviderCatalogManager>()
+    val catalogProgress by catalogManager.progress.collectAsStateWithLifecycle()
     val settings by store.settingsFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val nav = LocalNavController.current
     var pendingTrust by remember { mutableStateOf<Pair<ProviderSetting, Boolean>?>(null) }
 
     var chatDecision by remember {
@@ -325,8 +328,84 @@ fun FreeRouterPage() {
                 )
             }
             item {
-                TextButton(onClick = { nav.navigate(Screen.ModelChecks) }) {
-                    Text(stringResource(R.string.projeto_model_checks_open))
+                // Diagnostic controls (ex-AutomaticRoutingCard): catalog/health
+                // refresh and probe pause live here, in Avançado, not on the
+                // providers screen. Nothing here authorizes model by model.
+                CardGroup(modifier = Modifier.fillMaxWidth()) {
+                    formItem {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                stringResource(R.string.ren_auto_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            chatDecision?.selected?.let { pick ->
+                                val modelName = pick.route.model.displayName.ifBlank { pick.route.model.modelId }
+                                val shortReason = context.formatAutoSelectionReason(
+                                    pick.reason,
+                                    pick.breakdown.predictedTtftP75Ms.takeIf { pick.breakdown.ttftMeasured },
+                                )
+                                Text(
+                                    stringResource(
+                                        R.string.ren_auto_current_chat,
+                                        pick.route.provider.name, modelName, shortReason,
+                                    ) + if (pick.route.contextTier >= 2) {
+                                        " · " + stringResource(R.string.ren_auto_context_unknown)
+                                    } else {
+                                        ""
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (catalogProgress.running) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    stringResource(
+                                        R.string.ren_auto_progress,
+                                        catalogProgress.completed,
+                                        catalogProgress.total,
+                                        catalogProgress.tested,
+                                    ),
+                                )
+                                settings.providers.filter { it.id in catalogProgress.activeProviders }
+                                    .forEach { Text(it.name, color = MaterialTheme.colorScheme.primary) }
+                                TextButton(onClick = catalogManager::cancel) {
+                                    Text(stringResource(R.string.cancel))
+                                }
+                            } else {
+                                Button(
+                                    onClick = { catalogManager.start(force = true) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(R.string.ren_auto_start))
+                                }
+                                if (settings.freeRouter.probesPaused) {
+                                    Text(
+                                        stringResource(R.string.ren_auto_paused_note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            catalogManager.resumeReevaluation()
+                                            catalogManager.start(force = false)
+                                        }
+                                    }) { Text(stringResource(R.string.ren_auto_resume)) }
+                                } else {
+                                    TextButton(onClick = {
+                                        scope.launch { catalogManager.pauseReevaluation() }
+                                    }) { Text(stringResource(R.string.ren_auto_pause)) }
+                                }
+                            }
+                            if (catalogProgress.failedToSave) {
+                                Text(
+                                    stringResource(R.string.projeto_model_checks_save_error),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             val allModels = configuredProviders.flatMap { provider ->
@@ -346,12 +425,15 @@ fun FreeRouterPage() {
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 val price = stringResource(
-                                    when {
-                                        settings.isConfirmedFreeProbe(provider, model) ->
+                                    when (settings.modelCostLabel(provider, model)) {
+                                        ModelCostLabel.CONFIRMED_FREE ->
                                             R.string.projeto_router_price_free
-                                        settings.hasChatTrust(provider) ->
+                                        ModelCostLabel.PROVIDER_TRUSTED ->
                                             R.string.projeto_router_price_confirmed
-                                        else -> R.string.projeto_router_price_unknown
+                                        ModelCostLabel.PAID ->
+                                            R.string.projeto_router_price_paid
+                                        ModelCostLabel.UNKNOWN ->
+                                            R.string.projeto_router_price_unknown
                                     },
                                 )
                                 val poolState = if ((provider.id to model.id) in inPool) {

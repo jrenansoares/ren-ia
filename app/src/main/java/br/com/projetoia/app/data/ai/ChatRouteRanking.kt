@@ -144,6 +144,12 @@ internal data class ChatRankingRequest(
     val now: Long = System.currentTimeMillis(),
     /** Injectable uniform roll in [0.0, 1.0) for deterministic exploration tests. */
     val explorationRoll: Double = Random.Default.nextDouble(),
+    /**
+     * Tier-3 unknown-context last resort. Chat keeps it (labelled);
+     * compression opts out so a long history is never sent to a route
+     * whose window nobody has proven.
+     */
+    val allowUnknownContextLastResort: Boolean = true,
 )
 
 internal data class ChatScoreBreakdown(
@@ -331,7 +337,8 @@ internal fun Settings.rankChatRoutes(request: ChatRankingRequest = ChatRankingRe
     // unknown/prior-only window above the small-request floor: run the best
     // such route as a visibly-labelled last resort (tier 3) instead of
     // returning an empty pool that dies before the starter fallback.
-    val eligibility = if (baseEligibility.eligible.isEmpty() && request.minContextTokens != null &&
+    val eligibility = if (request.allowUnknownContextLastResort &&
+        baseEligibility.eligible.isEmpty() && request.minContextTokens != null &&
         request.minContextTokens > UNKNOWN_CONTEXT_SMALL_REQUEST_MAX_TOKENS
     ) {
         val unknownBlocked = baseEligibility.blocked

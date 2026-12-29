@@ -253,7 +253,7 @@ class ProbeBudgetCorrectionsTest {
         )
 
     @Test
-    fun toolProbe429PersistsCredentialCooldownAcrossRestartAndNeverReadsAsSuccess() = runBlocking {
+    fun toolProbe429PersistsRouteCooldownAcrossRestartAndNeverReadsAsSuccess() = runBlocking {
         var nowMs = 130_000_000L
         val provider = programmingProvider("tool429", modelCount = 2)
         val settings = Settings(
@@ -293,24 +293,34 @@ class ProbeBudgetCorrectionsTest {
         }
 
         val report = scheduler.drainOnce()
-        // Chat passed + tool stage 429 = 2 calls; second model blocked by
-        // the credential cooldown the tool failure just created.
-        assertEquals(2, calls.get())
-        assertEquals(1, report.executed)
-        assertEquals(1, report.skippedByReason[ProbeSkipReason.CREDENTIAL_OR_ROUTE_COOLDOWN])
+        // Chat passed + tool stage 429 = 2 calls per model. A 429 pauses
+        // only its own route, so the sibling model probes in the same
+        // drain and takes its own route cooldown.
+        assertEquals(4, calls.get())
+        assertEquals(2, report.executed)
+        assertEquals(0, report.skippedByReason[ProbeSkipReason.CREDENTIAL_OR_ROUTE_COOLDOWN] ?: 0)
         val check = repo.current.modelCheck(cred.provider, provider.models[0])!!
         assertEquals(ModelCheckStatus.OK, check.status)
         assertEquals(ModelCheckStatus.QUOTA, check.toolStatus)
         assertEquals(429, check.toolHttpStatus)
         assertEquals(120_000L, check.toolRetryAfterMs)
-        val credentialQuota = repo.current.freeRouter.quotaStates.single {
-            it.providerId == provider.id && it.credentialId == cred.credentialId && it.modelId == null
+        // Persisted cooldown is route/model-scoped: no credential-wide
+        // (modelId == null) record is created by a 429.
+        assertTrue(
+            repo.current.freeRouter.quotaStates.none {
+                it.providerId == provider.id && it.credentialId == cred.credentialId && it.modelId == null
+            },
+        )
+        val routeQuota = repo.current.freeRouter.quotaStates.single {
+            it.providerId == provider.id && it.credentialId == cred.credentialId &&
+                it.modelId == provider.models[0].id
         }
-        assertEquals(nowMs + 120_000L, credentialQuota.cooldownUntil)
-        assertEquals(nowMs + 120_000L, credentialQuota.retryAfterUntilMs)
-        assertEquals(FailureClass.RATE_LIMIT, credentialQuota.lastFailureClass)
+        assertEquals(nowMs + 120_000L, routeQuota.cooldownUntil)
+        assertEquals(nowMs + 120_000L, routeQuota.retryAfterUntilMs)
+        assertEquals(FailureClass.RATE_LIMIT, routeQuota.lastFailureClass)
 
-        // Restart with a fresh limiter/scheduler: persisted cooldown still binds.
+        // Restart with a fresh limiter/scheduler: each route keeps only
+        // its own persisted cooldown; neither binds the credential.
         val restarted = ProbeScheduler(
             settingsRepo = repo,
             probe = ModelProbe({ fake }, now = { nowMs }),
@@ -326,26 +336,44 @@ class ProbeBudgetCorrectionsTest {
                 expectedFingerprint = modelCheckFingerprint(cred.provider, provider.models[1]),
                 priority = ProbePriority.STEADY_STATE,
                 force = true,
+                includeToolProbe = false,
             ),
         )
         assertEquals(0, restarted.drainOnce().executed)
-        assertEquals(2, calls.get())
+        assertEquals(4, calls.get())
 
-        // After Retry-After expires the credential can be probed again.
-        nowMs += 120_001L
+        // The route that took the 429 stays in cooldown across the restart
+        // until Retry-After expires, then it can be probed again.
         restarted.enqueue(
             ProbeTask(
                 providerId = provider.id,
                 credentialId = cred.credentialId,
-                modelId = provider.models[1].id,
-                expectedFingerprint = modelCheckFingerprint(cred.provider, provider.models[1]),
+                modelId = provider.models[0].id,
+                expectedFingerprint = modelCheckFingerprint(cred.provider, provider.models[0]),
                 priority = ProbePriority.STEADY_STATE,
                 force = true,
                 includeToolProbe = false,
             ),
         )
-        assertEquals(1, restarted.drainOnce().executed)
-        assertEquals(3, calls.get())
+        assertEquals(0, restarted.drainOnce().executed)
+        assertEquals(4, calls.get())
+        // Past Retry-After and past the daily probe-budget window (the two
+        // sibling probes consumed the provider's steady cap).
+        nowMs += 24L * 60L * 60L * 1_000L
+        restarted.enqueue(
+            ProbeTask(
+                providerId = provider.id,
+                credentialId = cred.credentialId,
+                modelId = provider.models[0].id,
+                expectedFingerprint = modelCheckFingerprint(cred.provider, provider.models[0]),
+                priority = ProbePriority.STEADY_STATE,
+                force = true,
+                includeToolProbe = false,
+            ),
+        )
+        val recovery = restarted.drainOnce()
+        assertEquals("skipped=${recovery.skippedByReason}", 1, recovery.executed)
+        assertEquals(5, calls.get())
     }
 
     @Test

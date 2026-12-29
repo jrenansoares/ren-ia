@@ -1,6 +1,7 @@
 package br.com.projetoia.app.data.ai
 
 import android.content.Context
+import me.rerere.ai.core.MessageRole
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -22,7 +23,15 @@ class ConversationMetaGenerator(
 ) {
     /** 快速模型或它的提供商找不到时抛出异常，提示用户检查设置 */
     suspend fun generateTitle(settings: Settings, conversation: Conversation): String {
-        val enforceFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
+        // Central Programming guard (not only ChatService): a code
+        // conversation's title is derived locally, its content never
+        // leaves to a provider without Programming trust — or keyless.
+        if (conversation.config?.programmingMode == true) {
+            return conversation.currentMessages.firstOrNull { it.role == MessageRole.USER }
+                ?.toText()?.replace(Regex("\\s+"), " ")?.trim()?.take(60)
+                ?.ifBlank { null } ?: context.getString(R.string.programming_title)
+        }
+        val enforceFree = settings.freeRouter.enabled
         val (provider, model) = settings.resolveAuxiliaryRoute(
             settings.fastModelId,
             enforceFreePolicy = enforceFree,
@@ -49,7 +58,9 @@ class ConversationMetaGenerator(
 
     /** 没有配置快速模型时返回 null */
     suspend fun generateSuggestions(settings: Settings, conversation: Conversation): List<String>? {
-        val enforceFree = settings.freeRouter.enabled || conversation.config?.programmingMode == true
+        // Central Programming guard: no suggestions for code conversations.
+        if (conversation.config?.programmingMode == true) return null
+        val enforceFree = settings.freeRouter.enabled
         val (provider, model) = settings.resolveAuxiliaryRoute(
             settings.fastModelId,
             enforceFreePolicy = enforceFree,

@@ -314,6 +314,9 @@ internal fun Settings.consolidationRoute(
     conversation: Conversation?,
     assistant: Assistant,
 ): ConsolidationRoute? {
+    // Central Programming guard: code-conversation content never goes to
+    // consolidation, whatever the caller filtered (or forgot to).
+    if (conversation?.config?.programmingMode == true) return null
     // Transcript is capped at MAX_TRANSCRIPT_LENGTH chars; rank/check with
     // that real ceiling instead of pretending consolidation is context-free.
     val minContext = requiredContextTokens((MAX_TRANSCRIPT_LENGTH + 3L) / 4L, 2_048)
@@ -326,6 +329,11 @@ internal fun Settings.consolidationRoute(
             if (!fits) return null
         }
         val provider = model.findProvider(providers) ?: return null
+        // Keyless switch / undismissed notice / excluded list bind memory
+        // consolidation too, even with the free router off.
+        if (model.id in freeRouter.excludedModelIds || !keylessStartersAllowed(provider)) {
+            return null
+        }
         val credential = if (!freeRouter.enabled) {
             provider.resolvedCredentials().firstOrNull()
         } else {

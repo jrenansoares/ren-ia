@@ -14,6 +14,9 @@ import br.com.projetoia.app.ui.modifier.ImmediateVisibility as AnimatedVisibilit
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -362,15 +365,23 @@ class RouteActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         // 同一帧内连续两次返回时 NavDisplay 的返回状态还没更新，会多回调一次，不加判断会把栈弹空
                         onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
-                        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                        popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                        predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+                        transitionSpec = {
+                            fadeIn(tween(250, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(175, easing = FastOutLinearInEasing))
+                        },
+                        popTransitionSpec = {
+                            fadeIn(tween(250, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(175, easing = FastOutLinearInEasing))
+                        },
+                        predictivePopTransitionSpec = {
+                            fadeIn(tween(250, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(175, easing = FastOutLinearInEasing))
+                        },
                         entryProvider = entryProvider {
                             entry<Screen.ProjetoHome> { br.com.projetoia.app.ui.pages.projeto.ProjetoHomePage() }
                             entry<Screen.SharedLinux> { br.com.projetoia.app.ui.pages.projeto.SharedLinuxPage() }
                             entry<Screen.FreeRouter> { br.com.projetoia.app.ui.pages.projeto.FreeRouterPage() }
                             entry<Screen.Connections> { br.com.projetoia.app.ui.pages.projeto.ConnectionsPage() }
-                            entry<Screen.ModelChecks> { br.com.projetoia.app.ui.pages.projeto.ModelChecksPage() }
                             entry<Screen.Chat>(
                                 metadata = NavDisplay.transitionSpec { EnterTransition.None togetherWith ExitTransition.None }
                                     + NavDisplay.popTransitionSpec { EnterTransition.None togetherWith ExitTransition.None }
@@ -682,9 +693,6 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Connections : Screen
-
-    @Serializable
-    data object ModelChecks : Screen
 
     @Serializable
     data class Chat(

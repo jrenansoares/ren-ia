@@ -84,11 +84,12 @@ class RoutingIntelligenceTest {
         val start = initial().withProviderTrust(provider, chat = true)
         val checked = start.recordModelCheck(ModelCheck(provider.id, model.id, modelCheckFingerprint(provider, model), 1, 1, ModelCheckStatus.OK, toolsVerified = true))
         assertTrue(checked.freeRouter.costAcknowledgements.isEmpty())
-        // Automatic-management consent is PROBE+CHAT for existing models only.
+        // Provider trust is chat-only here; Programming needs its own grant.
         assertTrue(checked.hasChatTrust(provider))
-        assertTrue(checked.hasChatTrust(provider))
+        assertTrue(checked.hasUserChatTrust(provider))
         assertFalse(checked.hasProgrammingTrust(provider))
-        val revoked = checked.copy(freeRouter = checked.freeRouter.copy(routeConsents = emptyList()))
+        // Revoking provider trust (not legacy route consents) disarms it.
+        val revoked = checked.revokeProviderTrust(provider, chat = true)
         val p = revoked.providers.single()
         assertFalse(revoked.hasChatTrust(p))
         assertTrue(revoked.automaticRoutes("").isEmpty())

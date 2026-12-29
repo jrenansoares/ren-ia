@@ -79,6 +79,7 @@ import me.rerere.hugeicons.stroke.ComputerTerminal01
 import me.rerere.hugeicons.stroke.Home01
 import me.rerere.hugeicons.stroke.Codesandbox
 import me.rerere.hugeicons.stroke.Key01
+import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.ArrowDataTransferHorizontal
 import me.rerere.hugeicons.stroke.ChartColumn
 import me.rerere.hugeicons.stroke.Delete01
@@ -192,7 +193,6 @@ fun ChatDrawerContent(
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
 
     var showProfileSheet by remember { mutableStateOf(false) }
-    var toolsExpanded by remember { mutableStateOf(false) }
     val scrollableHeader = LocalWindowInfo.current.containerDpSize.height < 640.dp
     val drawerColor = MaterialTheme.colorScheme.surfaceContainerLow
     val userName = settings.displaySetting.userNickname.ifBlank { stringResource(R.string.user_default_name) }
@@ -210,7 +210,7 @@ fun ChatDrawerContent(
                 onClick = { navigateToChatPage(navController) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp),
+                    .height(48.dp),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
             ) {
@@ -232,7 +232,7 @@ fun ChatDrawerContent(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(36.dp),
+                    .height(48.dp),
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
@@ -337,89 +337,11 @@ fun ChatDrawerContent(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
             )
-            // Bottom: collapsible workspace, terminal, keys & saved menu items
-            Surface(
-                onClick = { toolsExpanded = !toolsExpanded },
-                shape = RoundedCornerShape(8.dp),
-                color = androidx.compose.ui.graphics.Color.Transparent,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.Codesandbox,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.chat_drawer_tools_section),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = if (toolsExpanded) "▾" else "▸",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (toolsExpanded) {
-                DrawerActions(navController)
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Surface(
-                    onClick = { showProfileSheet = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = profileDescription },
-                    shape = RoundedCornerShape(8.dp),
-                    color = androidx.compose.ui.graphics.Color.Transparent,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        UIAvatar(
-                            name = userName,
-                            value = settings.displaySetting.userAvatar,
-                            modifier = Modifier.size(32.dp),
-                            shape = CircleShape,
-                        )
-                        Text(
-                            text = userName,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = { navController.navigate(Screen.Setting) },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        imageVector = HugeIcons.Settings03,
-                        contentDescription = stringResource(R.string.settings),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            // Short menu (Parte 3): Novo chat (topo) + histórico + estas três
+            // entradas. O resto vive em "Mais", nada fica inalcançável.
+            DrawerEntry(HugeIcons.Key01, stringResource(R.string.projeto_drawer_keys_router), { navController.navigate(Screen.Connections) })
+            DrawerEntry(HugeIcons.ChartColumn, stringResource(R.string.projeto_drawer_stats), { navController.navigate(Screen.Stats) })
+            DrawerEntry(HugeIcons.MoreVertical, stringResource(R.string.ren_drawer_more), { showProfileSheet = true })
         }
     }
 
@@ -454,7 +376,9 @@ fun ChatDrawerContent(
                 DrawerEntry(HugeIcons.LookTop, stringResource(R.string.assistant_page_title), { showProfileSheet = false; navController.navigate(Screen.Assistant) })
                 DrawerEntry(HugeIcons.ImageToVideo, stringResource(R.string.projeto_drawer_media), { showProfileSheet = false; navController.navigate(Screen.MediaCreationSessions) })
                 DrawerEntry(HugeIcons.LanguageCircle, stringResource(R.string.chat_page_menu_ai_translator), { showProfileSheet = false; navController.navigate(Screen.Translator) })
-                DrawerEntry(HugeIcons.ChartColumn, stringResource(R.string.projeto_drawer_stats), { showProfileSheet = false; navController.navigate(Screen.Stats) })
+                DrawerEntry(HugeIcons.Folder01, stringResource(R.string.projeto_drawer_projects), { showProfileSheet = false; navController.navigate(Screen.Workspaces) })
+                DrawerEntry(HugeIcons.Codesandbox, stringResource(R.string.programming_title), { showProfileSheet = false; navController.navigate(Screen.Chat(Uuid.random().toString(), programmingSetup = true)) })
+                DrawerEntry(HugeIcons.InLove, stringResource(R.string.projeto_drawer_saved), { showProfileSheet = false; navController.navigate(Screen.Favorite) })
                 DrawerEntry(HugeIcons.FolderAdd, stringResource(R.string.chat_page_create_folder), { showProfileSheet = false; showCreateFolderDialog = true })
                 DrawerEntry(HugeIcons.TransactionHistory, stringResource(R.string.projeto_drawer_backup), { showProfileSheet = false; navController.navigate(Screen.Backup) })
                 DrawerEntry(HugeIcons.Home01, stringResource(R.string.projeto_drawer_home), { showProfileSheet = false; navController.navigate(Screen.ProjetoHome) })
@@ -738,16 +662,6 @@ fun ChatDrawerContent(
 }
 
 @Composable
-private fun DrawerActions(navController: Navigator) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        DrawerEntry(HugeIcons.Folder01, stringResource(R.string.projeto_drawer_projects), { navController.navigate(Screen.Workspaces) })
-        DrawerEntry(HugeIcons.Codesandbox, stringResource(R.string.programming_title), { navController.navigate(Screen.Chat(Uuid.random().toString(), programmingSetup = true)) })
-        DrawerEntry(HugeIcons.Key01, stringResource(R.string.projeto_drawer_keys_router), { navController.navigate(Screen.Connections) })
-        DrawerEntry(HugeIcons.InLove, stringResource(R.string.projeto_drawer_saved), { navController.navigate(Screen.Favorite) })
-    }
-}
-
-@Composable
 private fun DrawerEntry(
     icon: ImageVector,
     text: String,
@@ -768,7 +682,7 @@ private fun DrawerEntry(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -29,6 +29,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.isEmptyInputMessage
 import br.com.projetoia.app.BuildConfig
 import br.com.projetoia.app.R
+import br.com.projetoia.app.data.ai.withPinnedModelSelection
 import br.com.projetoia.app.data.datastore.Settings
 import br.com.projetoia.app.data.datastore.SettingsStore
 import br.com.projetoia.app.data.files.FilesManager
@@ -190,6 +191,10 @@ class ChatVM(
 
     // 设置聊天模型
     fun setChatModel(model: Model) {
+        // Tocar num modelo específico fixa a seleção (PINNED): a UI mostra
+        // o modelo, não "Automático", e o roteador não troca em silêncio.
+        // Automático volta só pela escolha explícita no seletor.
+        updateSettings { it.withPinnedModelSelection() }
         viewModelScope.launch {
             chatService.updateChatAssistant(_conversationId) { it.copy(chatModelId = model.id) }
         }

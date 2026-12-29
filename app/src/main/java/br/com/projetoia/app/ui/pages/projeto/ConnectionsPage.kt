@@ -1,5 +1,6 @@
 package br.com.projetoia.app.ui.pages.projeto
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,6 +53,7 @@ import br.com.projetoia.app.data.ai.*
 import java.text.DateFormat
 import java.util.Date
 import br.com.projetoia.app.data.ai.ConnectionService
+import br.com.projetoia.app.data.ai.needsUntrustedSaveWarning
 import br.com.projetoia.app.data.ai.conversationalCatalog
 import br.com.projetoia.app.data.ai.routingFailureCode
 import br.com.projetoia.app.data.ai.saveConnection
@@ -124,22 +126,6 @@ fun ConnectionsPage() {
                     Text(stringResource(R.string.projeto_connection_add_button))
                 }
             }
-            item {
-                CardGroup(modifier = Modifier.fillMaxWidth()) {
-                    item(
-                        onClick = { nav.navigate(Screen.ModelChecks) },
-                        headlineContent = { Text(stringResource(R.string.projeto_model_checks_open)) },
-                        supportingContent = {
-                            Text(
-                                stringResource(R.string.projeto_model_checks_intro),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            }
-            item { AutomaticRoutingCard() }
             notice?.let { value -> item { Text(value, color = MaterialTheme.colorScheme.primary) } }
             items(ConnectionService.entries.filter { service -> settings.providers.any { service.matches(it) && (it as? ProviderSetting.ApiKey)?.apiKey?.isNotBlank() == true } }) { service ->
                 val connection = settings.providers.firstOrNull { service.matches(it) } as? ProviderSetting.ApiKey
@@ -255,7 +241,49 @@ fun ConnectionsPage() {
         val currentlyTrusted = existing != null && settings.hasChatTrust(existing)
         var trustChat by remember(service, existing) { mutableStateOf(currentlyTrusted) }
         var busy by remember(service) { mutableStateOf(false) }
+        var untrustedWarningShown by remember(service) { mutableStateOf(false) }
+        var showUntrustedWarning by remember(service) { mutableStateOf(false) }
         var error by remember(service) { mutableStateOf<String?>(null) }
+        fun performSave() {
+            scope.launch {
+                    busy = true
+                    error = null
+                    try {
+                        val configured = service.configure(key, existing)
+                        val models = manager.getProviderByType(configured).listModels(configured)
+                        val compatible = conversationalCatalog(models)
+                        // The built-in OpenRouter free endpoint is not always returned in /models.
+                        val candidates = (compatible + configured.models.filter { it.modelId == "openrouter/free" }).distinctBy { it.modelId }
+                        store.update { latest ->
+                            var updated = latest.saveConnection(service, key, models + configured.models.filter { model -> model.modelId == "openrouter/free" })
+                            val saved = updated.providers.first { service.matches(it) }
+                            updated = updated.mergeProviderCatalog(saved, models, System.currentTimeMillis())
+                            updated = updated.applyChatTrustChoice(
+                                provider = saved,
+                                savedKey = existing?.apiKey,
+                                typedKey = key,
+                                currentlyTrusted = currentlyTrusted,
+                                trustChecked = trustChat,
+                            )
+                            updated
+                        }
+                        catalogManager.start(force = true, providerId = store.settingsFlow.value.providers.firstOrNull { service.matches(it) }?.id)
+                        notice = if (candidates.isEmpty()) resources.getString(R.string.projeto_connection_no_models) else resources.getString(R.string.projeto_connection_success, candidates.size)
+                        selected = null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        error = resources.getString(when {
+                            failure is IllegalArgumentException -> R.string.projeto_connection_invalid_key
+                            routingFailureCode(failure) in listOf(401, 403) -> R.string.projeto_connection_auth_error
+                            routingFailureCode(failure) == 429 -> R.string.projeto_connection_quota_error
+                            else -> R.string.projeto_connection_network_error
+                        })
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
         AlertDialog(
             onDismissRequest = { if (!busy) selected = null },
             title = { Text(service.title) },
@@ -275,15 +303,31 @@ fun ConnectionsPage() {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(enabled = !busy) { trustChat = !trustChat },
+                    ) {
                         Checkbox(
                             checked = trustChat,
                             enabled = !busy,
-                            onCheckedChange = { trustChat = it },
+                            onCheckedChange = null,
                         )
                         Text(
                             text = stringResource(R.string.ren_trust_chat_checkbox),
                             style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (!trustChat) {
+                        Text(
+                            text = stringResource(
+                                R.string.ren_trust_save_warning_body,
+                                service.title,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                     TextButton(onClick = { context.openUrl(service.keyUrl) }, enabled = !busy) { Text(stringResource(R.string.projeto_connection_get_key)) }
@@ -293,43 +337,10 @@ fun ConnectionsPage() {
             },
             confirmButton = {
                 Button(enabled = !busy && key.isNotBlank(), onClick = {
-                    scope.launch {
-                        busy = true
-                        error = null
-                        try {
-                            val configured = service.configure(key, existing)
-                            val models = manager.getProviderByType(configured).listModels(configured)
-                            val compatible = conversationalCatalog(models)
-                            // The built-in OpenRouter free endpoint is not always returned in /models.
-                            val candidates = (compatible + configured.models.filter { it.modelId == "openrouter/free" }).distinctBy { it.modelId }
-                            store.update { latest ->
-                                var updated = latest.saveConnection(service, key, models + configured.models.filter { model -> model.modelId == "openrouter/free" })
-                                val saved = updated.providers.first { service.matches(it) }
-                                updated = updated.mergeProviderCatalog(saved, models, System.currentTimeMillis())
-                                updated = updated.applyChatTrustChoice(
-                                    provider = saved,
-                                    savedKey = existing?.apiKey,
-                                    typedKey = key,
-                                    currentlyTrusted = currentlyTrusted,
-                                    trustChecked = trustChat,
-                                )
-                                updated
-                            }
-                            catalogManager.start(force = true, providerId = store.settingsFlow.value.providers.firstOrNull { service.matches(it) }?.id)
-                            notice = if (candidates.isEmpty()) resources.getString(R.string.projeto_connection_no_models) else resources.getString(R.string.projeto_connection_success, candidates.size)
-                            selected = null
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            error = resources.getString(when {
-                                failure is IllegalArgumentException -> R.string.projeto_connection_invalid_key
-                                routingFailureCode(failure) in listOf(401, 403) -> R.string.projeto_connection_auth_error
-                                routingFailureCode(failure) == 429 -> R.string.projeto_connection_quota_error
-                                else -> R.string.projeto_connection_network_error
-                            })
-                        } finally {
-                            busy = false
-                        }
+                    if (needsUntrustedSaveWarning(trustChat, untrustedWarningShown)) {
+                        showUntrustedWarning = true
+                    } else {
+                        performSave()
                     }
                 }) { Text(stringResource(R.string.projeto_connection_test_save)) }
             },
@@ -337,5 +348,31 @@ fun ConnectionsPage() {
                 TextButton(onClick = { selected = null }, enabled = !busy) { Text(stringResource(R.string.cancel)) }
             },
         )
+        if (showUntrustedWarning) {
+            AlertDialog(
+                onDismissRequest = { showUntrustedWarning = false },
+                title = { Text(stringResource(R.string.ren_trust_save_warning_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.ren_trust_save_warning_body,
+                            service.title,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showUntrustedWarning = false
+                        untrustedWarningShown = true
+                        performSave()
+                    }) { Text(stringResource(R.string.ren_trust_save_warning_confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showUntrustedWarning = false }) {
+                        Text(stringResource(R.string.back))
+                    }
+                },
+            )
+        }
     }
 }

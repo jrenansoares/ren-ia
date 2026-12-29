@@ -92,11 +92,14 @@ internal fun Settings.providerProbeCandidates(
     limit: Int = 4,
 ): List<Model> {
     if (requireAutomaticManagement && !freeRouter.automaticManagement) return emptyList()
-    if (!freeRouter.keylessStartersEnabled && isKeylessAnonymousProvider(provider)) return emptyList()
+    if (!keylessStartersAllowed(provider)) return emptyList()
     return provider.models.filter { model ->
         model.id !in freeRouter.excludedModelIds && canProbeModel(provider, model) &&
             isAutomaticRouteCandidate(provider, model) && catalogAllows(provider, model) &&
-            (isConfirmedFreeProbe(provider, model) || hasChatTrust(provider)) &&
+            (isConfirmedFreeProbe(provider, model) ||
+                provider.resolvedCredentials().any {
+                    isChatTrustSufficientForModel(provider, it.credentialId, model)
+                }) &&
             (routeHealth(provider, model)?.cooldownUntil ?: 0) <= now &&
             (force || modelCheck(provider, model)?.hasFreshOkCheck(now) != true)
     }.sortedWith(compareByDescending<Model> { routeScore(it, "programação código análise") + routeLearningScore(routeHealth(provider, it)) }
@@ -146,7 +149,7 @@ internal class ProviderCatalogManager(
                     (providerId == null || provider.id == providerId) && provider.enabled &&
                         provider is ProviderSetting.ApiKey &&
                         (provider.apiKey.isNotBlank() ||
-                            (settings.freeRouter.keylessStartersEnabled &&
+                            (settings.keylessStartersAllowed(provider) &&
                                 isKeylessAnonymousProvider(provider)))
                 }.filter { provider ->
                     val previous = settings.catalogState(provider)
@@ -212,7 +215,12 @@ internal class ProviderCatalogManager(
         val provider = settings.providers.firstOrNull { it.id == original.id } ?: return
         val canAutoProbe = settings.freeRouter.automaticManagement || explicitProvider
         if (providerConnectionFingerprint(provider) != providerConnectionFingerprint(original) || !canAutoProbe) return
-        if (!settings.freeRouter.probesPaused) {
+        // Boot/background probes wait for the migration notice: the user
+        // sees (and can revoke/confirm trust) before any probe spends.
+        // An explicit provider save (onboarding) is the user's own action.
+        if (!settings.freeRouter.probesPaused &&
+            (explicitProvider || !settings.freeRouter.providerTrustNoticePending)
+        ) {
             val priority = if (explicitProvider) ProbePriority.ONBOARDING else ProbePriority.STEADY_STATE
             probeScheduler.enqueueProviderCandidates(
                 providerId = provider.id,

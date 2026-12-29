@@ -80,36 +80,135 @@ internal fun ProviderSetting.withSingleApiKey(key: String): ProviderSetting = wh
  * Each request uses one of these provider copies, so health, quota, consent
  * and cooldown belong to the exact credential that was used.
  */
+/**
+ * Bounded access-order cache: evicts the least recently used entry instead
+ * of clearing everything at the cap (a clear() at 1024 routes / 128 owners
+ * made every lookup after a big upgrade recompute Keystore HMACs and
+ * fingerprints on the main thread at once).
+ */
+internal class BoundedLruCache<K, V>(private val maxEntries: Int) {
+    private val map = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>): Boolean =
+            size > maxEntries
+    }
+
+    @Synchronized fun get(key: K): V? = map[key]
+
+    @Synchronized fun put(key: K, value: V) {
+        map[key] = value
+    }
+
+    @Synchronized fun size(): Int = map.size
+}
+
+/** [BoundedLruCache] keyed by object identity, never by equals/hashCode. */
+internal class BoundedIdentityCache<K : Any, V>(private val maxEntries: Int) {
+    // Weak owner references: owners are provider/settings snapshots
+    // carrying key material and model lists, so a strong key would retain
+    // up to maxEntries dead snapshots. A cleared owner is purged on the
+    // next access; retention is bounded by live owners and the LRU cap.
+    private class IdKey(owner: Any) {
+        private val ref = java.lang.ref.WeakReference(owner)
+        private val hash = System.identityHashCode(owner)
+
+        fun owner(): Any? = ref.get()
+
+        override fun hashCode(): Int = hash
+
+        override fun equals(other: Any?): Boolean {
+            if (other !is IdKey) return false
+            val mine = ref.get() ?: return false
+            return mine === other.ref.get()
+        }
+    }
+
+    private val map = object : LinkedHashMap<IdKey, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<IdKey, V>): Boolean =
+            size > maxEntries
+    }
+
+    private var accessesSincePurge = 0
+
+    private fun purgeCleared() {
+        // Scanning every owner on every lookup would tax the hot path this
+        // cache exists to speed up; cleared entries are bounded by the LRU
+        // cap anyway, so purge periodically instead.
+        if (++accessesSincePurge < 128 && map.size < maxEntries) return
+        accessesSincePurge = 0
+        map.keys.removeAll { it.owner() == null }
+    }
+
+    @Synchronized fun get(key: K): V? {
+        purgeCleared()
+        return map[IdKey(key)]
+    }
+
+    @Synchronized fun put(key: K, value: V) {
+        purgeCleared()
+        map[IdKey(key)] = value
+    }
+
+    @Synchronized fun getOrPut(key: K, create: () -> V): V {
+        purgeCleared()
+        return map.getOrPut(IdKey(key), create)
+    }
+
+    @Synchronized fun size(): Int {
+        purgeCleared()
+        return map.size
+    }
+}
+
 // Per-model main-thread lookups re-resolve credentials and fingerprints for
 // the same provider instance thousands of times per recomposition. Memoize
 // by object identity: a changed provider is a new instance, so nothing
-// stale can survive an edit. Bounded by clearing, never by growing.
+// stale can survive an edit. LRU-bounded: owners are provider snapshots
+// carrying apiKey material, so old snapshots must not be retained beyond
+// the cap — the least recently used owner is evicted, not everything.
+private const val IDENTITY_MEMO_MAX_ENTRIES_PER_OWNER = 512
+
 private val identityMemoCache =
-    java.util.IdentityHashMap<Any, HashMap<String, String>>()
+    BoundedIdentityCache<Any, LinkedHashMap<String, String>>(128)
 
 internal fun identityMemo(owner: Any, key: String, compute: () -> String): String {
-    synchronized(identityMemoCache) {
-        identityMemoCache[owner]?.get(key)?.let { return it }
+    // Per-owner LRU cap as well as the owner cap: one provider snapshot
+    // with hundreds of models must not retain unbounded memo entries.
+    val entries = identityMemoCache.getOrPut(owner) {
+        object : LinkedHashMap<String, String>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, String>,
+            ): Boolean = size > IDENTITY_MEMO_MAX_ENTRIES_PER_OWNER
+        }
+    }
+    synchronized(entries) {
+        entries[key]?.let { cached ->
+            // The ephemeral fallback is never served from any cache layer:
+            // if the Keystore recovers, the next lookup recomputes the
+            // real identity instead of inheriting the process-local one.
+            if (!cached.startsWith("ephemeral:")) return cached
+            entries.remove(key)
+        }
     }
     val computed = compute()
-    synchronized(identityMemoCache) {
-        if (identityMemoCache.size > 128) identityMemoCache.clear()
-        identityMemoCache.getOrPut(owner) { HashMap() }[key] = computed
+    if (!computed.startsWith("ephemeral:")) {
+        synchronized(entries) { entries[key] = computed }
     }
     return computed
 }
 
 private val resolvedCredentialsCache =
-    java.util.IdentityHashMap<ProviderSetting, List<ResolvedCredential>>()
+    BoundedIdentityCache<ProviderSetting, List<ResolvedCredential>>(128)
 
 internal fun ProviderSetting.resolvedCredentials(): List<ResolvedCredential> {
-    synchronized(resolvedCredentialsCache) {
-        resolvedCredentialsCache[this]?.let { return it }
+    resolvedCredentialsCache.get(this)?.let { cached ->
+        if (cached.none { it.credentialId.startsWith("ephemeral:") }) return cached
     }
     val resolved = resolveCredentialsUncached()
-    synchronized(resolvedCredentialsCache) {
-        if (resolvedCredentialsCache.size > 128) resolvedCredentialsCache.clear()
-        resolvedCredentialsCache[this] = resolved
+    // Ephemeral credential ids are never cached per instance either: the
+    // software-HMAC fallback is cheap, and caching it would keep serving
+    // the process-local identity after the Keystore recovers.
+    if (resolved.none { it.credentialId.startsWith("ephemeral:") }) {
+        resolvedCredentialsCache.put(this, resolved)
     }
     return resolved
 }
@@ -187,8 +286,43 @@ internal fun canonicalProviderMaterial(provider: ProviderSetting, keyMaterial: S
     return parts.joinToString("\n")
 }
 
+private val HEX_DIGITS = "0123456789abcdef".toCharArray()
+
+private fun ByteArray.toHex(): String {
+    val out = CharArray(size * 2)
+    forEachIndexed { i, byte ->
+        val v = byte.toInt() and 0xFF
+        out[i * 2] = HEX_DIGITS[v shr 4]
+        out[i * 2 + 1] = HEX_DIGITS[v and 0x0F]
+    }
+    return String(out)
+}
+
 internal fun normalizeEndpoint(baseUrl: String): String {
     val trimmed = baseUrl.trim().trimEnd('/')
+    // Fast path for the common shape (identity lookups run per model):
+    // scheme://host[:port][/path] with no userinfo, query or fragment.
+    // Anything else takes the URI path below, unchanged.
+    val schemeEnd = trimmed.indexOf("://")
+    if (schemeEnd > 0 && trimmed.none { it == '?' || it == '#' || it == '@' || it.isWhitespace() }) {
+        val scheme = trimmed.substring(0, schemeEnd).lowercase()
+        val rest = trimmed.substring(schemeEnd + 3)
+        val pathStart = rest.indexOf('/')
+        val authority = if (pathStart >= 0) rest.substring(0, pathStart) else rest
+        val path = if (pathStart >= 0) rest.substring(pathStart).trimEnd('/') else ""
+        val portSep = authority.lastIndexOf(':')
+        val host = if (portSep > 0) authority.substring(0, portSep) else authority
+        val port = if (portSep > 0) authority.substring(portSep + 1).toIntOrNull() else null
+        if (host.isNotEmpty() && (portSep <= 0 || port != null) && !host.contains('[')) {
+            val portPart = when {
+                port == null -> ""
+                scheme == "https" && port == 443 -> ""
+                scheme == "http" && port == 80 -> ""
+                else -> ":$port"
+            }
+            return "$scheme://${host.lowercase()}$portPart$path"
+        }
+    }
     val uri = runCatching { URI(trimmed) }.getOrNull() ?: return trimmed.lowercase()
     val scheme = uri.scheme?.lowercase() ?: return trimmed.lowercase()
     val host = uri.host?.lowercase() ?: return trimmed.lowercase()
@@ -213,27 +347,55 @@ internal fun normalizeEndpoint(baseUrl: String): String {
 private object EphemeralIdentityKey {
     val key: ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
     @Volatile var warned: Boolean = false
+
+    // Last Keystore failure. While it is recent, identity computation
+    // skips the Keystore attempt and the cache-key digest and computes
+    // the ephemeral HMAC directly — the value is still recomputed on
+    // every call and never cached; only the doomed Keystore round-trip
+    // is skipped. After the window, the next lookup retries the Keystore,
+    // so recovery is picked up without a restart.
+    @Volatile var lastKeystoreFailureMs: Long = 0L
+
+    fun keystoreRecentlyFailed(nowMs: Long): Boolean =
+        lastKeystoreFailureMs > 0L && nowMs - lastKeystoreFailureMs < 60_000L
 }
 
 // Identity lookups run per model on the main thread (selector, Chaves,
 // ranking): thousands of Keystore HMACs per recomposition ANR'd the app on
 // a real upgrade with many providers/models. Cache by digest of the
 // material — never the material itself, which contains key data.
-private val routeIdentityCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+private val routeIdentityCache = BoundedLruCache<String, String>(1024)
+
+internal fun routeIdentityCacheSizeForTest(): Int = routeIdentityCache.size()
 
 internal fun routeIdentityHex(material: String): String {
+    if (EphemeralIdentityKey.keystoreRecentlyFailed(System.currentTimeMillis())) {
+        return ephemeralIdentityHex(material)
+    }
     val cacheKey = MessageDigest.getInstance("SHA-256")
         .digest(material.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
-    routeIdentityCache[cacheKey]?.let { return it }
+        .toHex()
+    routeIdentityCache.get(cacheKey)?.let { return it }
     val computed = computeRouteIdentityHex(material)
-    if (routeIdentityCache.size > 1024) routeIdentityCache.clear()
-    routeIdentityCache[cacheKey] = computed
+    // The ephemeral fallback dies with the process and must never be
+    // served from cache as if it were a stable Keystore identity; if the
+    // Keystore recovers, the next lookup must recompute the real one.
+    if (!computed.startsWith("ephemeral:")) {
+        routeIdentityCache.put(cacheKey, computed)
+    }
     return computed
+}
+
+private fun ephemeralIdentityHex(material: String): String {
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(SecretKeySpec(EphemeralIdentityKey.key, "HmacSHA256"))
+    return "ephemeral:" + mac.doFinal(material.toByteArray(Charsets.UTF_8))
+        .toHex()
 }
 
 private fun computeRouteIdentityHex(material: String): String =
     runCatching { SecretCipher.hmacHex(material) }.getOrElse {
+        EphemeralIdentityKey.lastKeystoreFailureMs = System.currentTimeMillis()
         if (!EphemeralIdentityKey.warned) {
             EphemeralIdentityKey.warned = true
             runCatching {
@@ -243,10 +405,7 @@ private fun computeRouteIdentityHex(material: String): String =
                 )
             }
         }
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(EphemeralIdentityKey.key, "HmacSHA256"))
-        "ephemeral:" + mac.doFinal(material.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        ephemeralIdentityHex(material)
     }
 
 /**
@@ -295,11 +454,28 @@ internal fun providerCatalogFingerprint(provider: ProviderSetting): String {
     provider.customHeaders.map { it.name.lowercase() }.sorted().forEach { parts += "header:$it" }
     return MessageDigest.getInstance("SHA-256")
         .digest(parts.joinToString("\n").toByteArray())
-        .joinToString("") { "%02x".format(it) }
+        .toHex()
 }
 
 internal fun credentialIdFor(provider: ProviderSetting, keyMaterial: String): String =
     routeIdentityHex("ren-route-v1\n" + canonicalProviderMaterial(provider, keyMaterial))
+
+/**
+ * The model-side material [routeFingerprint] hashes. Memo keys must include
+ * it: a Model copy keeping the same UUID but changing modelId/headers/
+ * bodies/tools under the same provider instance is a different route and
+ * must never be served the old fingerprint.
+ */
+internal fun modelRouteMaterial(model: Model): String = buildString {
+    append("\nmodel:").append(model.modelId)
+    model.customHeaders.sortedBy { it.name.lowercase() }.forEach {
+        append("\nmodelHeader:").append(it.name.lowercase()).append('=').append(it.value)
+    }
+    model.customBodies.sortedBy { it.key }.forEach {
+        append("\nmodelBody:").append(it.key).append('=').append(it.value.toString())
+    }
+    append("\ntools:").append(model.tools.map { it.toString() }.sorted().joinToString(","))
+}
 
 /** Route fingerprint for checks/health: endpoint + credential + model id + request shaping. */
 internal fun routeFingerprint(provider: ProviderSetting, model: Model): String {
@@ -310,14 +486,7 @@ internal fun routeFingerprint(provider: ProviderSetting, model: Model): String {
     val material = buildString {
         append("ren-route-v1\n")
         append(canonicalProviderMaterial(provider, keyMaterial))
-        append("\nmodel:").append(model.modelId)
-        model.customHeaders.sortedBy { it.name.lowercase() }.forEach {
-            append("\nmodelHeader:").append(it.name.lowercase()).append('=').append(it.value)
-        }
-        model.customBodies.sortedBy { it.key }.forEach {
-            append("\nmodelBody:").append(it.key).append('=').append(it.value.toString())
-        }
-        append("\ntools:").append(model.tools.map { it.toString() }.sorted().joinToString(","))
+        append(modelRouteMaterial(model))
     }
     return routeIdentityHex(material)
 }
@@ -360,8 +529,18 @@ internal fun Settings.costState(provider: ProviderSetting, model: Model): CostSt
             return CostState.ZERO_PRICE_CONFIRMED
         }
     }
-    // Unknown catalog cost is user-authorized only by the one provider-trust
-    // confirmation (chat or programming); without it the model is manual-only.
+    // Unknown catalog cost (pricing == null) is authorized only by trust
+    // of user origin (or preserved Programming trust); a migration-granted
+    // chat record never authorizes a price nobody has read.
+    if (pricing == null) {
+        return if (hasUserChatTrust(provider) || hasProgrammingTrust(provider)) {
+            CostState.FREE_TIER_USER_AUTHORIZED
+        } else {
+            CostState.PAID_OR_UNKNOWN_BLOCKED
+        }
+    }
+    // Readable non-positive price: the one provider-trust confirmation
+    // (chat or programming) authorizes it; without it, manual-only.
     if (hasChatTrust(provider) || hasProgrammingTrust(provider)) {
         return CostState.FREE_TIER_USER_AUTHORIZED
     }

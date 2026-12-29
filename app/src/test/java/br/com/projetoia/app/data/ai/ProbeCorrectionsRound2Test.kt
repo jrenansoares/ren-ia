@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -112,6 +113,7 @@ class ProbeCorrectionsRound2Test {
             limiter = limiter,
             scope = backgroundScope,
             now = { nowMs },
+            drainDispatcher = StandardTestDispatcher(testScheduler),
         )
         val events = mutableListOf<Pair<ModelCheckStatus?, ProbeSkipReason?>>()
         val listener: ProbeItemFinishedListener = { _, check, skipReason ->

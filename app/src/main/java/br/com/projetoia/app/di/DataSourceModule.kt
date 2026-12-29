@@ -41,7 +41,6 @@ import br.com.projetoia.app.service.memoryDreamKeepAlive
 import me.rerere.search.SearchService
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -235,20 +234,10 @@ val dataSourceModule = module {
             }
             .addNetworkInterceptor(RequestLoggingInterceptor())
             .addInterceptor(AIRequestInterceptor())
-            // Never log credentials: headers only in debug builds, with every
-            // auth header redacted; release logs nothing from this interceptor.
-            .addInterceptor(HttpLoggingInterceptor().apply {
-                redactHeader("Authorization")
-                redactHeader("Proxy-Authorization")
-                redactHeader("x-api-key")
-                redactHeader("x-goog-api-key")
-                redactHeader("Cookie")
-                level = if (BuildConfig.DEBUG) {
-                    HttpLoggingInterceptor.Level.HEADERS
-                } else {
-                    HttpLoggingInterceptor.Level.NONE
-                }
-            })
+            // No HttpLoggingInterceptor: even redacted HEADERS logging
+            // prints full URLs (query keys included) in debug. The only
+            // request log is RequestLoggingInterceptor above, which masks
+            // sensitive headers and strips query/fragment/userinfo.
             .build()
         client.also { SearchService.init(it, get()) }
     }
